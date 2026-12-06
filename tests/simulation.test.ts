@@ -6,6 +6,7 @@ import finalizeWgsl from '../src/sim/gpu/finalize.wgsl?raw';
 import growthWgsl from '../src/sim/gpu/growth.wgsl?raw';
 import metricsWgsl from '../src/sim/gpu/metrics.wgsl?raw';
 import nucleateWgsl from '../src/sim/gpu/nucleate.wgsl?raw';
+import supplyWgsl from '../src/sim/gpu/supply.wgsl?raw';
 import { resolveParams } from '../src/sim/params';
 import { PRESETS, presetDurationYears } from '../src/sim/presets';
 import { STAT } from '../src/sim/simulation';
@@ -20,10 +21,30 @@ describe('kernel sources', () => {
       expect(n).toBeLessThanOrEqual(8);
     }
   });
-  it('growth uses the shared quartz polyhedron, not a copy', () => {
-    expect(growthWgsl).toContain('qzGauge(');
+  it('growth uses the shared crystal polyhedra (kind switch), not a copy', () => {
+    expect(growthWgsl).toContain('crystalGauge(');
     expect(growthWgsl).not.toContain('QZ_N');
+    expect(growthWgsl).not.toContain('CAL_N');
     expect(crystalShapeWgsl()).toContain('fn qzGauge');
+    expect(crystalShapeWgsl()).toContain('fn crystalGauge');
+  });
+  it('chalcedony versus quartz is decided by one blended choice shared by nucleation and growth', () => {
+    expect(commonWgsl).toContain('fn chooseLayer');
+    expect(nucleateWgsl).toContain('chooseLayer(');
+    expect(growthWgsl).toContain('chooseLayer(');
+    // no knife edge left in either kernel
+    expect(nucleateWgsl).not.toContain('u.ceqA * u.samThr');
+    expect(growthWgsl).not.toContain('u.ceqA * u.samThr');
+  });
+  it('a druse feeds the fluid that touches it, and crystal cells add a reduced path to the lining thickness', () => {
+    expect(supplyWgsl).toContain('u.druse');
+    expect(commonWgsl).toContain('DRUSE_PATH');
+    expect(growthWgsl).toContain('newThick(p, true)');
+  });
+  it('secondary quartz seeds need a quartz crystal under them and calcite is kept sparse', () => {
+    expect(nucleateWgsl).toContain('u.secNuc');
+    expect(nucleateWgsl).toContain('onQuartzCrystal');
+    expect(nucleateWgsl).toContain('u.calSpacing');
   });
   it('stats offsets do not overlap', () => {
     expect(STAT.LAYER + 192).toBeLessThanOrEqual(STAT.MODE);

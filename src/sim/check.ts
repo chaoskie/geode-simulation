@@ -92,8 +92,53 @@ function colour(s: Snapshot, i: number, mode: Mode): RGB {
   return base;
 }
 
+/**
+ * Band colours with `born` interpolated between cell centres (the renderer does the same), so bands finer than a cell
+ * show up: one cell holds a single born time, but the born field across the lining is smooth. Solid cells without a
+ * born time, fluid, host and gas keep their flat colour.
+ */
+function bandCanvas(s: Snapshot, plane: 'xz' | 'xy', scale: number): HTMLCanvasElement {
+  const { n } = s;
+  const fixed = plane === 'xz' ? Math.round(s.centre[1]) : Math.round(s.centre[2]);
+  const index = (x: number, v: number) => (plane === 'xz' ? x + n * (fixed + n * v) : x + n * ((n - 1 - v) + n * fixed));
+  const layer = (m: number) => m === Material.Celadonite || m === Material.Chalcedony || m === Material.OpalCT;
+  const size = n * scale;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const ctx = cv.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  for (let py = 0; py < size; py++)
+    for (let px = 0; px < size; px++) {
+      const fx = (px + 0.5) / scale - 0.5, fv = (py + 0.5) / scale - 0.5;
+      const x0 = Math.floor(fx), v0 = Math.floor(fv);
+      const tx = fx - x0, tv = fv - v0;
+      const near = index(Math.min(n - 1, Math.max(0, Math.round(fx))), Math.min(n - 1, Math.max(0, Math.round(fv))));
+      const m = s.cell[near] & 0xff;
+      let rgb: RGB = colour(s, near, 'band');
+      if (layer(m)) {
+        let sum = 0, wsum = 0;
+        for (let dv = 0; dv < 2; dv++)
+          for (let dx = 0; dx < 2; dx++) {
+            const xx = x0 + dx, vv = v0 + dv;
+            if (xx < 0 || vv < 0 || xx >= n || vv >= n) continue;
+            const j = index(xx, vv);
+            if (!layer(s.cell[j] & 0xff) || s.born[j] < 0) continue;
+            const w = (dx ? tx : 1 - tx) * (dv ? tv : 1 - tv);
+            sum += w * s.born[j];
+            wsum += w;
+          }
+        if (wsum > 0) rgb = s.bandAt(sum / wsum);
+      }
+      const o = (py * size + px) * 4;
+      img.data[o] = rgb[0]; img.data[o + 1] = rgb[1]; img.data[o + 2] = rgb[2]; img.data[o + 3] = 255;
+    }
+  ctx.putImageData(img, 0, 0);
+  return cv;
+}
+
 /** plane 'xz': x right, z down, at fixed y.  plane 'xy': x right, y up, at fixed z. */
 function sliceCanvas(s: Snapshot, plane: 'xz' | 'xy', mode: Mode, scale: number): HTMLCanvasElement {
+  if (mode === 'band') return bandCanvas(s, plane, scale);
   const { n } = s;
   const cv = document.createElement('canvas');
   cv.width = cv.height = n * scale;

@@ -14,36 +14,55 @@ const CPT: u32 = 16u;          // cells per thread
 const WG: u32 = 256u;
 var<workgroup> sh: array<u32, 256>;
 
-// 0 = no seed here, 1 = quartz seed, 2 = calcite seed.
+// 0 = no seed here, 1 = quartz seed on the wall, 2 = secondary quartz seed on a crystal, 3 = calcite seed.
 fn candidate(i: u32) -> u32 {
   if (mat(cell[i]) != M_FLUID) { return 0u; }
   let cc = conc[i];
   let layAllowed = (u.phases & (PH_CEL | PH_CHAL | PH_OPAL)) != 0u;
-  let lay = layAllowed && cc > u.ceqA * u.samThr;
+  let lay = layAllowed && chooseLayer(i, cc);
   if (lay) { return 0u; }
   var pQ = 0.0;
+  var pS = 0.0;
   var pC = 0.0;
-  if ((u.phases & PH_QUARTZ) != 0u && cc > u.ceqQ) { pQ = u.nucDensity * u.velQ * (cc - u.ceqQ) / REF_DRIVE; }
-  if ((u.phases & PH_CALCITE) != 0u && u.calciteDrive > 0.0) { pC = u.nucDensity * u.velQ * u.calciteDrive; }
-  let p = pQ + pC;
+  if ((u.phases & PH_QUARTZ) != 0u && cc > u.ceqQ) {
+    pQ = u.nucDensity * u.velQ * (cc - u.ceqQ) / REF_DRIVE;
+    // secondary nucleation on crystal surfaces only above S_qz = secSqz (sugary quartz, ArduinRode2025; Sunagawa1999: at high driving force nucleation recurs in front of the tips)
+    pS = u.secNuc * u.velQ * max(cc - u.ceqQ * u.secSqz, 0.0) / REF_DRIVE;
+  }
+  if ((u.phases & PH_CALCITE) != 0u && u.calciteDrive > 0.0) { pC = u.calNuc * u.velQ * u.calciteDrive; }
+  let p = pQ + pS + pC;
   if (p <= 0.0) { return 0u; }
   let h = hash3(i, u.step, u.seed);
   if (u01(h) >= p) { return 0u; }
-  let kind = select(0u, 1u, u01(pcg(h ^ 0x68bc21ebu)) * p < pC);
+  let pick = u01(pcg(h ^ 0x68bc21ebu)) * p;
+  let kind = select(select(2u, 1u, pick < pQ + pS), 0u, pick < pQ);   // 0 wall quartz, 1 secondary quartz, 2 calcite
   let c = coordOf(i);
   var sub = false;
   var onCrystal = false;
+  var onQuartzCrystal = false;
   for (var k = 0u; k < 6u; k++) {
     let q = c + NB6[k];
     if (!inBounds(q)) { continue; }
     let v = cell[ilin(q)];
     let m = mat(v);
-    if (kind == 0u) { if (isWall(m)) { sub = true; } } else { if (isSolid(m)) { sub = true; } }
-    if ((v >> 8u) != 0u) { onCrystal = true; }
+    if (kind == 0u && isWall(m)) { sub = true; }
+    if ((v >> 8u) != 0u) { onCrystal = true; if (m == M_QUARTZ) { onQuartzCrystal = true; } }
+  }
+  if (kind == 1u) { return select(0u, 2u, onQuartzCrystal); }
+  if (kind == 2u) {
+    // late calcite sits on quartz and stays sparse: no other calcite within calSpacing cells (no gap filling)
+    if (!onQuartzCrystal) { return 0u; }
+    let r = i32(u.calSpacing);
+    for (var dz = -r; dz <= r; dz++) { for (var dy = -r; dy <= r; dy++) { for (var dx = -r; dx <= r; dx++) {
+      let q = c + vec3i(dx, dy, dz);
+      if (!inBounds(q)) { continue; }
+      if (mat(cell[ilin(q)]) == M_CALCITE && dx * dx + dy * dy + dz * dz <= r * r) { return 0u; }
+    }}}
+    return 3u;
   }
   if (!sub) { return 0u; }
-  if (kind == 0u && onCrystal) { return 0u; }
-  return 1u + kind;
+  if (onCrystal) { return 0u; }
+  return 1u;
 }
 
 @compute @workgroup_size(256)
@@ -115,8 +134,8 @@ fn wallNormal(c: vec3i, solidOnly: bool) -> vec3f {
   return -normalize(g);
 }
 
-fn cAxisQuat(nIn: vec3f, h1: u32, h2: u32, h3: u32) -> vec4f {
-  let cosT = 1.0 - u01(h1) * (1.0 - u.coneCos);
+fn cAxisQuat(nIn: vec3f, coneCos: f32, h1: u32, h2: u32, h3: u32) -> vec4f {
+  let cosT = 1.0 - u01(h1) * (1.0 - coneCos);
   let sinT = sqrt(max(0.0, 1.0 - cosT * cosT));
   let phi = 6.2831853 * u01(h2);
   let helper = select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(nIn.y) > 0.9);
@@ -130,7 +149,8 @@ fn cAxisQuat(nIn: vec3f, h1: u32, h2: u32, h3: u32) -> vec4f {
   return normalize(quatMul(qr, q0));
 }
 
-fn newThick(p: vec3i) -> f32 {
+fn newThick(p: vec3i, crystal: bool) -> f32 {
+  let w = select(1.0, DRUSE_PATH, crystal);
   var best = 1e9;
   for (var dz = -1; dz <= 1; dz++) {
     for (var dy = -1; dy <= 1; dy++) {
@@ -140,7 +160,7 @@ fn newThick(p: vec3i) -> f32 {
         let q = p + d;
         if (!inBounds(q)) { continue; }
         let j = ilin(q);
-        if (isSolid(mat(cell[j]))) { best = min(best, thick[j] + length(vec3f(d))); }
+        if (isSolid(mat(cell[j]))) { best = min(best, thick[j] + w * length(vec3f(d))); }
       }
     }
   }
@@ -176,11 +196,11 @@ fn write(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: 
     let id = firstId + rank;
     rank++;
     if (id >= MAX_CRYSTALS) { continue; }
-    let kind = kind1 - 1u;
+    let kind = select(0u, 1u + u.calHabit, kind1 == 3u);   // crystal kind: 0 quartz, 1 calcite rhombohedron, 2 scalenohedron
     let c = coordOf(i);
     let h = hash3(i, u.step ^ 0x5bd1e995u, u.seed);
-    let nIn = wallNormal(c, kind == 1u);
-    let q = cAxisQuat(nIn, h, pcg(h + 1u), pcg(h + 2u));
+    let nIn = wallNormal(c, kind1 != 1u);
+    let q = cAxisQuat(nIn, select(u.coneCos, u.coneCos2, kind1 != 1u), h, pcg(h + 1u), pcg(h + 2u));
     let sizes = crystalSizes(SEED_SIZE, kind);
     let b = id * CW;
     let pos = vec3f(c) + vec3f(0.5);
@@ -200,8 +220,8 @@ fn write(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: 
     cry[b + 13u] = 1u;
     cry[b + 14u] = 0u;
     cry[b + 15u] = 0u;
-    delta[i] = packCell(select(M_QUARTZ, M_CALCITE, kind == 1u), id);
+    delta[i] = packCell(select(M_QUARTZ, M_CALCITE, kind >= 1u), id);
     born[i] = u.time + u.dt;
-    thick[i] = newThick(c);
+    thick[i] = newThick(c, true);
   }
 }

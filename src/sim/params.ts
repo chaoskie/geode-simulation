@@ -12,8 +12,12 @@
 //   face rate ratios      -> `rateR`, `rateZ` (m is 1 by definition)
 //   c-axis anisotropy A   -> `caxisAnisotropy`
 //   nucleation density    -> `nucleationDensity` (per cell and cell of growth, see docs/sim-model.md)
-//   supply pulses, band period -> preset stage `pulse` (periodYears, duty, low)
-//   gravity layering      -> `gravityLayering`, `gravityThreshold`
+//   sugary quartz         -> `secondaryNucleation`, `secondarySqz`, `secondaryConeDeg` (nuclei on crystal surfaces)
+//   late calcite          -> `calciteNucleation`, `calciteSpacingCm`, stage `calciteHabit`
+//   druse permeability    -> `druseTransmission`
+//   regime blending       -> `regimeBlend`
+//   supply pulses, band period -> preset stage `pulse` (periodYears, duty, low, jitter) and `oscillator` (fine bands)
+//   gravity layering      -> `gravityLayering`, `gravityThreshold`, `gravityRamp`
 //   cavity size and shape -> preset `cavity` spec
 //   Fe, Al in quartz      -> preset stage tracks, plus `feScale`, `alScale`
 //   irradiation dose      -> `irradiationDose` (stored per crystal for the renderer)
@@ -46,16 +50,24 @@ export const PARAMS = [
   { key: 'activationEnergyKJ', label: 'Activation energy of silica precipitation', unit: 'kJ/mol', min: 45, max: 55, default: 49.8, source: 'Rimstidt1980', uncertain: false, scope: 'physical' },
   { key: 'samThreshold', label: 'Amorphous saturation ratio for chalcedony', unit: 'S_am', min: 0.9, max: 1.5, default: 0.988, source: 'Williams1985b, Sunagawa1999', uncertain: true, scope: 'physical' }, // hill-climb cycle 5, see hillclimb/log.md (was 1)
   { key: 'opalThreshold', label: 'Amorphous saturation ratio for opal-CT', unit: 'S_am', min: 2, max: 6, default: 3, source: 'Williams1985b, TODO(presets.md)', uncertain: true, scope: 'physical' },
+  { key: 'regimeBlend', label: 'Half width of the chalcedony / quartz transition, relative to the S_am threshold', unit: '-', min: 0, max: 0.5, default: 0.08, source: 'Sunagawa1999 (regimes grade into each other), numerical', uncertain: true, scope: 'numerical' },
   { key: 'rateR', label: 'Major rhombohedron (r) rate ratio', unit: 'm = 1', min: 1.1, max: 1.25, default: 1.1, source: 'Byrappa2001', uncertain: true, scope: 'physical' },
   { key: 'rateZ', label: 'Minor rhombohedron (z) rate ratio', unit: 'm = 1', min: 0.8, max: 1.0, default: 0.9, source: 'Byrappa2001', uncertain: true, scope: 'physical' },
   { key: 'caxisAnisotropy', label: 'c-axis growth anisotropy A', unit: '-', min: 1.5, max: 2.5, default: 2.0, source: 'Byrappa2001 (derived)', uncertain: true, scope: 'physical' },
   { key: 'terminationElongation', label: 'Termination elongation', unit: 'x', min: 0.6, max: 1.6, default: 1.1, source: 'numerical', uncertain: true, scope: 'numerical' }, // hill-climb cycle 2, see hillclimb/log.md (was 1.4)
+  { key: 'calciteNucleation', label: 'Calcite nucleation density on quartz', unit: 'seeds per cell of growth', min: 0.00005, max: 0.2, default: 0.003, source: 'Gilg2003 (late euhedral crystals, few), numerical', uncertain: true, scope: 'physical' },
+  { key: 'calciteSpacingCm', label: 'Minimum distance between late calcite crystals', unit: 'cm', min: 0, max: 3, default: 0.8, source: 'Gilg2003 (late euhedral crystals, few), numerical', uncertain: true, scope: 'physical' },
   { key: 'calciteAnisotropy', label: 'Calcite c-axis anisotropy', unit: '-', min: 0, max: 2, default: 0, source: 'TODO(presets.md)', uncertain: true, scope: 'physical' }, // hill-climb cycle 1, see hillclimb/log.md (was 0.3)
   { key: 'nucleationDensity', label: 'Nucleation density', unit: 'seeds per cell of growth', min: 0.005, max: 1, default: 0.0512, source: 'TODO(no source, cosmetic)', uncertain: true, scope: 'physical' }, // hill-climb cycle 2, see hillclimb/log.md (was 0.02)
+  { key: 'secondaryNucleation', label: 'Secondary nucleation on crystal surfaces', unit: 'seeds per surface cell of growth', min: 0, max: 1, default: 0.8, source: 'ArduinRode2025 (sugary quartz), Sunagawa1999 (nucleation recurs at high sigma), numerical', uncertain: true, scope: 'physical' },
+  { key: 'secondarySqz', label: 'S_qz above which secondary nucleation starts', unit: 'S_qz', min: 1, max: 10, default: 3, source: 'Sunagawa1999 (qualitative), numerical', uncertain: true, scope: 'physical' },
+  { key: 'secondaryConeDeg', label: 'Cone half angle of secondary nuclei around the crystal surface normal', unit: '°', min: 30, max: 90, default: 90, source: 'ArduinRode2025 (randomly oriented sugary quartz), numerical', uncertain: true, scope: 'physical' },
   { key: 'cAxisConeDeg', label: 'c-axis cone half angle around the wall normal', unit: '°', min: 10, max: 90, default: 50, source: 'Kolmogorov1949 (initial orientations are free)', uncertain: true, scope: 'physical' }, // hill climb proposed 18 (cycle 2), kept at 50: a narrow cone pre-orients crystals and hides the geometric selection the survivor targets ask for
   { key: 'gravityLayering', label: 'Gravity layering strength', unit: '0..1', min: 0, max: 1, default: 0.5, source: 'Gotze2020', uncertain: true, scope: 'physical' },
+  { key: 'gravityRamp', label: 'S_am increase over which gravity layering grows to full strength', unit: 'S_am', min: 0.05, max: 6, default: 1.5, source: 'Gotze2020 (guess), numerical', uncertain: true, scope: 'physical' },
   { key: 'gravityThreshold', label: 'S_am above which gravity layering acts', unit: 'S_am', min: 1.5, max: 6, default: 1.5, source: 'Gotze2020 (guess)', uncertain: true, scope: 'physical' }, // hill-climb cycle 1, see hillclimb/log.md (was 3)
   { key: 'sealThicknessCm', label: 'Lining thickness at which wall permeability halves', unit: 'cm', min: 0.2, max: 20, default: 1.236, source: 'Enhydro-WP (no quantitative criterion)', uncertain: true, scope: 'physical' }, // hill-climb cycle 4, see hillclimb/log.md (was 4)
+  { key: 'druseTransmission', label: 'Fraction of the wall permeability that reaches fluid through a crystal druse', unit: '0..1', min: 0, max: 1, default: 0.05, source: 'Cartwright2026 (supply limit), numerical', uncertain: true, scope: 'numerical' },
   { key: 'sealExponent', label: 'Permeability decline exponent', unit: '-', min: 1, max: 4, default: 2, source: 'numerical', uncertain: true, scope: 'numerical' },
   { key: 'sealThreshold', label: 'Mean wall permeability below which the geode counts as sealed', unit: '0..1', min: 0.01, max: 0.5, default: 0.15, source: 'numerical', uncertain: true, scope: 'numerical' },
   { key: 'rateScale', label: 'Growth rate calibration factor over the literal Rimstidt and Barnes rate', unit: 'x', min: 1, max: 200, default: 30, source: 'Rimstidt1980 (units uncertain), docs/sim-model.md', uncertain: true, scope: 'numerical' },

@@ -12,7 +12,8 @@
 @group(0) @binding(10) var<storage, read_write> accum: array<atomic<u32>>;   // per crystal: sum, count all, count growing, -
 
 // Lining thickness (path length through solid cells from the host, in cells) of a cell that turns solid now.
-fn newThick(p: vec3i) -> f32 {
+fn newThick(p: vec3i, crystal: bool) -> f32 {
+  let w = select(1.0, DRUSE_PATH, crystal);
   var best = 1e9;
   for (var dz = -1; dz <= 1; dz++) {
     for (var dy = -1; dy <= 1; dy++) {
@@ -22,7 +23,7 @@ fn newThick(p: vec3i) -> f32 {
         let q = p + d;
         if (!inBounds(q)) { continue; }
         let j = ilin(q);
-        if (isSolid(mat(cell[j]))) { best = min(best, thick[j] + length(vec3f(d))); }
+        if (isSolid(mat(cell[j]))) { best = min(best, thick[j] + w * length(vec3f(d))); }
       }
     }
   }
@@ -63,16 +64,18 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
 
   var cc = conc[i];
   let layAllowed = (u.phases & (PH_CEL | PH_CHAL | PH_OPAL)) != 0u;
-  let amorphous = cc > u.ceqA * u.samThr;
-  let lay = layAllowed && amorphous;
+  let lay = layAllowed && chooseLayer(i, cc);
 
   if (lay) {
     // Rough interface: fibrous layer growth, rate set by the excess over amorphous saturation (Rimstidt and Barnes).
-    var r = min(u.velL * (cc - u.ceqA) / REF_DRIVE, 0.5);
+    var r = min(u.velL * max(cc - u.ceqA, 0.0) / REF_DRIVE, 0.5);
     let sAm = cc / u.ceqA;
-    if (u.gravity > 0.0 && sAm > u.gravThr) {
-      if (floorSolid) { r *= 1.0 + 2.0 * u.gravity; }
-      else if (ceilSolid) { r *= 1.0 - 0.8 * u.gravity; }
+    if (u.gravity > 0.0) {
+      // gravity layering scales with the S_am excess over gravThr (full strength gravRamp above it): sol particles settle
+      // when the silica concentration is high (Gotze2020), so a weakly supersaturated fluid layers hardly at all
+      let g = u.gravity * clamp((sAm - u.gravThr) / u.gravRamp, 0.0, 1.0);
+      if (floorSolid) { r *= 1.0 + 2.0 * g; }
+      else if (ceilSolid) { r *= 1.0 - 0.8 * g; }
     }
     r *= sqrt(f32(nSolid));
     let before = fillb[i];
@@ -86,7 +89,7 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
       else { m = M_OPAL; }
       delta[i] = packCell(m, 0u);
       born[i] = u.time + u.dt * clamp((1.0 - before) / max(r, 1e-9), 0.0, 1.0);
-      thick[i] = newThick(p);
+      thick[i] = newThick(p, false);
       fillb[i] = 1.0;
     } else {
       fillb[i] = after;
@@ -111,14 +114,14 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     atomicAdd(&accum[id * 4u + 1u], 1u);
     var drive = 0.0;
     if (kind == 0u && qzOk) { drive = excQ; depleted = true; }
-    if (kind == 1u && caOk) { drive = u.calciteDrive * REF_DRIVE; }
+    if (kind >= 1u && caOk) { drive = u.calciteDrive * REF_DRIVE; }
     if (drive <= 0.0) { continue; }
     atomicAdd(&accum[id * 4u], u32(drive * 16.0));
     atomicAdd(&accum[id * 4u + 2u], 1u);
     let seed = vec3f(bitcast<f32>(cry[b]), bitcast<f32>(cry[b + 1u]), bitcast<f32>(cry[b + 2u]));
     let q = vec4f(bitcast<f32>(cry[b + 4u]), bitcast<f32>(cry[b + 5u]), bitcast<f32>(cry[b + 6u]), bitcast<f32>(cry[b + 7u]));
     let sizes = vec3f(bitcast<f32>(cry[b + 8u]), bitcast<f32>(cry[b + 9u]), bitcast<f32>(cry[b + 10u]));
-    let gauge = qzGauge(quatRotateInv(q, pos - seed), sizes);
+    let gauge = crystalGauge(kind, quatRotateInv(q, pos - seed), sizes);
     if (gauge <= 0.0 && (gauge < bestG || (gauge == bestG && id < best))) { best = id; bestG = gauge; }
   }
   if (depleted) {
@@ -126,8 +129,8 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
   }
   if (best != 0u) {
     let kind = cry[best * CW + 3u];
-    delta[i] = packCell(select(M_QUARTZ, M_CALCITE, kind == 1u), best);
+    delta[i] = packCell(select(M_QUARTZ, M_CALCITE, kind >= 1u), best);
     born[i] = u.time + u.dt;
-    thick[i] = newThick(p);
+    thick[i] = newThick(p, true);
   }
 }

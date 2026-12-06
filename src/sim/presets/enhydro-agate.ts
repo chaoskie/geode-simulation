@@ -13,7 +13,7 @@ export const enhydroAgate: Preset = {
   description: 'Chalcedony lining and a thin quartz lining that seal before the void is filled, trapping water and a bubble.',
   provisional: false,
   end: 'auto',
-  params: { sealThicknessCm: 0.5, sealThreshold: 0.25 },
+  params: { sealThicknessCm: 0.5, sealThreshold: 0.25, secondaryNucleation: 0.3 },
   cavity: {
     boxCm: 12,
     nodule: { radiiCm: [5.0, 4.8, 5.0], bumpAmp: 0.06, bumpFreq: 2 },
@@ -22,18 +22,19 @@ export const enhydroAgate: Preset = {
   stages: [
     stage({
       name: 'rim and banding',
-      durationYears: 840_000,
+      durationYears: 980_000, // was 840_000: the lining sat exactly on the seal threshold, so the enhydro hinged on a 1 percent change
       durationSrc: DUR,
       phases: ['chalcedony'],
       temperatureC: ramp(48, 50, 'presets.md section 3 (trapping T 15 to 60 UY, 40 to 90 BR, default 50)'),
       silicaPpm: ramp(400, 360, 'sim choice'),
       pigment: flat(0.2, 'Cartwright2026'),
       redox: flat(0.6, 'sim choice'),
-      pulse: { periodYears: 60_000, duty: 0.6, low: 0.5, edge: 0.15, pigmentOnPulse: true, src: 'Golobradovo2026, sim choice' },
+      pulse: { periodYears: 60_000, duty: 0.6, low: 0.5, edge: 0.15, jitter: 0.4, ampJitter: 0.3, pigmentOnPulse: true, src: 'Golobradovo2026, sim choice' },
+      oscillator: { ratePerKyr: 0.3, threshold: 0.95, reset: 0.75, jitter: 0.2, pigmentOnOscillation: true, src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator, numerical rates)' },
     }),
     stage({
       name: 'quartz lining',
-      durationYears: 360_000,
+      durationYears: 300_000, // was 360_000: the permeable druse grows the lining faster
       durationSrc: DUR,
       phases: ['quartz'],
       temperatureC: flat(50, 'presets.md section 3 (same T)'),
