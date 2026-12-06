@@ -28,6 +28,11 @@ export interface Look {
   saturation: number;
   /** Strength of the extra glints on crystal facets. */
   sparkle: number;
+  /**
+   * Diffuse light scattered by flaws inside colourless quartz (milky body), 0 = flawless glass. Estimate, 0.05 .. 0.4.
+   * Coloured amethyst zones keep a third of it: the sugary colourless quartz is milky, the amethyst tips are clear.
+   */
+  crystalMilk: number;
   background: RGB;
   /** Exterior bump and knob strength, 0 .. 1. */
   exteriorRough: number;
@@ -52,6 +57,7 @@ export const LOOKS: Record<string, Look> = {
     exposure: 1.0,
     saturation: 1.12,
     sparkle: 1.0,
+    crystalMilk: 0.3,
     background: [0.0015, 0.0015, 0.002],
     exteriorRough: 0.8,
   },
@@ -73,6 +79,7 @@ export const LOOKS: Record<string, Look> = {
     exposure: 1.0,
     saturation: 1.12,
     sparkle: 1.4,
+    crystalMilk: 0.3,
     background: [0.0015, 0.0015, 0.002],
     exteriorRough: 0.8,
   },

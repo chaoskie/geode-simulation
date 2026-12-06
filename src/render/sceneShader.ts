@@ -21,7 +21,7 @@ struct Uniforms {
   amethyst: vec4f, smoky: vec4f,
   bandClear: vec4f, bandMilky: vec4f,
   misc: vec4f,    // silica clear, silica milky, agate depth cm, exposure
-  misc2: vec4f,   // sparkle, exterior roughness, time, unused
+  misc2: vec4f,   // sparkle, exterior roughness, time, crystal milkiness
   bg: vec4f,
 }
 @group(0) @binding(0) var<uniform> U: Uniforms;
@@ -714,7 +714,9 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   let Fg = fresnelDiel(cosI, nMed / NQ.y);
   var col = (envW(rw, 0.03) * vR + vec3f(glint) * vR) * Fg;
   // light scattered by flaws inside the crystal (milky body), tinted by the crystal's own absorption
-  col += exp(-sigma * 0.45) * 0.3 * irradiance(toWorld(nH), max(lit.keyVis, 0.3), max(lit.ao, 0.35)) / PI;
+  // colourless quartz is milky with flaws, amethyst zones are clearer (look.ts crystalMilk)
+  let milk = U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sigma.g));
+  col += exp(-sigma * 0.45) * milk * irradiance(toWorld(nH), max(lit.keyVis, 0.3), max(lit.ao, 0.35)) / PI;
   return col + crystalTransmit(h.p, nH, rd, nMed, id, lit, sigma);
 }
 
