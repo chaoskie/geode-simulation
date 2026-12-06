@@ -16,7 +16,7 @@ export interface Look {
   /**
    * Iron share (fraction of 125 ppm) where the amethyst colour centres start and where they are fully effective: quartz with
    * less iron stays colourless (RPC2013). The Cycles reference has no threshold (issue 29), the photos of a colourless quartz
-   * geode need one, so it is a look knob: parana 0 .. 10 ppm, the others about 9 .. 21 ppm.
+   * geode need one, so it is a look knob: parana 0 .. 0 (any iron colours), the others about 9 .. 21 ppm.
    */
   amethystFeLo: number;
   amethystFeHi: number;
@@ -60,8 +60,8 @@ export const LOOKS: Record<string, Look> = {
     host: [0.12, 0.105, 0.09],
     amethystSigma: [1.4, 2.6, 0.45],
     amethystGain: 7,
-    amethystFeLo: 0,
-    amethystFeHi: 0.08,
+    amethystFeLo: 0.07,
+    amethystFeHi: 0.17,
     smokySigma: [0.7, 1.0, 1.4],
     smokyGain: 1.0,
     bandClear: [0.4, 0.5, 0.72],
