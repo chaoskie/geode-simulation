@@ -1,0 +1,133 @@
+// Steps 3 to 5: regime, layer growth (celadonite, chalcedony, opal-CT) and kinetic Wulff growth of crystals.
+// Reads the cell snapshot; every change is written to `delta` and applied after the kernel, so the result never
+// depends on the order in which cells are processed. Crystal competition is decided per cell by a pure rule
+// (deepest inside the polyhedron, then lowest crystal id), never by atomics.
+@group(0) @binding(1) var<storage, read> cell: array<u32>;
+@group(0) @binding(2) var<storage, read_write> delta: array<u32>;
+@group(0) @binding(3) var<storage, read_write> born: array<f32>;
+@group(0) @binding(4) var<storage, read_write> fillb: array<f32>;
+@group(0) @binding(5) var<storage, read_write> thick: array<f32>;
+@group(0) @binding(6) var<storage, read_write> conc: array<f32>;
+@group(0) @binding(9) var<storage, read> cry: array<u32>;
+@group(0) @binding(10) var<storage, read_write> accum: array<atomic<u32>>;   // per crystal: sum, count all, count growing, -
+
+// Lining thickness (path length through solid cells from the host, in cells) of a cell that turns solid now.
+fn newThick(p: vec3i) -> f32 {
+  var best = 1e9;
+  for (var dz = -1; dz <= 1; dz++) {
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        if (dx == 0 && dy == 0 && dz == 0) { continue; }
+        let d = vec3i(dx, dy, dz);
+        let q = p + d;
+        if (!inBounds(q)) { continue; }
+        let j = ilin(q);
+        if (isSolid(mat(cell[j]))) { best = min(best, thick[j] + length(vec3f(d))); }
+      }
+    }
+  }
+  if (best > 1e8) { best = 1.0; }
+  return best;
+}
+
+@compute @workgroup_size(8, 4, 4)
+fn main(@builtin(global_invocation_id) g: vec3u) {
+  if (any(g >= vec3u(u.n))) { return; }
+  let p = vec3i(g);
+  let i = ilin(p);
+  if (mat(cell[i]) != M_FLUID) { return; }
+  if (delta[i] != 0u) { return; }   // seeded by nucleation this step
+
+  var nSolid = 0u;
+  var ids = array<u32, 6>(0u, 0u, 0u, 0u, 0u, 0u);
+  var nIds = 0u;
+  var floorSolid = false;
+  var ceilSolid = false;
+  for (var k = 0u; k < 6u; k++) {
+    let q = p + NB6[k];
+    if (!inBounds(q)) { continue; }
+    let c = cell[ilin(q)];
+    if (isSolid(mat(c))) {
+      nSolid++;
+      if (k == 3u) { floorSolid = true; }
+      if (k == 2u) { ceilSolid = true; }
+      let id = c >> 8u;
+      if (id != 0u) {
+        var seen = false;
+        for (var a = 0u; a < nIds; a++) { if (ids[a] == id) { seen = true; } }
+        if (!seen) { ids[nIds] = id; nIds++; }
+      }
+    }
+  }
+  if (nSolid == 0u) { return; }
+
+  var cc = conc[i];
+  let layAllowed = (u.phases & (PH_CEL | PH_CHAL | PH_OPAL)) != 0u;
+  let amorphous = cc > u.ceqA * u.samThr;
+  let lay = layAllowed && amorphous;
+
+  if (lay) {
+    // Rough interface: fibrous layer growth, rate set by the excess over amorphous saturation (Rimstidt and Barnes).
+    var r = min(u.velL * (cc - u.ceqA) / REF_DRIVE, 0.5);
+    let sAm = cc / u.ceqA;
+    if (u.gravity > 0.0 && sAm > u.gravThr) {
+      if (floorSolid) { r *= 1.0 + 2.0 * u.gravity; }
+      else if (ceilSolid) { r *= 1.0 - 0.8 * u.gravity; }
+    }
+    r *= sqrt(f32(nSolid));
+    let before = fillb[i];
+    let after = before + r;
+    let deposit = min(r, 1.0 - before);
+    if (after >= 1.0) {
+      var m = M_CHAL;
+      if (sAm > u.opalThr && (u.phases & PH_OPAL) != 0u) { m = M_OPAL; }
+      else if ((u.phases & PH_CHAL) != 0u) { m = M_CHAL; }
+      else if ((u.phases & PH_CEL) != 0u) { m = M_CEL; }
+      else { m = M_OPAL; }
+      delta[i] = packCell(m, 0u);
+      born[i] = u.time + u.dt * clamp((1.0 - before) / max(r, 1e-9), 0.0, 1.0);
+      thick[i] = newThick(p);
+      fillb[i] = 1.0;
+    } else {
+      fillb[i] = after;
+    }
+    conc[i] = max(cc - u.depletion * deposit, min(cc, u.ceqA));
+    return;
+  }
+
+  // Faceted regime: only existing crystals grow.
+  if (nIds == 0u) { return; }
+  let excQ = cc - u.ceqQ;
+  let qzOk = (u.phases & PH_QUARTZ) != 0u && excQ > 0.0;
+  let caOk = (u.phases & PH_CALCITE) != 0u && u.calciteDrive > 0.0;
+  let pos = vec3f(p) + vec3f(0.5);
+  var best = 0u;
+  var bestG = 1e30;
+  var depleted = false;
+  for (var a = 0u; a < nIds; a++) {
+    let id = ids[a];
+    let b = id * CW;
+    let kind = cry[b + 3u];
+    atomicAdd(&accum[id * 4u + 1u], 1u);
+    var drive = 0.0;
+    if (kind == 0u && qzOk) { drive = excQ; depleted = true; }
+    if (kind == 1u && caOk) { drive = u.calciteDrive * REF_DRIVE; }
+    if (drive <= 0.0) { continue; }
+    atomicAdd(&accum[id * 4u], u32(drive * 16.0));
+    atomicAdd(&accum[id * 4u + 2u], 1u);
+    let seed = vec3f(bitcast<f32>(cry[b]), bitcast<f32>(cry[b + 1u]), bitcast<f32>(cry[b + 2u]));
+    let q = vec4f(bitcast<f32>(cry[b + 4u]), bitcast<f32>(cry[b + 5u]), bitcast<f32>(cry[b + 6u]), bitcast<f32>(cry[b + 7u]));
+    let sizes = vec3f(bitcast<f32>(cry[b + 8u]), bitcast<f32>(cry[b + 9u]), bitcast<f32>(cry[b + 10u]));
+    let gauge = qzGauge(quatRotateInv(q, pos - seed), sizes);
+    if (gauge <= 0.0 && (gauge < bestG || (gauge == bestG && id < best))) { best = id; bestG = gauge; }
+  }
+  if (depleted) {
+    conc[i] = max(cc - u.depletion * (u.velQ * excQ / REF_DRIVE), min(cc, u.ceqQ));
+  }
+  if (best != 0u) {
+    let kind = cry[best * CW + 3u];
+    delta[i] = packCell(select(M_QUARTZ, M_CALCITE, kind == 1u), best);
+    born[i] = u.time + u.dt;
+    thick[i] = newThick(p);
+  }
+}

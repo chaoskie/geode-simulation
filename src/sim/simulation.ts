@@ -1,0 +1,495 @@
+// The simulation: owns the GPU buffers, steps the kernels and exposes the state to the renderer.
+// See docs/design.md ("One step") and docs/sim-model.md for the model and its calibration.
+
+import { cellsPerStep } from './calibration';
+import { generateCavity, type CavityGrid } from './cavity';
+import { amorphousSilicaSolubilityPpm, enhydroBubbleFraction, quartzSolubilityPpm } from './chemistry';
+import {
+  CHEM_AL_MAX_PPM, CHEM_FE_MAX_PPM, CHEM_MN_MAX_PPM, CRYSTAL_BYTES, MAX_CRYSTALS, Material, TIMELINE_SAMPLES,
+  type GridSpec, type SimGpuState,
+} from './layout';
+import { crystalShapeWgsl } from './crystalShape';
+import { resolveParams, type ParamOverrides, type ParamValues } from './params';
+import { presetDurationYears, validatePreset, type Preset } from './presets';
+import { compositionAt, timelineColumn } from './timeline';
+import applyWgsl from './gpu/apply.wgsl?raw';
+import commonWgsl from './gpu/common.wgsl?raw';
+import crystalWgsl from './gpu/crystal.wgsl?raw';
+import diffuseWgsl from './gpu/diffuse.wgsl?raw';
+import finalizeWgsl from './gpu/finalize.wgsl?raw';
+import growthWgsl from './gpu/growth.wgsl?raw';
+import metricsWgsl from './gpu/metrics.wgsl?raw';
+import nucleateWgsl from './gpu/nucleate.wgsl?raw';
+import supplyWgsl from './gpu/supply.wgsl?raw';
+
+/** Fields of the per-step uniform block, in order. WGSL struct and CPU packing are both generated from this list. */
+const UNIFORM_FIELDS: [string, 'u32' | 'f32'][] = [
+  ['n', 'u32'], ['step', 'u32'], ['seed', 'u32'], ['stage', 'u32'],
+  ['time', 'f32'], ['dt', 'f32'], ['tempC', 'f32'], ['cin', 'f32'],
+  ['ceqQ', 'f32'], ['ceqA', 'f32'], ['velL', 'f32'], ['velQ', 'f32'],
+  ['depletion', 'f32'], ['samThr', 'f32'], ['opalThr', 'f32'], ['phases', 'u32'],
+  ['nucDensity', 'f32'], ['coneCos', 'f32'], ['rateR', 'f32'], ['rateZ', 'f32'],
+  ['aniso', 'f32'], ['termElong', 'f32'], ['gravity', 'f32'], ['gravThr', 'f32'],
+  ['sealT0', 'f32'], ['sealExp', 'f32'], ['recharge', 'f32'], ['alpha', 'f32'],
+  ['calciteDrive', 'f32'], ['calciteAniso', 'f32'], ['chem', 'u32'], ['hCm', 'f32'],
+  ['iters', 'u32'], ['bubbleFrac', 'f32'], ['sealThr', 'f32'], ['endMode', 'u32'],
+  ['numWG', 'u32'], ['pad0', 'u32'], ['pad1', 'u32'], ['pad2', 'u32'],
+];
+const UNIFORM_SLOT = 256; // minUniformBufferOffsetAlignment
+const UNIFORM_SLOTS = 64; // steps encoded per submit
+
+/** Word offsets into the stats buffer (mirrored as WGSL constants). */
+export const STAT = {
+  PERM: 0, WALL: 1, FLUID: 2, LAYER: 16,
+  MODE: 256, CUTY: 257, SEALED: 258, MEANPERM: 259, NFLUID: 260,
+  MAT: 288, RIMCNT: 300, RIMSUM: 301, RIMMAX: 302,
+  WORDS: 320, CLEAR_RUN_WORDS: 256, MAT_WORDS: 32,
+} as const;
+
+function header(): string {
+  const struct = `struct U {\n${UNIFORM_FIELDS.map(([n, t]) => `  ${n}: ${t},`).join('\n')}\n};\n@group(0) @binding(0) var<uniform> u: U;\n`;
+  const consts = (Object.entries(STAT) as [string, number][]).map(([k, v]) => `const S_${k}: u32 = ${v}u;`).join('\n');
+  return `${struct}\n${consts}\n${commonWgsl}\n`;
+}
+
+interface KernelDef { src: string; entry: string; shape?: boolean }
+const KERNELS: Record<string, KernelDef> = {
+  supply: { src: supplyWgsl, entry: 'main' },
+  diffuse: { src: diffuseWgsl, entry: 'main' },
+  nucCount: { src: nucleateWgsl, entry: 'count' },
+  nucScan: { src: nucleateWgsl, entry: 'scan' },
+  nucWrite: { src: nucleateWgsl, entry: 'write' },
+  growth: { src: growthWgsl, entry: 'main', shape: true },
+  apply: { src: applyWgsl, entry: 'main' },
+  crystal: { src: crystalWgsl, entry: 'main' },
+  measure: { src: finalizeWgsl, entry: 'measure' },
+  decide: { src: finalizeWgsl, entry: 'decide' },
+  endApply: { src: finalizeWgsl, entry: 'endApply' },
+  cellStats: { src: metricsWgsl, entry: 'cellStats', shape: true },
+};
+
+export interface SimMetrics {
+  /** Simulated years so far. */
+  time: number;
+  totalYears: number;
+  stage: number;
+  stageName: string;
+  step: number;
+  totalSteps: number;
+  done: boolean;
+  /** Share of the original cavity volume that is now solid (lining and crystals). */
+  fillFraction: number;
+  /** Volume per material in cm^3, keyed by material name. */
+  volumesCm3: Record<string, number>;
+  crystalsNucleated: number;
+  /** Crystals that still have a free frontier (can grow). */
+  crystalsAlive: number;
+  /** Crystals with a surface exposed to fluid or gas and at least MIN_SURVIVOR_CELLS cells (at the end of the run: the survivors). */
+  crystalsSurviving: number;
+  /** Crystals with any exposed surface, however small. */
+  crystalsExposed: number;
+  /** Length along the c-axis from the seed, over crystals with a free surface. */
+  meanCrystalLengthCm: number;
+  maxCrystalLengthCm: number;
+  /** Lining (celadonite, chalcedony, opal-CT) thickness at the free surface. */
+  rimThicknessCm: number;
+  rimThicknessMaxCm: number;
+  /** Mean wall permeability seen by the fluid, 0..1 (value at the end once done). */
+  meanWallPermeability: number;
+  sealed: boolean;
+  /** After the end: share of the remaining void that is water (0 when drained). */
+  enhydroWaterFraction: number;
+  endMode: 'running' | 'drained' | 'enhydro';
+  cavityVolumeCm3: number;
+}
+
+/** A crystal counts as a survivor when it is exposed and owns at least this many cells (a 2 x 2 x 2 block). */
+export const MIN_SURVIVOR_CELLS = 8;
+
+const MATERIAL_NAMES = Object.keys(Material) as (keyof typeof Material)[];
+
+export async function readBuffer(device: GPUDevice, buffer: GPUBuffer, size: number, offset = 0): Promise<ArrayBuffer> {
+  const staging = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const enc = device.createCommandEncoder();
+  enc.copyBufferToBuffer(buffer, offset, staging, 0, size);
+  device.queue.submit([enc.finish()]);
+  await staging.mapAsync(GPUMapMode.READ);
+  const out = staging.getMappedRange().slice(0);
+  staging.unmap();
+  staging.destroy();
+  return out;
+}
+
+async function compile(device: GPUDevice, name: string, code: string): Promise<GPUShaderModule> {
+  const module = device.createShaderModule({ label: name, code });
+  const info = await module.getCompilationInfo();
+  const errors = info.messages.filter((m) => m.type === 'error');
+  if (errors.length) {
+    const lines = code.split('\n');
+    throw new Error(
+      `WGSL error in ${name}:\n` + errors.map((e) => `  line ${e.lineNum}:${e.linePos} ${e.message}\n    ${lines[e.lineNum - 1] ?? ''}`).join('\n'),
+    );
+  }
+  return module;
+}
+
+interface BindingInfo { binding: number; type: GPUBufferBindingType }
+
+function parseBindings(code: string): BindingInfo[] {
+  const out: BindingInfo[] = [];
+  const re = /@group\(0\)\s*@binding\((\d+)\)\s*var<(uniform|storage,\s*read_write|storage,\s*read)>/g;
+  for (let m = re.exec(code); m; m = re.exec(code)) {
+    const kind = m[2].replace(/\s+/g, '');
+    out.push({ binding: Number(m[1]), type: kind === 'uniform' ? 'uniform' : kind === 'storage,read' ? 'read-only-storage' : 'storage' });
+  }
+  return out;
+}
+
+interface Kernel {
+  pipeline: GPUComputePipeline;
+  layout: GPUBindGroupLayout;
+  bindings: BindingInfo[];
+  /** bind groups for the two conc ping-pong orientations */
+  groups: [GPUBindGroup, GPUBindGroup];
+}
+
+export class Simulation {
+  readonly device: GPUDevice;
+  readonly preset: Preset;
+  readonly seed: number;
+  readonly params: ParamValues;
+  readonly grid: GridSpec;
+  readonly cavity: CavityGrid;
+  readonly cellCm: number;
+  readonly totalYears: number;
+  readonly totalSteps: number;
+  readonly yearsPerStep: number;
+
+  private buf!: Record<string, GPUBuffer>;
+  private timeline!: GPUTexture;
+  private kernels: Record<string, Kernel> = {};
+  private uniform!: GPUBuffer;
+  private stepIndex = 0;
+  private concCur = 0;
+  private nextTimelineCol = 0;
+  private finalized = false;
+  private versionCounter = 1;
+
+  private constructor(device: GPUDevice, preset: Preset, seed: number, params: ParamValues) {
+    this.device = device;
+    this.preset = preset;
+    this.seed = seed >>> 0;
+    this.params = params;
+    this.cavity = generateCavity(preset.cavity, params.gridN, seed);
+    this.grid = this.cavity.grid;
+    this.cellCm = this.cavity.cellCm;
+    this.totalYears = presetDurationYears(preset);
+    this.yearsPerStep = params.yearsPerStep;
+    this.totalSteps = Math.ceil(this.totalYears / this.yearsPerStep);
+  }
+
+  static async create(device: GPUDevice, preset: Preset, seed = 1, overrides: ParamOverrides = {}): Promise<Simulation> {
+    const problems = validatePreset(preset);
+    if (problems.length) throw new Error(`invalid preset ${preset.id}:\n${problems.join('\n')}`);
+    const params = resolveParams(preset.params, overrides);
+    const sim = new Simulation(device, preset, seed, params);
+    await sim.init();
+    return sim;
+  }
+
+  /** Time in simulated years. */
+  get time(): number { return Math.min(this.stepIndex * this.yearsPerStep, this.totalYears); }
+  get stepCount(): number { return this.stepIndex; }
+  get done(): boolean { return this.finalized; }
+
+  get state(): SimGpuState {
+    return {
+      grid: this.grid,
+      cell: this.buf.cell,
+      born: this.buf.born,
+      crystals: this.buf.crystals,
+      crystalCount: this.buf.ccount,
+      timeline: this.timeline,
+      totalYears: this.totalYears,
+      version: this.versionCounter,
+    };
+  }
+
+  private async init() {
+    const { device, grid, params } = this;
+    const total = grid.n ** 3;
+    const mk = (label: string, size: number) =>
+      device.createBuffer({ label, size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+    const cellBytes = total * 4;
+    this.buf = {
+      cell: mk('cell', cellBytes), delta: mk('delta', cellBytes), born: mk('born', cellBytes), fill: mk('fill', cellBytes),
+      thick: mk('thick', cellBytes), concA: mk('concA', cellBytes), concB: mk('concB', cellBytes), supply: mk('supply', cellBytes),
+      crystals: mk('crystals', MAX_CRYSTALS * CRYSTAL_BYTES), accum: mk('accum', MAX_CRYSTALS * 16), ccount: mk('ccount', 16),
+      wgSums: mk('wgSums', Math.ceil(total / (256 * 16)) * 4 + 16), stats: mk('stats', STAT.WORDS * 4), extra: mk('extra', MAX_CRYSTALS * 16),
+    };
+    this.uniform = device.createBuffer({ label: 'uniform', size: UNIFORM_SLOT * UNIFORM_SLOTS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.timeline = device.createTexture({
+      label: 'timeline', size: [TIMELINE_SAMPLES, 2], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+
+    // initial state
+    const cin0 = compositionAt(this.preset, params, 0).silicaPpm;
+    const conc = new Float32Array(total);
+    for (let i = 0; i < total; i++) if ((this.cavity.cell[i] & 0xff) === Material.Fluid) conc[i] = cin0;
+    device.queue.writeBuffer(this.buf.cell, 0, this.cavity.cell);
+    device.queue.writeBuffer(this.buf.born, 0, this.cavity.born);
+    device.queue.writeBuffer(this.buf.concA, 0, conc);
+
+    // pipelines
+    const head = header();
+    const shape = crystalShapeWgsl();
+    const modules = new Map<string, GPUShaderModule>();
+    const layouts = new Map<string, { layout: GPUBindGroupLayout; bindings: BindingInfo[]; pl: GPUPipelineLayout }>();
+    await Promise.all(
+      Object.entries(KERNELS).map(async ([name, def]) => {
+        const code = head + (def.shape ? shape : '') + def.src;
+        const key = `${def.shape ? 1 : 0}|${def.src}`;
+        if (!modules.has(key)) {
+          modules.set(key, await compile(device, name, code));
+          const bindings = parseBindings(code);
+          const layout = device.createBindGroupLayout({
+            label: name,
+            entries: bindings.map((b) => ({
+              binding: b.binding, visibility: GPUShaderStage.COMPUTE,
+              buffer: { type: b.type, ...(b.type === 'uniform' ? { hasDynamicOffset: true } : {}) },
+            })),
+          });
+          layouts.set(key, { layout, bindings, pl: device.createPipelineLayout({ bindGroupLayouts: [layout] }) });
+        }
+        const module = modules.get(key)!;
+        const l = layouts.get(key)!;
+        const pipeline = await device.createComputePipelineAsync({ label: name, layout: l.pl, compute: { module, entryPoint: def.entry } });
+        const groups = [0, 1].map((v) => this.makeGroup(l.layout, l.bindings, v)) as [GPUBindGroup, GPUBindGroup];
+        this.kernels[name] = { pipeline, layout: l.layout, bindings: l.bindings, groups };
+      }),
+    );
+  }
+
+  private makeGroup(layout: GPUBindGroupLayout, bindings: BindingInfo[], orientation: number): GPUBindGroup {
+    const b = this.buf;
+    const concCur = orientation === 0 ? b.concA : b.concB;
+    const concOther = orientation === 0 ? b.concB : b.concA;
+    const byBinding: Record<number, GPUBuffer> = {
+      1: b.cell, 2: b.delta, 3: b.born, 4: b.fill, 5: b.thick, 6: concCur, 7: concOther, 8: b.supply,
+      9: b.crystals, 10: b.accum, 11: b.ccount, 12: b.wgSums, 13: b.stats, 14: b.extra,
+    };
+    return this.device.createBindGroup({
+      layout,
+      entries: bindings.map((bi) => ({
+        binding: bi.binding,
+        resource: bi.binding === 0 ? { buffer: this.uniform, size: UNIFORM_SLOT } : { buffer: byBinding[bi.binding] },
+      })),
+    });
+  }
+
+  private packUniform(step: number): ArrayBuffer {
+    const p = this.params;
+    const dt = this.yearsPerStep;
+    const t = step * dt;
+    const comp = compositionAt(this.preset, p, t + dt / 2);
+    const velL = cellsPerStep(p, comp.tempC, this.cellCm);
+    const clamp255 = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+    const chem =
+      (clamp255((comp.fePpm / CHEM_FE_MAX_PPM) * 255) |
+        (clamp255((comp.alPpm / CHEM_AL_MAX_PPM) * 255) << 8) |
+        (clamp255((comp.mnPpm / CHEM_MN_MAX_PPM) * 255) << 16) |
+        (clamp255(p.irradiationDose * 255) << 24)) >>> 0;
+    const endT = compositionAt(this.preset, p, this.totalYears).tempC;
+    const v: Record<string, number> = {
+      n: this.grid.n, step, seed: this.seed, stage: comp.stage,
+      time: t, dt, tempC: comp.tempC, cin: comp.silicaPpm,
+      ceqQ: quartzSolubilityPpm(comp.tempC), ceqA: amorphousSilicaSolubilityPpm(comp.tempC),
+      velL, velQ: velL * p.quartzRateFactor,
+      depletion: p.depletionPpm, samThr: p.samThreshold, opalThr: p.opalThreshold, phases: comp.phases,
+      nucDensity: p.nucleationDensity, coneCos: Math.cos((p.cAxisConeDeg * Math.PI) / 180), rateR: p.rateR, rateZ: p.rateZ,
+      aniso: p.caxisAnisotropy, termElong: p.terminationElongation, gravity: p.gravityLayering, gravThr: p.gravityThreshold,
+      sealT0: p.sealThicknessCm, sealExp: p.sealExponent, recharge: 1 - Math.exp((-p.rechargePerKyr * dt) / 1000), alpha: p.diffusionAlpha,
+      calciteDrive: comp.calcite, calciteAniso: p.calciteAnisotropy, chem, hCm: this.cellCm,
+      iters: p.diffusionIters, bubbleFrac: enhydroBubbleFraction(endT), sealThr: p.sealThreshold,
+      endMode: this.preset.end === 'auto' ? 0 : this.preset.end === 'drain' ? 1 : 2,
+      numWG: Math.ceil(this.grid.n ** 3 / (256 * 16)), pad0: 0, pad1: 0, pad2: 0,
+    };
+    const buf = new ArrayBuffer(UNIFORM_FIELDS.length * 4);
+    const dv = new DataView(buf);
+    UNIFORM_FIELDS.forEach(([name, type], i) => {
+      if (type === 'u32') dv.setUint32(i * 4, v[name] >>> 0, true);
+      else dv.setFloat32(i * 4, v[name], true);
+    });
+    return buf;
+  }
+
+  private dispatch(pass: GPUComputePassEncoder, name: string, slot: number, x: number, y = 1, z = 1, orientation = this.concCur) {
+    const k = this.kernels[name];
+    pass.setPipeline(k.pipeline);
+    pass.setBindGroup(0, k.groups[orientation], [slot * UNIFORM_SLOT]);
+    pass.dispatchWorkgroups(x, y, z);
+  }
+
+  /** Advance the simulation by `count` steps (stops at the end of the timeline and finalises it). */
+  step(count = 1): void {
+    if (this.finalized) return;
+    let remaining = Math.min(count, this.totalSteps - this.stepIndex);
+    while (remaining > 0) {
+      const batch = Math.min(remaining, UNIFORM_SLOTS);
+      this.encodeBatch(batch);
+      remaining -= batch;
+    }
+    if (this.stepIndex >= this.totalSteps) this.finalize();
+  }
+
+  private encodeBatch(batch: number) {
+    const { device } = this;
+    const n = this.grid.n;
+    const g3: [number, number, number] = [n / 8, n / 4, n / 4];
+    const linear = Math.ceil(n ** 3 / 128);
+    const numWG = Math.ceil(n ** 3 / (256 * 16));
+    const enc = device.createCommandEncoder();
+    for (let s = 0; s < batch; s++) {
+      device.queue.writeBuffer(this.uniform, s * UNIFORM_SLOT, this.packUniform(this.stepIndex + s));
+      enc.clearBuffer(this.buf.accum);
+      const pass = enc.beginComputePass();
+      this.dispatch(pass, 'supply', s, ...g3);
+      for (let it = 0; it < this.params.diffusionIters; it++) {
+        this.dispatch(pass, 'diffuse', s, ...g3, this.concCur);
+        this.concCur ^= 1;
+      }
+      this.dispatch(pass, 'nucCount', s, numWG);
+      this.dispatch(pass, 'nucScan', s, 1);
+      this.dispatch(pass, 'nucWrite', s, numWG);
+      this.dispatch(pass, 'growth', s, ...g3);
+      this.dispatch(pass, 'apply', s, linear);
+      this.dispatch(pass, 'crystal', s, MAX_CRYSTALS / 64);
+      pass.end();
+    }
+    device.queue.submit([enc.finish()]);
+    this.stepIndex += batch;
+    this.versionCounter++;
+    this.writeTimeline(this.stepIndex >= this.totalSteps ? TIMELINE_SAMPLES : Math.floor((this.time / this.totalYears) * TIMELINE_SAMPLES));
+  }
+
+  private writeTimeline(upTo: number) {
+    const end = Math.min(TIMELINE_SAMPLES, upTo);
+    const w = end - this.nextTimelineCol;
+    if (w <= 0) return;
+    const data = new Float32Array(w * 8);
+    for (let c = 0; c < w; c++) {
+      const col = timelineColumn(this.preset, this.params, this.nextTimelineCol + c);
+      data.set(col.row0, c * 4);
+      data.set(col.row1, (w + c) * 4);
+    }
+    this.device.queue.writeTexture({ texture: this.timeline, origin: [this.nextTimelineCol, 0] }, data, { bytesPerRow: w * 16, rowsPerImage: 2 }, { width: w, height: 2 });
+    this.nextTimelineCol = end;
+  }
+
+  /** End of growth: drain the remaining fluid to air, or keep it as water with a bubble when the wall sealed first. */
+  private finalize() {
+    const { device } = this;
+    const n = this.grid.n;
+    const g3: [number, number, number] = [n / 8, n / 4, n / 4];
+    device.queue.writeBuffer(this.uniform, 0, this.packUniform(this.totalSteps - 1));
+    const enc = device.createCommandEncoder();
+    enc.clearBuffer(this.buf.stats, 0, STAT.CLEAR_RUN_WORDS * 4);
+    const pass = enc.beginComputePass();
+    this.dispatch(pass, 'measure', 0, ...g3);
+    this.dispatch(pass, 'decide', 0, 1);
+    this.dispatch(pass, 'endApply', 0, ...g3);
+    pass.end();
+    device.queue.submit([enc.finish()]);
+    this.finalized = true;
+    this.versionCounter++;
+  }
+
+  /** Read back statistics. Costs a few ms plus the transfer of about 5 MB. */
+  async metrics(): Promise<SimMetrics> {
+    const { device } = this;
+    const n = this.grid.n;
+    const g3: [number, number, number] = [n / 8, n / 4, n / 4];
+    const enc = device.createCommandEncoder();
+    if (!this.finalized) enc.clearBuffer(this.buf.stats, 0, STAT.CLEAR_RUN_WORDS * 4);
+    enc.clearBuffer(this.buf.stats, STAT.MAT * 4, STAT.MAT_WORDS * 4);
+    enc.clearBuffer(this.buf.extra);
+    device.queue.writeBuffer(this.uniform, 0, this.packUniform(Math.max(0, Math.min(this.stepIndex, this.totalSteps - 1))));
+    const pass = enc.beginComputePass();
+    if (!this.finalized) this.dispatch(pass, 'measure', 0, ...g3);
+    this.dispatch(pass, 'cellStats', 0, ...g3);
+    pass.end();
+    device.queue.submit([enc.finish()]);
+    const [stats, extra, crystals, count] = await Promise.all([
+      readBuffer(device, this.buf.stats, STAT.WORDS * 4),
+      readBuffer(device, this.buf.extra, MAX_CRYSTALS * 16),
+      readBuffer(device, this.buf.crystals, MAX_CRYSTALS * CRYSTAL_BYTES),
+      readBuffer(device, this.buf.ccount, 16),
+    ]);
+    const s = new Uint32Array(stats);
+    const sf = new Float32Array(stats);
+    const ex = new Uint32Array(extra);
+    const cr = new Uint32Array(crystals);
+    const nCrystals = new Uint32Array(count)[0];
+    const h3 = this.cellCm ** 3;
+    const volumesCm3: Record<string, number> = {};
+    MATERIAL_NAMES.forEach((name, i) => { volumesCm3[name] = s[STAT.MAT + i] * h3; });
+    const m = (k: keyof typeof Material) => s[STAT.MAT + Material[k]];
+    const solid = m('Celadonite') + m('Chalcedony') + m('OpalCT') + m('Quartz') + m('Calcite');
+    let alive = 0, surviving = 0, exposed = 0, lenSum = 0, lenMax = 0, lenCount = 0;
+    for (let id = 1; id <= nCrystals; id++) {
+      if (cr[id * 16 + 13]) alive++;
+      if (ex[id * 4 + 2] === 0) continue;
+      if (ex[id * 4]) {
+        exposed++;
+        if (ex[id * 4 + 2] < MIN_SURVIVOR_CELLS) continue;
+        surviving++;
+        const len = (ex[id * 4 + 1] / 256 - 64 + 0.5) * this.cellCm;
+        lenSum += len;
+        lenCount++;
+        lenMax = Math.max(lenMax, len);
+      }
+    }
+    const rimCnt = s[STAT.RIMCNT];
+    const wall = s[STAT.WALL];
+    const meanPerm = this.finalized ? sf[STAT.MEANPERM] : wall > 0 ? s[STAT.PERM] / 1024 / wall : 0;
+    const sealed = this.finalized ? s[STAT.SEALED] === 1 : wall > 0 && meanPerm < this.params.sealThreshold;
+    const fluid = m('Fluid'), gas = m('Gas');
+    const enhydro = this.finalized && s[STAT.MODE] === 1;
+    const comp = compositionAt(this.preset, this.params, this.time);
+    return {
+      time: this.time,
+      totalYears: this.totalYears,
+      stage: comp.stage,
+      stageName: comp.stageName,
+      step: this.stepIndex,
+      totalSteps: this.totalSteps,
+      done: this.finalized,
+      fillFraction: solid / Math.max(1, this.cavity.counts.cavity),
+      volumesCm3,
+      crystalsNucleated: nCrystals,
+      crystalsAlive: alive,
+      crystalsSurviving: surviving,
+      crystalsExposed: exposed,
+      meanCrystalLengthCm: lenCount ? lenSum / lenCount : 0,
+      maxCrystalLengthCm: lenMax,
+      rimThicknessCm: rimCnt ? (s[STAT.RIMSUM] / 16 / rimCnt) * this.cellCm : 0,
+      rimThicknessMaxCm: (s[STAT.RIMMAX] / 16) * this.cellCm,
+      meanWallPermeability: meanPerm,
+      sealed,
+      enhydroWaterFraction: enhydro && fluid + gas > 0 ? fluid / (fluid + gas) : 0,
+      endMode: !this.finalized ? 'running' : enhydro ? 'enhydro' : 'drained',
+      cavityVolumeCm3: this.cavity.cavityVolumeCm3,
+    };
+  }
+
+  /** Wait until all submitted GPU work has finished (for timing). */
+  async idle(): Promise<void> {
+    await this.device.queue.onSubmittedWorkDone();
+  }
+
+  dispose(): void {
+    for (const b of Object.values(this.buf)) b.destroy();
+    this.uniform.destroy();
+    this.timeline.destroy();
+  }
+}
