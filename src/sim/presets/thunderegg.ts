@@ -9,7 +9,7 @@
 // step the parameter range allows (20 yr) and its stages last decades to centuries, not millennia. The durations are
 // therefore short on a geological clock: they only set how far each stage fills at that rate (sim choices).
 
-import { flat, ramp, stage, type Preset } from './types';
+import { flat, ramp, stage, track, type Preset } from './types';
 
 const DUR = 'presets.md section 4 (relative duration, sim choice)';
 
@@ -32,15 +32,16 @@ export const thunderegg: Preset = {
   },
   cavity: {
     boxCm: 20,
-    // host nodule 7.5 cm radius (presets.md section 4: baseball size, 7 to 8 cm); the cavity numbers are the thundereggCavity
-    // fixture of tests/cavityFixtures.ts: width 2.8, taper 1.2, reach 0.95, core 2.4 cm, tuned to ref-26 and ref-30
+    // host nodule 7.5 cm radius (presets.md section 4: baseball size, 7 to 8 cm); the cavity numbers are the
+    // fixture thundereggWedgeCavity of tests/cavityFixtures.ts: a polygonal core bounded by the partition planes (coreFaceCm) and 80 % of the
+    // boundaries open as wide wedges (width 3.8, openFrac 0.8), tuned to ref-26
     nodule: { radiiCm: [7.5, 7.5, 7.5], bumpAmp: 0.03, bumpFreq: 2 },
     cavity: {
       shape: 'crack',
       radiiCm: [6.3, 6.3, 6.3],
       noiseAmp: 0.04,
       noiseFreq: 4,
-      crack: { partition: 'dodecahedron', widthCm: 2.9, taperExp: 1.2, reachFrac: 0.95, coreRadiusCm: 2.4, jitter: 0.3, ribAmp: 0.5, ribW: 0.7 },
+      crack: { partition: 'dodecahedron', widthCm: 3.8, taperExp: 1.2, reachFrac: 0.95, coreRadiusCm: 1.2, coreFaceCm: 2.6, openFrac: 0.8, jitter: 0.3, ribAmp: 0.5, ribW: 0.7 },
     },
   },
   stages: [
@@ -54,25 +55,27 @@ export const thunderegg: Preset = {
       temperatureC: flat(118, 'Gotze2023 (above 150 °C) not reachable, sim choice (S_am above 2 needs T below 128 °C)'),
       silicaPpm: flat(1000, 'sim choice (cap)'),
       fePpm: flat(20, 'Staples1965 (Fe oxyhydroxide traces)'),
+      mnPpm: flat(50, 'Staples1965 (Fe and Mn oxides darken the wall layer), photo:ref-26 (near black band along the wall), sim choice amount'),
       pigment: flat(0.15, 'Staples1965 (Fe oxyhydroxide traces)'),
       redox: flat(0.6, 'sim choice'),
     }),
     stage({
       name: 'banded chalcedony',
-      durationYears: 23_000,
+      durationYears: 21_850,
       durationSrc: DUR,
       phases: ['chalcedony'],
       temperatureC: flat(152, 'Gotze2023 (about 150-190 °C), Gotze2016 (snippet); low end so that S_am stays above the gravity threshold'),
       silicaPpm: flat(1000, 'sim choice (cap)'),
       fePpm: flat(40, 'Staples1965 (Fe gives moss, red and yellow)'),
-      pigment: flat(0.35, 'Staples1965'),
+      mnPpm: track('Staples1965 (Fe and Mn oxides in the first layers), photo:ref-26 (the dark band is 2 to 3 mm thick), sim choice amount', [0, 50], [0.05, 45], [0.08, 0], [1, 0]),
+      pigment: flat(0.1, 'Staples1965 (little Fe: ref-26 bands are blue-grey and white, ochre only in traces)'),
       redox: flat(0.5, 'sim choice'),
-      pulse: { periodYears: 2_000, duty: 0.55, low: 0.1, edge: 0.15, jitter: 0.5, ampJitter: 0.4, pigmentOnPulse: true, src: 'Staples1965 (Liesegang rings and bands), sim choice' },
-      oscillator: { ratePerKyr: 2, threshold: 0.95, reset: 0.7, jitter: 0.25, src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator), sim choice rate' },
+      pulse: { periodYears: 4_000, duty: 0.5, low: 0.05, edge: 0.15, jitter: 0.5, ampJitter: 0.4, pigmentOnPulse: true, src: 'Staples1965 (Liesegang rings and bands), sim choice' },
+      oscillator: { ratePerKyr: 0.8, threshold: 0.95, reset: 0.7, jitter: 0.25, src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator), sim choice rate' },
     }),
     stage({
       name: 'quartz centre',
-      durationYears: 1_500,
+      durationYears: 4_500,
       durationSrc: DUR,
       phases: ['quartz'],
       temperatureC: ramp(145, 130, 'Gotze2023 (150 °C or lower), sim choice'),

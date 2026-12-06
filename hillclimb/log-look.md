@@ -337,3 +337,14 @@ New look `thunderegg` (red-brown host, blue-grey and white bands) and the views 
 | bands 2000 yr, pulse low 0.1, darker host `[0.3, 0.1, 0.06]`, `bandClear` `[0.26, 0.33, 0.5]` | 0.275 | 0.453 | bands follow the star walls; the score does not move (the black background and the photo's hand dominate the features) |
 
 What reads as a thunderegg: the star outline in a red-brown host, banded blue-grey and white agate following the star walls, a drusy centre. What does not: the star points are narrow where ref-26 has wide angular wedges; the horizontal bands of ref-30 show only as faint contour lines in the bottom lobes; no matrix islands inside the core; the saw cut keeps a pale rind of the wall. Images: `hillclimb/runs/look/th4/thunderegg-face.png` and `thunderegg-saw.png` (gitignored).
+
+### Round 2 (issue 38)
+
+Wedge cavity (polygonal core, fewer wider arms), Mn dark wall band, pigment 0.1, pulse period 4000 yr, oscillator 0.8 per kyr, `bandClear` `[0.14, 0.19, 0.28]`. Seed 1, `--tag th5`:
+
+| step | face / ref-26 | saw / ref-30 | note |
+|---|---|---|---|
+| round 1 (`before`) | 0.276 | 0.454 | thin star, pale flat tan agate |
+| wedge cavity, longer pulses, Mn wall band, pigment 0.1 (`th5`) | 0.264 | 0.434 | broad angular core, blue-grey and white bands, dark band along the wall |
+
+The image distance barely moves (the black background and the photo's hand dominate it); the images are the evidence. Still missing: the white band before the drusy centre, flat water-level bands (ref-30, model change in docs/sim-model.md), the pale rind on the saw cut. Images: `hillclimb/runs/look/before` and `hillclimb/runs/look/th5` (gitignored).

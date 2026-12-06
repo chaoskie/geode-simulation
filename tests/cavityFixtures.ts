@@ -24,6 +24,31 @@ export const thundereggCavity: CavitySpec = {
   },
 };
 
+// Second-round thunderegg (issue 38): a broad polygonal core bounded by the partition planes and fewer, wider wedge arms
+// (ref-26). src/sim/presets/thunderegg.ts carries the same numbers.
+export const thundereggWedgeCavity: CavitySpec = {
+  boxCm: 20,
+  nodule: { radiiCm: [7.5, 7.5, 7.5], bumpAmp: 0.03, bumpFreq: 2 },
+  cavity: {
+    shape: 'crack',
+    radiiCm: [6.3, 6.3, 6.3],
+    noiseAmp: 0.04,
+    noiseFreq: 4,
+    crack: {
+      partition: 'dodecahedron',
+      widthCm: 3.8,
+      taperExp: 1.2,
+      reachFrac: 0.95,
+      coreRadiusCm: 1.2,
+      coreFaceCm: 2.6,
+      openFrac: 0.8,
+      jitter: 0.3,
+      ribAmp: 0.5,
+      ribW: 0.7,
+    },
+  },
+};
+
 export const septarianCavity: CavitySpec = {
   boxCm: 20,
   nodule: { radiiCm: [8, 8, 8], bumpAmp: 0.03, bumpFreq: 2 },
