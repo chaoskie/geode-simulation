@@ -166,6 +166,14 @@
 .ui .dial-head .dial-value { margin-left: auto; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
 .ui .dial.changed .dial-value { color: var(--warm); }
 .ui .dial-hint { color: var(--faint); font-size: 12px; margin-top: -2px; }
+.ui .dial[hidden] { display: none; }
+.ui .dial.inert .dial-head label, .ui .dial.inert .dial-value { opacity: 0.55; }
+.ui .param-note { color: var(--faint); font-size: 12px; margin: 2px 0 0; }
+.ui .param.inert .param-name { opacity: 0.6; }
+.ui .tl-pt { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; min-height: 1.3em; overflow-wrap: anywhere; }
+.ui .tl-seg { cursor: pointer; }
+.ui .tl-seg.picked { outline: 1px solid var(--accent); outline-offset: -2px; }
+.ui .tl-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .ui .dial-note { color: var(--muted); font-size: 12.5px; }
 
 /* dock */
