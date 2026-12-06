@@ -20,10 +20,12 @@ describe('kernel sources', () => {
       expect(n).toBeLessThanOrEqual(8);
     }
   });
-  it('growth uses the shared quartz polyhedron, not a copy', () => {
-    expect(growthWgsl).toContain('qzGauge(');
+  it('growth uses the shared crystal polyhedra (kind switch), not a copy', () => {
+    expect(growthWgsl).toContain('crystalGauge(');
     expect(growthWgsl).not.toContain('QZ_N');
+    expect(growthWgsl).not.toContain('CAL_N');
     expect(crystalShapeWgsl()).toContain('fn qzGauge');
+    expect(crystalShapeWgsl()).toContain('fn crystalGauge');
   });
   it('stats offsets do not overlap', () => {
     expect(STAT.LAYER + 192).toBeLessThanOrEqual(STAT.MODE);

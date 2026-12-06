@@ -14,6 +14,8 @@ export const paranaAmethyst: Preset = {
   description: 'Celadonite rim, chalcedony, colourless then violet quartz at 40 to 80 °C with hot pulses to 90 °C, late calcite below 45 °C.',
   provisional: false,
   end: 'drain',
+  // a permeable amethyst druse keeps feeding its tips (numerical, see docs/sim-model.md, druse permeability)
+  params: { druseTransmission: 0.2 },
   cavity: {
     boxCm: 14,
     nodule: { radiiCm: [6.4, 6.0, 6.0], bumpAmp: 0.05, bumpFreq: 2.5 },
@@ -66,6 +68,8 @@ export const paranaAmethyst: Preset = {
       temperatureC: ramp(43, 32, 'Gilg2014 (below 45 °C)'),
       silicaPpm: flat(30, 'sim choice'),
       calcite: flat(0.15, 'Gilg2014'),
+      // euhedral calcite on the amethyst: dog-tooth scalenohedra (formation.md: rhombs/scalenohedra on quartz, Gilg2003; sim choice between the two)
+      calciteHabit: 'scalenohedron',
       redox: flat(0.8, 'Gilg2014'),
     }),
   ],

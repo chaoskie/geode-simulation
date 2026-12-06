@@ -4,6 +4,8 @@
 import type { CavitySpec } from '../cavity';
 import type { ParamOverrides } from '../params';
 
+export type CalciteHabit = 'rhombohedron' | 'scalenohedron';
+
 export type PhaseName = 'celadonite' | 'chalcedony' | 'opal' | 'quartz' | 'calcite';
 
 /** Bit flags handed to the kernels. */
@@ -46,6 +48,8 @@ export interface Stage {
   pigment: Track;
   /** Calcite driving force (relative supersaturation minus one), 0 = no calcite growth. */
   calcite: Track;
+  /** Habit of calcite growing in this stage (default rhombohedron). Source: presets.md stage notes. */
+  calciteHabit?: CalciteHabit;
   pulse?: Pulse;
 }
 

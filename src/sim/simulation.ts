@@ -33,7 +33,8 @@ const UNIFORM_FIELDS: [string, 'u32' | 'f32'][] = [
   ['sealT0', 'f32'], ['sealExp', 'f32'], ['recharge', 'f32'], ['alpha', 'f32'],
   ['calciteDrive', 'f32'], ['calciteAniso', 'f32'], ['chem', 'u32'], ['hCm', 'f32'],
   ['iters', 'u32'], ['bubbleFrac', 'f32'], ['sealThr', 'f32'], ['endMode', 'u32'],
-  ['numWG', 'u32'], ['pad0', 'u32'], ['pad1', 'u32'], ['pad2', 'u32'],
+  ['numWG', 'u32'], ['secNuc', 'f32'], ['secSqz', 'f32'], ['coneCos2', 'f32'],
+  ['druse', 'f32'], ['calNuc', 'f32'], ['calSpacing', 'f32'], ['calHabit', 'u32'],
 ];
 const UNIFORM_SLOT = 256; // minUniformBufferOffsetAlignment
 const UNIFORM_SLOTS = 64; // steps encoded per submit
@@ -312,7 +313,9 @@ export class Simulation {
       calciteDrive: comp.calcite, calciteAniso: p.calciteAnisotropy, chem, hCm: this.cellCm,
       iters: p.diffusionIters, bubbleFrac: enhydroBubbleFraction(endT), sealThr: p.sealThreshold,
       endMode: this.preset.end === 'auto' ? 0 : this.preset.end === 'drain' ? 1 : 2,
-      numWG: Math.ceil(this.grid.n ** 3 / (256 * 16)), pad0: 0, pad1: 0, pad2: 0,
+      numWG: Math.ceil(this.grid.n ** 3 / (256 * 16)),
+      secNuc: p.secondaryNucleation, secSqz: p.secondarySqz, coneCos2: Math.cos((p.secondaryConeDeg * Math.PI) / 180), druse: p.druseTransmission,
+      calNuc: p.calciteNucleation, calSpacing: Math.max(0, Math.round(p.calciteSpacingCm / this.cellCm)), calHabit: comp.calciteHabit,
     };
     const buf = new ArrayBuffer(UNIFORM_FIELDS.length * 4);
     const dv = new DataView(buf);

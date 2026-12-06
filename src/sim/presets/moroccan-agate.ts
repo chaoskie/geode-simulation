@@ -71,6 +71,7 @@ export const moroccanAgate: Preset = {
       temperatureC: ramp(45, 35, 'presets.md section 2 (late, low)'),
       silicaPpm: flat(20, 'sim choice'),
       calcite: flat(0.7, 'DumanskaSlowik2013 (calcite in voids)'),
+      calciteHabit: 'rhombohedron', // small rhombs (presets.md section 2 stage 5: DumanskaSlowik2013, Powolny2024)
     }),
   ],
 };

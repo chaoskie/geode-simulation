@@ -6,6 +6,8 @@ const MAX_CRYSTALS: u32 = 65536u;
 const CW: u32 = 16u;                   // crystal record words
 const COS2_R: f32 = 0.38254;           // cos^2(51.79 deg), face normal of r and z against the c-axis
 const SEED_SIZE: f32 = 0.75;           // initial prism half width of a new crystal in cells
+const CAL_CAP: f32 = 1.8;             // CALCITE_SCALENO_CAP of crystalShape.ts
+const DRUSE_PATH: f32 = 0.25;          // weight of a path through crystal cells in the lining thickness (druse permeability, numerical)
 
 const M_FLUID: u32 = 0u;
 const M_HOST: u32 = 1u;
@@ -47,6 +49,7 @@ fn mat(c: u32) -> u32 { return c & 0xffu; }
 fn packCell(m: u32, id: u32) -> u32 { return (id << 8u) | m; }
 fn isSolid(m: u32) -> bool { return m >= 1u && m <= 6u; }
 fn isWall(m: u32) -> bool { return m >= 1u && m <= 4u; }   // host, celadonite, chalcedony, opal-CT: porous substrate
+fn isCrystalMat(m: u32) -> bool { return m == 5u || m == 6u; }   // quartz, calcite
 
 fn quatMul(a: vec4f, b: vec4f) -> vec4f {
   return vec4f(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz));
@@ -55,9 +58,12 @@ fn quatMul(a: vec4f, b: vec4f) -> vec4f {
 // Support distances (m, r, z) in cells for a crystal whose prism half width is m. Faces keep the rate ratios
 // m : r : z and the c-axis anisotropy v(theta) = 1 + A cos^2(theta) evaluated at the termination faces.
 fn crystalSizes(m: f32, kind: u32) -> vec3f {
-  let a = select(u.aniso, u.calciteAniso, kind == 1u);
-  let f = (1.0 + a * COS2_R) * u.termElong;
-  if (kind == 1u) { return vec3f(m, m * f, m * f); }
+  if (kind >= 1u) {
+    // calcite: the support grows with m (calciteAnisotropy lengthens it, 0 = equant). Scalenohedron: truncating e faces at CAL_CAP x the v faces.
+    let d = m * (1.0 + u.calciteAniso * COS2_R);
+    return vec3f(d, d * select(1.0, CAL_CAP, kind == 2u), d);
+  }
+  let f = (1.0 + u.aniso * COS2_R) * u.termElong;
   return vec3f(m, m * u.rateR * f, m * u.rateZ * f);
 }
 
