@@ -1,0 +1,125 @@
+// Geometry of the cut plane choice and the camera moves around it. Pure functions, no DOM, no GPU.
+// Lengths are cm from the centre of the grid box, +Y is up (see render/cut.ts and render/camera.ts).
+
+import { orbitBasis, type CameraBasis, type OrbitCamera } from '../render/camera';
+import { add, cross, dot, halvesTransform, mulMat, norm, rotationAbout, scale, type CutPlane, type V3 } from '../render/cut';
+
+/** The renderer places the spine of a cut geode for a nodule radius of this fraction of the box (see Renderer.writeUniforms). */
+export const RENDERER_NODULE_FRACTION = 0.42;
+export const HALVES_GAP = 0.12;
+const HALVES_UP: V3 = [0, 0, 1];
+
+export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+export const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Unit vector from the orbit target to the eye. */
+export function cameraDirection(o: Pick<OrbitCamera, 'yaw' | 'pitch'>): V3 {
+  const cp = Math.cos(o.pitch);
+  return [cp * Math.sin(o.yaw), Math.sin(o.pitch), cp * Math.cos(o.yaw)];
+}
+
+/** Default plane: through the centre, facing the camera. The normal follows the camera yaw and stays horizontal. */
+export function defaultPlaneNormal(o: Pick<OrbitCamera, 'yaw'>): V3 {
+  return [Math.sin(o.yaw), 0, Math.cos(o.yaw)];
+}
+
+/**
+ * Trackball turn of the plane normal by a pointer drag of (dx, dy) pixels: right drag swings the normal about the
+ * camera's up axis, down drag about its right axis, so the plane follows the finger.
+ */
+export function rotateNormal(n: V3, basis: Pick<CameraBasis, 'right' | 'up'>, dx: number, dy: number, radiansPerPixel = 0.008): V3 {
+  let v = mulMat(rotationAbout(norm(basis.up), dx * radiansPerPixel), n);
+  v = mulMat(rotationAbout(norm(basis.right), dy * radiansPerPixel), v);
+  return norm(v);
+}
+
+/** The plane for a slider fraction (-1..1 of the usable range) and a normal. `reach` is the usable offset in cm. */
+export function planeFrom(normal: V3, fraction: number, reach: number): CutPlane {
+  return { normal: norm(normal), offset: clamp(fraction, -1, 1) * reach };
+}
+
+/** Points of a circle of `radius` lying in the plane, centred at the foot of the perpendicular from the origin. */
+export function outlinePoints(plane: CutPlane, radius: number, segments = 96): V3[] {
+  const n = norm(plane.normal);
+  const ref: V3 = Math.abs(n[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0];
+  const u = norm(cross(n, ref));
+  const v = cross(n, u);
+  const c = scale(n, plane.offset);
+  const pts: V3[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const a = (i / segments) * Math.PI * 2;
+    pts.push(add(c, add(scale(u, Math.cos(a) * radius), scale(v, Math.sin(a) * radius))));
+  }
+  return pts;
+}
+
+/** Pixel position of a world point for a camera and canvas size, or null when it is behind the camera. */
+export function projectToPixels(p: V3, basis: CameraBasis, width: number, height: number): { x: number; y: number; depth: number } | null {
+  const rel: V3 = [p[0] - basis.eye[0], p[1] - basis.eye[1], p[2] - basis.eye[2]];
+  const z = dot(rel, basis.fwd);
+  if (z <= 1e-3) return null;
+  const aspect = width / height;
+  const x = dot(rel, basis.right) / (z * basis.tanHalfFov * aspect);
+  const y = dot(rel, basis.up) / (z * basis.tanHalfFov);
+  return { x: (x * 0.5 + 0.5) * width, y: (0.5 - y * 0.5) * height, depth: z };
+}
+
+export function projectOutline(plane: CutPlane, radius: number, o: OrbitCamera, width: number, height: number): ({ x: number; y: number } | null)[] {
+  const basis = orbitBasis(o);
+  return outlinePoints(plane, radius).map((p) => projectToPixels(p, basis, width, height));
+}
+
+// ---------- camera views ----------
+
+export interface CameraGoal { yaw: number; pitch: number; distance: number; target: V3; fovDeg: number }
+
+/** Distance at which a width of `fitWidth` x box size fits a canvas of this aspect (vertical fov 35 degrees). */
+export function fitDistance(aspect: number, baseDistance: number, fitWidth: number, fovDeg = 35): number {
+  const tan = Math.tan((fovDeg * Math.PI) / 360);
+  return Math.max(baseDistance, fitWidth / (2 * tan * Math.max(0.2, aspect)));
+}
+
+export function exteriorGoal(sizeCm: number, aspect: number, yaw = 0.6, pitch = 0.3): CameraGoal {
+  return { yaw, pitch, distance: fitDistance(aspect, 2.3, 1.05) * sizeCm, target: [0, 0, 0], fovDeg: 35 };
+}
+
+/** The view of the opened halves for a plane: the viewer sits on the side the cut faces point to. */
+export function halvesGoal(plane: CutPlane, sizeCm: number, aspect: number): CameraGoal {
+  const h = halvesTransform(plane, 1, RENDERER_NODULE_FRACTION * sizeCm, HALVES_GAP, HALVES_UP);
+  const f = h.facing;
+  return {
+    yaw: Math.atan2(f[0], f[2]),
+    pitch: clamp(Math.asin(clamp(f[1], -1, 1)) + 0.12, -1.2, 1.2),
+    distance: fitDistance(aspect, 2.25, 2.1) * sizeCm,
+    target: h.hinge,
+    fovDeg: 35,
+  };
+}
+
+export function shortestAngle(from: number, to: number): number {
+  let d = (to - from) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+export function lerpCamera(a: CameraGoal, b: CameraGoal, t: number): CameraGoal {
+  return {
+    yaw: a.yaw + shortestAngle(a.yaw, b.yaw) * t,
+    pitch: lerp(a.pitch, b.pitch, t),
+    distance: lerp(a.distance, b.distance, t),
+    target: [lerp(a.target[0], b.target[0], t), lerp(a.target[1], b.target[1], t), lerp(a.target[2], b.target[2], t)],
+    fovDeg: lerp(a.fovDeg, b.fovDeg, t),
+  };
+}
+
+/** The x-ray plane: through the centre, facing the camera, so the far half shows its section. */
+export function xrayPlane(o: Pick<OrbitCamera, 'yaw' | 'pitch'>): CutPlane {
+  return { normal: cameraDirection(o), offset: 0 };
+}
+
+/** Largest offset that keeps the plane inside the nodule (cm), from the preset's nodule radii. */
+export function planeReach(noduleRadiiCm: V3): number {
+  return 0.8 * Math.min(...noduleRadiiCm);
+}
