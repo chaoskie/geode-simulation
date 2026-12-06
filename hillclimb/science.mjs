@@ -274,6 +274,12 @@ function writeLog(state, dimsNow) {
     for (const n of state.notes) L.push(`- ${n}`);
     L.push('');
   }
+  // everything from the marker on is written by hand (model changes, reviews) and survives a rewrite
+  const MARK = '<!-- hand-written sections below: science.mjs keeps them -->';
+  const prev = existsSync(logPath) ? readFileSync(logPath, 'utf8') : '';
+  const at = prev.indexOf(MARK);
+  L.push(MARK);
+  if (at >= 0) L.push(prev.slice(at + MARK.length).replace(/^\n/, ''));
   writeFileSync(logPath, L.join('\n'));
 }
 
