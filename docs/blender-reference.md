@@ -221,6 +221,8 @@ highlights will also stand out more, so lower it after that change.
 
 ### 4. Amethyst hue and saturation
 
+Update (issue 29, cavity colour): the "same absorption" statement below is not exact. The web ramps the iron in between 9 and 21 ppm (`amethystFe`), `build_geode.py` does not (`fe * dose * gain`), and the mean parana crystal has 5 ppm, so the reference colours crystals the web leaves colourless. The web parana look now ramps from 0 to 10 ppm (`amethystFeLo`, `amethystFeHi`); put the same ramp into the builder before the next comparison. The other causes, ranked, are in `hillclimb/log-look.md` "Cavity colour".
+
 With the same absorption (`amethystSigma` 1.4 / 2.6 / 0.45 per cm, `amethystGain` 6.5, mean per crystal cell 0.34 /
 0.62 / 0.13 per cm), Cycles shows hue 320 and C* 17.6 in the druse, the web hue 338 (pinker) and C* 15.5. The longer
 paths through several crystals in Cycles take out more red than blue (sigma 1.4 against 0.45), which turns the
@@ -278,6 +280,8 @@ like Blender's AgX (for example to reuse Cycles look development), port Blender'
 rotation) into `PRESENT_WGSL` instead of the Filament variant.
 
 ### 8. Brown patches in the web cavity
+
+Update (issue 29): the cause was not `shadeCavityWall`. The patches are pixels of the cut plane between crystal windows whose smoothed material is void, which `shadeCutFace` painted as host rock; they are now a window of the neighbouring crystal (`hillclimb/log-look.md` "Cavity colour"). The text below is the earlier, wrong, diagnosis.
 
 Both web frames show brown, host-coloured patches between the crystals (parana and moroccan-agate); Cycles has white
 calcite and chalcedony there and no host rock anywhere in the cavity. The likely cause is `shadeCavityWall`: it picks the
