@@ -356,6 +356,18 @@ fn visDir(p: vec3f, d: vec3f) -> f32 {
   return v;
 }
 
+// Long range version of visDir for rays that leave a crystal (issue 29): a ray from the inside of a half geode only sees the
+// studio when nothing blocks it for the whole 60 cells or so to the opening; visDir stops at about 26 cells, so the wall of a
+// cavity 40 cells away counted as open sky.
+fn visFar(p: vec3f, d: vec3f) -> f32 {
+  var v = 1.0;
+  for (var i = 0; i < 4; i++) {
+    let t = 4.0 + 7.0 * f32(i) + 3.0 * f32(i * i * i);
+    v = min(v, clamp(fieldFlat(p + d * t) / (0.3 * t), 0.0, 1.0));
+  }
+  return v;
+}
+
 // ---------- crystals ----------
 fn crSeed(id: u32) -> vec3f { let b = id * 16u; return vec3f(cr[b], cr[b + 1u], cr[b + 2u]); }
 fn crQuat(id: u32) -> vec4f { let b = id * 16u; return vec4f(cr[b + 4u], cr[b + 5u], cr[b + 6u], cr[b + 7u]); }
@@ -579,11 +591,25 @@ fn bumpNormal(p: vec3f, n: vec3f, amt: f32) -> vec3f {
   return normalize(n - gt * amt);
 }
 
+// How open the line from a cavity point to the cut opening is, at long range (0 blocked, 1 free). ambientOcc reaches about 35
+// cells and sees the blurred field; light reaches the inside of a half geode only through the cut, so a point deep behind the
+// crystals of the far wall must be darker than one near the rim (issue 29). Whole geodes (no cut) have no opening: 1.
+fn openToCut(p: vec3f) -> f32 {
+  if (gSide == 0.0) { return 1.0; }
+  let d = -gSide * U.cut.xyz;
+  var v = 1.0;
+  for (var i = 0; i < 4; i++) {
+    let t = 6.0 + 18.0 * f32(i);
+    v = min(v, clamp(fieldFlat(p + d * t) / (0.3 * t), 0.0, 1.0));
+  }
+  return v;
+}
 struct Lit { E: vec3f, keyVis: f32, ao: f32 }
 fn lightAt(p: vec3f, n: vec3f, withShadow: bool) -> Lit {
   var l: Lit;
   let pn = p + n * 1.3;
   l.ao = ambientOcc(pn, n);
+  if (gKeyCav > 0.5) { l.ao *= openToCut(pn); }
   l.keyVis = 1.0;
   if (withShadow) { l.keyVis = softShadow(pn, toLocal(keyD())); }
   l.E = irradiance(toWorld(n), l.keyVis, l.ao);
@@ -623,7 +649,9 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_
     let cosI = clamp(-dot(rd, n), 0.02, 1.0);
     let Fw = fresnelDiel(cosI, nMed / crIor(crKind(cutCrystal)));
     let sg = crystalSigma(cutCrystal, p, 3u);
-    let body = exp(-sg * 0.45) * 0.12 * lit.E / PI;
+    // milky body of the window: the same haze knob as the facets (look.ts crystalMilk), amethyst zones keep a third
+    let haze = select(U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sg.g)), U.calcB.x, crKind(cutCrystal) != 0u);
+    let body = exp(-sg * 0.45) * haze * lit.E / PI;
     let win = crystalTransmit(p - n * 0.05, n, rd, nMed, cutCrystal, lit, sg);
     return body + win + specularTerm(p, n, rd, rough, 0.045, lit) * select(1.0, 0.6, crack);
   }
@@ -773,9 +801,9 @@ fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit,
   let cosI = clamp(-dot(rd, nH), 0.02, 1.0);
   // light the wall behind the crystal gives to its interior
   let cAxis = quatRotate(q, vec3f(0.0, 0.0, 1.0));
-  let wallE = irradiance(toWorld(cAxis), max(lit.keyVis, 0.4), max(lit.ao, 0.5)) / PI;
+  let wallE = irradiance(toWorld(cAxis), lit.keyVis, lit.ao) / PI;
   let wallRad = vec3f(1.0, 0.97, 1.0) * wallE;
-  let neigh = wallRad * 0.5 * exp(-sigma * 0.25);
+  let neigh = wallRad * 0.15 * exp(-sigma * 0.25);
   let pg = p + U.grid.x * 0.5;
   var trans = vec3f(0.0);
   for (var c = 0; c < 3; c++) {
@@ -798,11 +826,11 @@ fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit,
       let xpos = pos + dir * r.y;
       if (Fi < 0.999) {
         let outC = refract(dir, -nE, ior / nMed);
-        var far = wallRad;
+        var far = wallRad * 0.3;
         if (kind != 0u || face != 12u) {
           let xw = quatRotate(q, xpos) + seed - U.grid.x * 0.5;
           let ow = quatRotate(q, outC);
-          let v = visDir(xw, ow);
+          let v = visFar(xw, ow);
           far = envW(toWorld(ow), 0.12) * v * 0.9 + neigh * (1.0 - v);
         }
         rad += T * (1.0 - Fi) * far[c];
@@ -874,7 +902,7 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   // colourless quartz is milky with flaws, amethyst zones are clearer (look.ts crystalMilk)
   let milk = select(U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sigma.g)), U.calcB.x, kind != 0u);
   // calcite scatters a honey light (the absorption colour, deeper tint than the thin path through the crystal)
-  col += exp(-sigma * select(0.45, 2.5, kind != 0u)) * milk * irradiance(toWorld(nH), max(lit.keyVis, 0.3), max(lit.ao, 0.35)) / PI;
+  col += exp(-sigma * select(0.45, 2.5, kind != 0u)) * milk * irradiance(toWorld(nH), lit.keyVis, lit.ao) / PI;
   return col + crystalTransmit(h.p, nH, rd, nMed, id, lit, sigma);
 }
 
