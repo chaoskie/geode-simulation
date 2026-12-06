@@ -253,17 +253,20 @@ fn agateMedium(born: f32, mat: u32) -> Med {
 // Absorption per cm of a crystal. The crystal word holds the chemistry at nucleation; the iron that was in the fluid when
 // a zone grew comes from the timeline at that zone's born time, so a crystal can be colourless at the base and violet at
 // the tip. 125 ppm is the iron scale of the chemistry word (CHEM_FE_MAX_PPM in layout.ts).
+// Iron that colours: quartz stays colourless below about 10 ppm Fe and turns amethyst from about 20 ppm (RPC2013, as in
+// presets/parana-amethyst.ts), so the colour-centre share ramps in between (fe is the 0..1 share of 125 ppm).
+fn amethystFe(fe: f32) -> f32 { return fe * smoothstep(0.07, 0.17, fe); }
 fn crystalSigma(cid: u32, born: f32) -> vec3f {
   let chem = bitcast<u32>(cr[cid * 16u + 12u]);
   var fe = f32(chem & 255u) / 255.0;
   let al = f32((chem >> 8u) & 255u) / 255.0; let dose = f32(chem >> 24u) / 255.0;
   if (born >= 0.0) { fe = max(fe, clamp(timelineAt(born).a.z / 125.0, 0.0, 1.0)); }
-  return U.amethyst.rgb * (fe * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
+  return U.amethyst.rgb * (amethystFe(fe) * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
 }
 fn crystalSigmaFlat(cid: u32) -> vec3f {
   let chem = bitcast<u32>(cr[cid * 16u + 12u]);
   let fe = f32(chem & 255u) / 255.0; let al = f32((chem >> 8u) & 255u) / 255.0; let dose = f32(chem >> 24u) / 255.0;
-  return U.amethyst.rgb * (fe * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
+  return U.amethyst.rgb * (amethystFe(fe) * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
 }
 // born time of the crystal zone at a hit point (the cell just inside the surface), or the crystal's birth time
 fn crystalBornAt(cid: u32, p: vec3f, n: vec3f) -> f32 {
