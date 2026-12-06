@@ -22,7 +22,7 @@ export const enhydroAgate: Preset = {
   stages: [
     stage({
       name: 'rim and banding',
-      durationYears: 840_000,
+      durationYears: 980_000, // was 840_000: the lining sat exactly on the seal threshold, so the enhydro hinged on a 1 percent change
       durationSrc: DUR,
       phases: ['chalcedony'],
       temperatureC: ramp(48, 50, 'presets.md section 3 (trapping T 15 to 60 UY, 40 to 90 BR, default 50)'),
@@ -34,7 +34,7 @@ export const enhydroAgate: Preset = {
     }),
     stage({
       name: 'quartz lining',
-      durationYears: 360_000,
+      durationYears: 300_000, // was 360_000: the permeable druse grows the lining faster
       durationSrc: DUR,
       phases: ['quartz'],
       temperatureC: flat(50, 'presets.md section 3 (same T)'),

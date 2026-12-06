@@ -15,7 +15,8 @@ export const paranaAmethyst: Preset = {
   provisional: false,
   end: 'drain',
   // a permeable amethyst druse keeps feeding its tips (numerical, see docs/sim-model.md, druse permeability)
-  params: { druseTransmission: 0.2 },
+  // gravityRamp 1: onyx floor bands of presets.md section 1 are weak at S_am 1.7 to 1.9 and grow with the excess (Gotze2020)
+  params: { druseTransmission: 0.2, gravityRamp: 1 },
   cavity: {
     boxCm: 14,
     nodule: { radiiCm: [6.4, 6.0, 6.0], bumpAmp: 0.05, bumpFreq: 2.5 },
@@ -36,7 +37,9 @@ export const paranaAmethyst: Preset = {
     }),
     stage({
       name: 'chalcedony',
-      durationYears: 560_000,
+      // tripled from 560_000 so the agate rim reaches 7 to 8 mm instead of 4 (the photos show 10 to 15 mm, hillclimb/log-look.md; the
+      // supply limit, not the kinetics, sets the thickness, so it grows slower than the duration, see docs/sim-model.md)
+      durationYears: 1_680_000,
       durationSrc: DUR,
       phases: ['chalcedony'],
       temperatureC: ramp(32, 28, 'ArduinRode2025 (chalcedony 15 to 35 °C)'),
@@ -46,7 +49,7 @@ export const paranaAmethyst: Preset = {
       pigment: flat(0.2, 'Cartwright2026'),
       // a few broad packets of unequal length and strength (Golobradovo2026: successive fluid pulses; ArduinRode2025: broad blue-grey
       // and white bands, 10 to 15 mm on the photos), with the fine self-organised oscillation on top
-      pulse: { periodYears: 190_000, duty: 0.55, low: 0.4, edge: 0.15, jitter: 0.5, ampJitter: 0.4, pigmentOnPulse: true, src: 'Golobradovo2026, sim choice' },
+      pulse: { periodYears: 420_000, duty: 0.55, low: 0.4, edge: 0.15, jitter: 0.5, ampJitter: 0.4, pigmentOnPulse: true, src: 'Golobradovo2026, sim choice' },
       oscillator: { ratePerKyr: 0.3, threshold: 0.95, reset: 0.75, jitter: 0.2, pigmentOnOscillation: true, src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator, numerical rates)' },
     }),
     stage({
@@ -72,7 +75,7 @@ export const paranaAmethyst: Preset = {
       phases: ['calcite'],
       temperatureC: ramp(43, 32, 'Gilg2014 (below 45 °C)'),
       silicaPpm: flat(30, 'sim choice'),
-      calcite: flat(0.15, 'Gilg2014'),
+      calcite: flat(0.25, 'Gilg2014 (late calcite exists; the driving force is a sim choice)'),
       // euhedral calcite on the amethyst: dog-tooth scalenohedra (formation.md: rhombs/scalenohedra on quartz, Gilg2003; sim choice between the two)
       calciteHabit: 'scalenohedron',
       redox: flat(0.8, 'Gilg2014'),

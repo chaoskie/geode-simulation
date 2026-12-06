@@ -10,6 +10,12 @@ export const quartzGeode: Preset = {
   description: 'Thin chalcedony skin and a colourless quartz druse lining a hollow cavity.',
   provisional: true,
   end: 'drain',
+  // cAxisConeDeg 30: a keokuk-type geode is a silicified anhydrite nodule (Chowns1974), whose chalcedony is length-slow
+  // (quartzine, c-axis along the fibre, normal to the wall; Folk1971), so quartz overgrowing it inherits a c-axis near the
+  // wall normal. No gravity layering: the rind is a thin skin, there is no onyx (presets.md section 5).
+  // secondarySqz 3: the stage runs at S_qz 3 to 3.8, so secondary nucleation only starts where the fluid is more
+  // supersaturated than the stage's own supply (at the default 1.5 it would nucleate everywhere and the druse would run away).
+  params: { cAxisConeDeg: 30, gravityLayering: 0, secondarySqz: 3 },
   cavity: {
     // a weathered-out geode: only a thin rind (presets.md section 5 gives a 2 to 5 mm chalcedony rind) remains outside the
     // lining, not a slab of host mudstone
@@ -29,7 +35,7 @@ export const quartzGeode: Preset = {
     }),
     stage({
       name: 'quartz',
-      durationYears: 2_600_000, // hill-climb cycle 2, see hillclimb/log.md (was 1_300_000)
+      durationYears: 620_000, // hill-climb cycle 2 doubled it (1_300_000 -> 2_600_000) because an impermeable druse starved its own growth; a druse that feeds its tips grows near the kinetic limit, so 620_000 gives the same lining
       durationSrc: 'presets.md section 5 (relative duration, sim choice)',
       phases: ['quartz'],
       temperatureC: ramp(70, 45, 'presets.md section 5 (sim choice 40 to 90 °C)'),
