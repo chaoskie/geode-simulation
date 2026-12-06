@@ -19,7 +19,7 @@ describe('workshop groups', () => {
   it('knows which parameters need a regrow', () => {
     expect(applyKind('silicaScale')).toBe('regrow');
     expect(applyKind('yearsPerSecond')).toBe('live');
-    expect(applyKind('heatTreatmentC')).toBe('inert');
+    expect(applyKind('heatTreatmentC')).toBe('live');
   });
 });
 

@@ -245,6 +245,8 @@ async function boot() {
         importState(manifest, arrays);
         await renderer.idle();
       },
+      /** Heat treatment temperature in °C (0 = off), display only: recolours the crystals at once. */
+      async setHeat(tC: number) { renderer.setHeat(tC); await renderer.idle(); },
       /** Steps the simulation to the end of its timeline (a test volume is already there). */
       runToEnd,
       /** Opens the geode along `plane` (default: through the centre, normal +X); null closes it. opts.open 0..1, opts.keep 'A'|'B' for a cut-away. */

@@ -20,7 +20,7 @@ import {
 } from './plane';
 import { buildFatal, buildLoading, buildStart } from './screens';
 import {
-  DIALS, buildPreset, cloneTweaks, noTweaks, overridesFor, pendingChanges, resetParam, resolvedParams, setDial, setParam, type Tweaks,
+  DIALS, buildPreset, cloneTweaks, noTweaks, overridesFor, pendingChanges, resetParam, resolvedParams, setDial, setParam, valueOf, type Tweaks,
 } from './tweaks';
 import { buildWorkshop } from './workshop';
 
@@ -175,6 +175,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
     workshop.update(base, tweaks, pending, m.seed, m.phase === 'growing' || m.phase === 'grown');
     const dragMode = dragModeNow();
     hud.dragSurface.classList.toggle('active', canCut(m) && (dragMode === 'plane' || dragMode === 'tilt'));
+    renderer.setHeat(valueOf(base, tweaks, 'heatTreatmentC')); // display only: recolours at once, never regrows
     renderer.requestFrame();
   }
 

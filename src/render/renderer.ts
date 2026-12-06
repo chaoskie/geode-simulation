@@ -12,6 +12,7 @@ import { OrbitController, defaultOrbit, orbitBasis, orbitFromView, viewBasis, ty
 import { halvesTransform, norm, type CutPlane, type CutStyle, type Mat3 } from './cut';
 import { DistanceField } from './distanceField';
 import { LOOKS, type Look } from './look';
+import { CITRINE_SIGMA, PRASIOLITE_SIGMA, heatColour } from './heat';
 import { PRESENT_WGSL, UNIFORM_VEC4S, sceneWgsl } from './sceneShader';
 import {
   IDENTITY, bubbleFractionOf, buildCavityCloud, drainStep, holdSeconds, openingBand, spillHeight, tiltMatrix, wholeWaterLevel, type CavityCloud,
@@ -65,6 +66,7 @@ export class Renderer {
   manualWaterClock = false;
   private lastLoopMs = 0;
   private look: Look = LOOKS.parana;
+  private heatC = 0;
   /** Fraction of the canvas resolution the marcher renders at (upsampled when presenting). */
   scale = 1;
   autoResize = true;
@@ -387,6 +389,14 @@ export class Renderer {
   }
   getLook(): Look { return this.look; }
 
+  /** Heat treatment temperature in °C (0 = untreated): recolours the crystals at once, no regrow (heat.ts). */
+  setHeat(tC: number) {
+    const v = Number.isFinite(tC) ? Math.max(0, tC) : 0;
+    if (v === this.heatC) return;
+    this.heatC = v;
+    this.requestFrame();
+  }
+
   /** Called after every rendered frame by the loop started with start(). */
   start(onFrame?: () => void) {
     this.onFrame = onFrame ?? null;
@@ -609,5 +619,8 @@ export class Renderer {
     v4(29, wl ? 1 : 0, (wl?.whole ?? 0) / cm, (wl?.a ?? 0) / cm, (wl?.b ?? 0) / cm);
     const tm = this.tiltMatrix(); // the shader wants the rows of its transpose (world to model)
     v4(30, tm[0], tm[3], tm[6]); v4(31, tm[1], tm[4], tm[7]); v4(32, tm[2], tm[5], tm[8]);
+    const hc = heatColour(this.heatC);
+    v4(33, hc.amethyst, hc.smoky, hc.citrine, hc.prasiolite);
+    v4(34, ...CITRINE_SIGMA); v4(35, ...PRASIOLITE_SIGMA);
   }
 }
