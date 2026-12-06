@@ -35,7 +35,7 @@ const UNIFORM_FIELDS: [string, 'u32' | 'f32'][] = [
   ['iters', 'u32'], ['bubbleFrac', 'f32'], ['sealThr', 'f32'], ['endMode', 'u32'],
   ['numWG', 'u32'], ['secNuc', 'f32'], ['secSqz', 'f32'], ['coneCos2', 'f32'],
   ['druse', 'f32'], ['calNuc', 'f32'], ['calSpacing', 'f32'], ['calHabit', 'u32'],
-  ['blend', 'f32'], ['gravRamp', 'f32'],
+  ['blend', 'f32'], ['gravRamp', 'f32'], ['grd', 'f32'], ['lateNuc', 'f32'],
 ];
 const UNIFORM_SLOT = 256; // minUniformBufferOffsetAlignment
 const UNIFORM_SLOTS = 64; // steps encoded per submit
@@ -93,6 +93,9 @@ export interface SimMetrics {
   /** Length along the c-axis from the seed, over crystals with a free surface. */
   meanCrystalLengthCm: number;
   maxCrystalLengthCm: number;
+  /** Prism width (2 m) of the surviving quartz crystals in cm: percentiles 10, 50, 90 (0 when there are none) and the spread p90 / p10. */
+  crystalWidthCm: [number, number, number];
+  crystalSizeSpread: number;
   /** Lining (celadonite, chalcedony, opal-CT) thickness at the free surface. */
   rimThicknessCm: number;
   rimThicknessMaxCm: number;
@@ -103,6 +106,15 @@ export interface SimMetrics {
   enhydroWaterFraction: number;
   endMode: 'running' | 'drained' | 'enhydro';
   cavityVolumeCm3: number;
+}
+
+/** Percentiles 10, 50 and 90 of a list of widths (nearest rank on the sorted list) and the spread p90 / p10 (0 when the list is empty). */
+export function widthSpread(widths: number[]): { p: [number, number, number]; spread: number } {
+  if (widths.length === 0) return { p: [0, 0, 0], spread: 0 };
+  const w = [...widths].sort((a, b) => a - b);
+  const at = (q: number) => w[Math.min(w.length - 1, Math.floor(q * w.length))];
+  const p: [number, number, number] = [at(0.1), at(0.5), at(0.9)];
+  return { p, spread: p[0] > 0 ? p[2] / p[0] : 0 };
 }
 
 /** A crystal counts as a survivor when it is exposed and owns at least this many cells (a 2 x 2 x 2 block). */
@@ -317,7 +329,7 @@ export class Simulation {
       numWG: Math.ceil(this.grid.n ** 3 / (256 * 16)),
       secNuc: p.secondaryNucleation, secSqz: p.secondarySqz, coneCos2: Math.cos((p.secondaryConeDeg * Math.PI) / 180), druse: p.druseTransmission,
       calNuc: p.calciteNucleation, calSpacing: Math.max(0, Math.round(p.calciteSpacingCm / this.cellCm)), calHabit: comp.calciteHabit,
-      blend: p.regimeBlend, gravRamp: p.gravityRamp,
+      blend: p.regimeBlend, gravRamp: p.gravityRamp, grd: p.growthDispersion, lateNuc: p.lateNucleation,
     };
     const buf = new ArrayBuffer(UNIFORM_FIELDS.length * 4);
     const dv = new DataView(buf);
@@ -441,6 +453,8 @@ export class Simulation {
     const m = (k: keyof typeof Material) => s[STAT.MAT + Material[k]];
     const solid = m('Celadonite') + m('Chalcedony') + m('OpalCT') + m('Quartz') + m('Calcite');
     let alive = 0, surviving = 0, exposed = 0, lenSum = 0, lenMax = 0, lenCount = 0;
+    const crf = new Float32Array(crystals);
+    const widths: number[] = [];
     for (let id = 1; id <= nCrystals; id++) {
       if (cr[id * 16 + 13]) alive++;
       if (ex[id * 4 + 2] === 0) continue;
@@ -452,8 +466,10 @@ export class Simulation {
         lenSum += len;
         lenCount++;
         lenMax = Math.max(lenMax, len);
+        if (cr[id * 16 + 3] === 0) widths.push(2 * crf[id * 16 + 8] * this.cellCm);
       }
     }
+    const spread = widthSpread(widths);
     const rimCnt = s[STAT.RIMCNT];
     const wall = s[STAT.WALL];
     const meanPerm = this.finalized ? sf[STAT.MEANPERM] : wall > 0 ? s[STAT.PERM] / 1024 / wall : 0;
@@ -477,6 +493,8 @@ export class Simulation {
       crystalsExposed: exposed,
       meanCrystalLengthCm: lenCount ? lenSum / lenCount : 0,
       maxCrystalLengthCm: lenMax,
+      crystalWidthCm: spread.p,
+      crystalSizeSpread: spread.spread,
       rimThicknessCm: rimCnt ? (s[STAT.RIMSUM] / 16 / rimCnt) * this.cellCm : 0,
       rimThicknessMaxCm: (s[STAT.RIMMAX] / 16) * this.cellCm,
       meanWallPermeability: meanPerm,

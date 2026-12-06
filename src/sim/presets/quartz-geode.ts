@@ -36,7 +36,7 @@ export const quartzGeode: Preset = {
     }),
     stage({
       name: 'quartz',
-      durationYears: 620_000, // hill-climb cycle 2 doubled it (1_300_000 -> 2_600_000) because an impermeable druse starved its own growth; a druse that feeds its tips grows near the kinetic limit, so 620_000 gives the same lining
+      durationYears: 367_000, // growth rate dispersion and late nucleation (issue 28, size spread) add quartz volume, the science climb shortened it from 620_000 (x0.59, see hillclimb/log.md); before that: hill-climb cycle 2 doubled it (1_300_000 -> 2_600_000) because an impermeable druse starved its own growth; a druse that feeds its tips grows near the kinetic limit, so 620_000 gives the same lining
       durationSrc: 'presets.md section 5 (relative duration, sim choice)',
       phases: ['quartz'],
       temperatureC: ramp(70, 45, 'presets.md section 5 (sim choice 40 to 90 °C)'),

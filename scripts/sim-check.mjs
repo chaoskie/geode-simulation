@@ -53,7 +53,7 @@ try {
     for (const l of r.stageLog) console.log('   ' + l);
     console.log(`   end: ${m.endMode}, sealed=${m.sealed}, mean wall permeability ${m.meanWallPermeability.toFixed(3)}, water fraction ${m.enhydroWaterFraction.toFixed(3)}`);
     console.log(`   fill ${(m.fillFraction * 100).toFixed(1)} % of ${m.cavityVolumeCm3.toFixed(0)} cm3, rim ${m.rimThicknessCm.toFixed(2)} cm (max ${m.rimThicknessMaxCm.toFixed(2)})`);
-    console.log(`   crystals: nucleated ${m.crystalsNucleated}, alive ${m.crystalsAlive}, surviving ${m.crystalsSurviving} (exposed ${m.crystalsExposed}), length mean ${m.meanCrystalLengthCm.toFixed(2)} cm, max ${m.maxCrystalLengthCm.toFixed(2)} cm`);
+    console.log(`   crystals: nucleated ${m.crystalsNucleated}, alive ${m.crystalsAlive}, surviving ${m.crystalsSurviving} (exposed ${m.crystalsExposed}), length mean ${m.meanCrystalLengthCm.toFixed(2)} cm, max ${m.maxCrystalLengthCm.toFixed(2)} cm, surviving prism width cm p10/p50/p90 ${m.crystalWidthCm.map((v) => v.toFixed(2)).join('/')} (spread p90/p10 ${m.crystalSizeSpread.toFixed(2)})`);
     console.log('   volumes cm3: ' + Object.entries(m.volumesCm3).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', '));
     console.log('   distinct crystals per 1 cm shell (r from centre): ' + r.shells.map((s) => `${s.rCm.toFixed(1)}:${s.crystals}`).join(' '));
     const cs = r.crystalStats;

@@ -90,3 +90,16 @@ fn perm(th: f32) -> f32 {
   let t = th * u.hCm / u.sealT0;
   return 1.0 / (1.0 + pow(t, u.sealExp));
 }
+
+// Growth rate dispersion: crystals of the same size and in the same fluid grow at different rates (dislocation density, strain,
+// surface defects). Each quartz crystal draws a log-normal rate factor from a hash of (crystal id, seed): z is a standard normal
+// (Box-Muller, truncated at +-2.5) and the factor is exp(sigma z - sigma^2 / 2), whose mean is 1, so the mean rate is unchanged.
+// Nothing is stored: the factor is a pure function of the id, so the crystal record keeps its 16 words.
+fn growthFactor(id: u32) -> f32 {
+  if (u.grd <= 0.0) { return 1.0; }
+  let h = hash3(id, 0x2c1b3c6du, u.seed);
+  let a = max(u01(h), 1e-6);
+  let b = u01(pcg(h ^ 0x297a2d39u));
+  let z = clamp(sqrt(-2.0 * log(a)) * cos(6.2831853 * b), -2.5, 2.5);
+  return exp(u.grd * z - 0.5 * u.grd * u.grd);
+}

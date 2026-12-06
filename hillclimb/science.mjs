@@ -7,6 +7,7 @@
 //   node hillclimb/science.mjs                      climb (default 3 cycles, about 55 minutes budget), writes hillclimb/log.md
 //   node hillclimb/science.mjs --cycles 6 --budget 55 --resume
 //   node hillclimb/science.mjs --eval [--seeds 1,2,3] [--state baseline|current]   score one state, print per target
+//   node hillclimb/science.mjs --cycles 1 --only a,b  climb only the named dimensions
 //   node hillclimb/science.mjs --images             run the current state with section PNGs into hillclimb/runs/science/
 // State (current values, step sizes, every iteration) is kept in hillclimb/runs/science-state.json (gitignored).
 //
@@ -32,6 +33,8 @@ const CLIMB_SEEDS = opt('climb-seeds', '1,2').split(',').map(Number);
 const CLIMB_SEED = CLIMB_SEEDS[0];
 const CONFIRM_SEEDS = opt('confirm', '3,4').split(',').map(Number);
 const N = opt('n', '128');
+// --only id,id: climb just these dimensions (ids as in --dump-dims, for example growthDispersion or quartz-geode:dur1)
+const ONLY = opt('only', '').split(',').filter(Boolean);
 const TOL_REL = 0.05;
 const TOL_ABS = 0.002;
 const runsDir = join(root, 'hillclimb', 'runs');
@@ -67,6 +70,7 @@ export function derive(r) {
     fillFraction: m.fillFraction,
     crystalLengthCm: m.meanCrystalLengthCm,
     crystalLengthRel: pr.wallCm > 0 ? m.meanCrystalLengthCm / pr.wallCm : 0,
+    sizeSpread: m.crystalSizeSpread,
     survivorRatio: m.crystalsNucleated ? m.crystalsSurviving / m.crystalsNucleated : 0,
     shellFalloff: falloff,
     calciteFraction: (m.volumesCm3.Calcite ?? 0) / m.cavityVolumeCm3,
@@ -370,6 +374,7 @@ async function main() {
       console.log(`\n=== cycle ${cycle.n} start: ` + PRESET_IDS.map((id) => `${id} ${state.scores[id].toFixed(4)}`).join(', '));
       for (const d of dims) {
         if (Date.now() - t0 > BUDGET_MS) break;
+        if (ONLY.length && !ONLY.includes(d.id)) continue;
         // a dimension whose presets are all inside every range has nothing to gain
         if (d.affects.every((id) => state.scores[id] === 0)) continue;
         let improvedAny = false;
