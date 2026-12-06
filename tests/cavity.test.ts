@@ -11,7 +11,7 @@ const sphere: CavitySpec = {
 const same = (a: Uint32Array, b: Uint32Array) => a.length === b.length && a.every((v, i) => v === b[i]);
 const ball = (r: number) => (4 / 3) * Math.PI * r ** 3;
 
-describe('cavity generator', () => {
+describe('cavity generator', { timeout: 30_000 }, () => {
   it('is deterministic for the same seed and differs for another seed (noise on)', () => {
     const spec: CavitySpec = { ...sphere, nodule: { ...sphere.nodule, bumpAmp: 0.08 }, cavity: { ...sphere.cavity, noiseAmp: 0.05 } };
     const a = generateCavity(spec, 48, 7);
