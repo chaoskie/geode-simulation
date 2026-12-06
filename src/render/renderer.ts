@@ -13,7 +13,11 @@ import { DistanceField } from './distanceField';
 import { LOOKS, type Look } from './look';
 import { PRESENT_WGSL, UNIFORM_VEC4S, sceneWgsl } from './sceneShader';
 
-export interface FrameStats { frames: number; meanMs: number; medianMs: number; p95Ms: number; minMs: number; maxMs: number }
+export interface FrameStats {
+  frames: number; meanMs: number; medianMs: number; p95Ms: number; minMs: number; maxMs: number;
+  /** GPU time of the scene and present passes from timestamp queries (null when the device has no `timestamp-query`). */
+  gpuMeanMs: number | null; gpuMedianMs: number | null;
+}
 
 export class Renderer {
   private ctx: GPUCanvasContext | null = null;
@@ -284,7 +288,18 @@ export class Renderer {
     device.queue.writeBuffer(this.uniforms, 0, this.ubo.buffer as ArrayBuffer, 0, this.ubo.byteLength);
     device.queue.writeBuffer(this.presentUniforms, 0, new Float32Array([this.look.exposure, 0.35, this.look.saturation, 0]));
     const enc = device.createCommandEncoder();
-    const p1 = enc.beginRenderPass({ colorAttachments: [{ view: this.sceneTex.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
+    const timed = this.wantTiming && this.gpu.timestamps;
+    if (timed && !this.timer) {
+      this.timer = {
+        set: device.createQuerySet({ type: 'timestamp', count: 2 }),
+        resolve: device.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
+        read: device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }),
+      };
+    }
+    const p1 = enc.beginRenderPass({
+      colorAttachments: [{ view: this.sceneTex.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
+      ...(timed ? { timestampWrites: { querySet: this.timer!.set, beginningOfPassWriteIndex: 0 } } : {}),
+    });
     p1.setPipeline(this.scenePipeline);
     p1.setBindGroup(0, this.sceneBg);
     p1.draw(3);
@@ -298,11 +313,19 @@ export class Renderer {
       }
       target = this.outTex;
     }
-    const p2 = enc.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
+    const p2 = enc.beginRenderPass({
+      colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
+      ...(timed ? { timestampWrites: { querySet: this.timer!.set, endOfPassWriteIndex: 1 } } : {}),
+    });
     p2.setPipeline(this.presentPipeline);
     p2.setBindGroup(0, this.presentBg!);
     p2.draw(3);
     p2.end();
+    if (timed) {
+      enc.resolveQuerySet(this.timer!.set, 0, 2, this.timer!.resolve, 0);
+      enc.copyBufferToBuffer(this.timer!.resolve, 0, this.timer!.read, 0, 16);
+      this.pendingTiming = this.timer!.read;
+    }
     let readback: GPUBuffer | null = null;
     const bytesPerRow = Math.ceil((cw * 4) / 256) * 256;
     if (this.wantCapture && !this.ctx) {
@@ -313,6 +336,10 @@ export class Renderer {
     if (readback) { this.pendingReadback = { buffer: readback, bytesPerRow, width: cw, height: ch }; this.wantCapture = false; }
   }
 
+  // Timestamp queries around the scene and present passes (benchmark only).
+  private timer: { set: GPUQuerySet; resolve: GPUBuffer; read: GPUBuffer } | null = null;
+  private wantTiming = false;
+  private pendingTiming: GPUBuffer | null = null;
   private wantCapture = false;
   private pendingReadback: { buffer: GPUBuffer; bytesPerRow: number; width: number; height: number } | null = null;
   /** Offscreen mode only: renders one frame and returns its pixels as tightly packed RGBA8. */
@@ -335,20 +362,33 @@ export class Renderer {
   /** Resolves when the GPU finished everything submitted so far. */
   async idle() { await this.statsDone; await this.gpu.device.queue.onSubmittedWorkDone(); }
 
-  /** Renders `frames` frames back to back, waiting for the GPU after each, and reports wall-clock ms per frame. */
+  /** Renders `frames` frames back to back, waiting for the GPU after each, and reports wall-clock ms per frame (and GPU ms when timestamp queries exist). */
   async benchmark(frames = 30, warmup = 4): Promise<FrameStats> {
     for (let i = 0; i < warmup; i++) { this.render(); await this.idle(); }
     const times: number[] = [];
-    for (let i = 0; i < frames; i++) {
-      const t0 = performance.now();
-      this.render();
-      await this.idle();
-      times.push(performance.now() - t0);
-    }
-    times.sort((a, b) => a - b);
-    const mean = times.reduce((a, b) => a + b, 0) / times.length;
-    this.lastFrameMs = mean;
-    return { frames, meanMs: mean, medianMs: times[Math.floor(times.length / 2)], p95Ms: times[Math.min(times.length - 1, Math.floor(times.length * 0.95))], minMs: times[0], maxMs: times[times.length - 1] };
+    const gpu: number[] = [];
+    this.wantTiming = true;
+    try {
+      for (let i = 0; i < frames; i++) {
+        const t0 = performance.now();
+        this.render();
+        await this.idle();
+        times.push(performance.now() - t0);
+        const rb = this.pendingTiming;
+        this.pendingTiming = null;
+        if (rb) {
+          await rb.mapAsync(GPUMapMode.READ);
+          const [a, b] = new BigUint64Array(rb.getMappedRange().slice(0));
+          rb.unmap();
+          if (b > a) gpu.push(Number(b - a) / 1e6);
+        }
+      }
+    } finally { this.wantTiming = false; }
+    const stat = (v: number[]) => { const s = [...v].sort((x, y) => x - y); return { mean: s.reduce((x, y) => x + y, 0) / s.length, median: s[Math.floor(s.length / 2)], p95: s[Math.min(s.length - 1, Math.floor(s.length * 0.95))], min: s[0], max: s[s.length - 1] }; };
+    const w = stat(times);
+    this.lastFrameMs = w.mean;
+    const g = gpu.length ? stat(gpu) : null;
+    return { frames, meanMs: w.mean, medianMs: w.median, p95Ms: w.p95, minMs: w.min, maxMs: w.max, gpuMeanMs: g?.mean ?? null, gpuMedianMs: g?.median ?? null };
   }
 
   /** Picks the largest render scale (1, 0.75, 0.5) whose median GPU frame time stays under `targetMs` for the current view. */
@@ -366,6 +406,7 @@ export class Renderer {
     this.controller.destroy();
     this.df?.destroy();
     this.sceneTex?.destroy();
+    this.timer?.set.destroy(); this.timer?.resolve.destroy(); this.timer?.read.destroy();
   }
 
   // ---------- internals ----------

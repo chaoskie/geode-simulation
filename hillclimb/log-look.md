@@ -92,3 +92,32 @@ Needs simulation changes, not shading:
 - **Agate thickness and band geometry.** The Parana chalcedony rim is about 5 mm with eight even pulses; ref-01 shows 10 to 15 mm of broad blue-grey and white bands. Moroccan bands are thin, evenly spaced contours ("a topographic map"); they need irregular pulse periods and amplitudes and wall-following waviness from an irregular cavity (ref-12).
 - **Open cavity.** The Moroccan cavity is nearly filled by a quartz mass and the quartz geode by crystals; ref-31 and ref-02 show an open hollow with a druse lining.
 - **Chalcedony skin of the quartz geode** is about one cell and does not read as a band (ref-02, ref-16 show a few mm of banded chalcedony).
+
+## Cycle 18: render fixes (black holes, polygon soup, cut windows, growing-view moire, quartz look)
+
+Harness unchanged (`look.mjs`, seed 1), run on the same photos. Baseline = cycle 17 (reproduced: 0.2645 / 0.3464 / 0.3153). No vision judge ran this cycle; the renders were compared by eye, before and after, with the rule on image distance only (no preset worse than 2 %).
+
+Causes found (debug passes that colour the pixel by how the ray ended, by key shadow and by occlusion):
+- **Black holes.** Not march exhaustion (cycle 12 was right) and not crystals smaller than the blur. The march reached the blurred distance field surface next to quartz cells, found no polyhedron on the ray and stepped on 0.45 cell at a time into the solid until no quartz cell was within one cell, then returned a wall hit deep inside the solid (occlusion at its floor, no key light: black). That happened for any surface touching quartz cells, calcite and agate walls included. Now: a contact gets a second test against the polyhedra grown by 0.9 cell (a crystal owns the cells whose centres are inside its polyhedron, so they stay inside the grown shape), and a contact on any other solid is a wall hit at the contact point. The cavity wall material is also taken from the nearest solid (not the majority of a window that included void, which fell through to the brown host colour in every gap).
+- **Why the druse read as flat and murky.** The key light is 66 degrees off the viewing axis, so the opening's rim put the whole floor of a half-cavity in shadow (key shadow was 0 on nearly every crystal; they were lit by ambient and fill only). Inside the cavity the diffuse key and its shadow now swing 40 % toward the camera. Moving the key globally cost moroccan-agate 11 % (a1 below), so it is cavity only. The key shadow cone went from 7 to 2.4 (the softbox radius in `envW` is 24 degrees).
+- **Stair steps on the cut plane.** A crystal now claims a point from its exact polyhedron (deepest gauge, as in the simulation), only when the 8 cells around it are quartz or void, so the chalcedony skin of the quartz geode stays a cut face. A saw plane also looks ahead to the plane crossing, so tips outside the voxel surface get an exact window.
+- **Issue 23 (moire and speckle, x-ray, growing).** The water surface test read the water flag of solid cells (the flag of the nearest void cell) and a long step through the removed half of the cut landed inside the wall: a fake water surface at the wall, shaded with the terraced normal of the 0/1 flag. Only void samples count as water now (`?preset=quartz-geode&run=0`, `advance(0.08)`, x-ray plane: terraced rings before, smooth bowl after).
+- **Facets.** A thin bright rim outlines each facet (gap between the two highest face gauges, width from the pixel footprint) and the rhombohedral terminations get a wider softbox lobe. Edge colour (0.8, 0.7, 1.0), strength 0.55.
+
+Steps (image distance parana / morocco / quartz):
+
+| step | change | distance | note |
+|---|---|---|---|
+| base | cycle 17 | 0.2645 / 0.3464 / 0.3153 | |
+| a1 | contact fix, shadow cone 2.4, key 0.45 right, 0.7 up, 1.2 toward camera everywhere | 0.2805 / 0.3837 / 0.2984 | morocco +11 %: key change only in the cavity |
+| m1 | key back, cone 2.4 | morocco 0.3475, quartz 0.3246 | |
+| a2 | cavity key 0.6 toward the camera | 0.2781 / 0.3470 / 0.3093 | |
+| a3 | cavity wall material from solids only | 0.2751 / 0.3470 / 0.3020 | black holes gone |
+| a4 | facet rims, termination glints, exact windows, water fix | 0.2765 / 0.3486 / 0.3054 | |
+| a5 | cavity key 0.4, rim 0.55 lavender | 0.2711 / 0.3488 / 0.3126 | parana +2.5 %: the grey host (cycle 13a) is next |
+| a6 | parana host 0.2, 0.135, 0.09 -> 0.12, 0.105, 0.09 (grey basalt), quartz look with the same grey host | 0.2675 / 0.3486 / 0.3245 | quartz +2.9 % |
+| final | quartz look keeps the warm host (0.2, 0.135, 0.09), amethyst gain 6 | **0.2675 / 0.3486 / 0.3130** | parana +1.1 %, morocco +0.6 %, quartz -0.7 % against the base |
+
+The parana gain from the grey basalt host that cycle 13a found (-4 %) is back; the quartz geode has its own look now, so it no longer pays for it. Renders (local, gitignored): `hillclimb/runs/look/base/` (before), `hillclimb/runs/look/a6/` (parana and morocco after), `hillclimb/runs/look/q1/` (quartz after).
+
+Still open: the druse is a dense carpet of similar points seen on the cut plane (simulation: crystal size distribution, colour zoning, calcite habit, see above); the grey and dark gaps between points show the nearest solid, not light bounced or transmitted by the neighbouring points; deep colour cores need per-sector (r and z) zoning from the simulation; crack planes still decide crystal windows per cell; the scene shader takes minutes to compile after every edit (every call site is inlined), which made each iteration here slow.
