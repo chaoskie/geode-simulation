@@ -55,8 +55,10 @@ export const paranaAmethyst: Preset = {
       temperatureC: track('Gilg2014', [0, 55], [0.25, 62], [0.4, 86], [0.5, 62], [0.75, 52], [1, 45]),
       // groundwater analogue 22 mg/L Si = 47 ppm SiO2 (ArduinRode2025); raised so S_qz stays above 1 at the hot pulse
       silicaPpm: ramp(110, 75, 'ArduinRode2025 (47 ppm analogue), sim choice'),
-      // colourless quartz first, then amethyst once Fe is above about 20 ppm (RPC2013, uncertain)
-      fePpm: track('RPC2013', [0, 4], [0.45, 4], [0.6, 32], [1, 34]),
+      // a thin colourless, sugary quartz zone first (presets.md section 1 visual signature, step 3), then amethyst once Fe is
+      // above about 20 ppm (RPC2013, uncertain). The first version switched at 45 % of the stage, which left most of the
+      // visible quartz colourless; the photos are violet nearly to the base (hillclimb/log-look.md), so the switch is at 10 to 22 %.
+      fePpm: track('RPC2013, presets.md section 1 (visual signature)', [0, 4], [0.1, 4], [0.22, 32], [1, 34]),
       alPpm: flat(100, 'Rezaee'),
       redox: flat(0.8, 'Gilg2014 (turns oxidising)'),
     }),
