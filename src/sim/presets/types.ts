@@ -29,6 +29,34 @@ export interface Pulse {
   edge?: number;
   /** When true the pigment is only present in the "on" part (coloured bands), otherwise always. */
   pigmentOnPulse?: boolean;
+  /** Irregular pulses (0 to 1): each period is `periodYears * (1 + jitter * u)` with u in [-1, 1] drawn per pulse from a fixed hash. */
+  jitter?: number;
+  /** Irregular amplitude (0 to 1): each pulse's off level is `low * (1 + ampJitter * u)`, clamped to 0..1. */
+  ampJitter?: number;
+  src: string;
+}
+
+/**
+ * Self-organised fine oscillation of the silica supply at the growth front, a threshold-relaxation oscillator after the
+ * mechanism of Wang and Merino 1990 (autocatalytic crystallisation coupled to diffusion) and Heaney and Davis 1995
+ * (depletion at the fibre tips switches growth off until the front fluid recovers). The silica at the front, as a
+ * fraction x of the inflow, relaxes towards 1 at `ratePerKyr`; when it reaches `threshold` a burst of crystallisation
+ * drops it to `reset` and the cycle starts again. The period T = ln((1 - reset) / (1 - threshold)) / rate comes out of
+ * the three numbers, it is not an input. The reset level varies from burst to burst (`jitter`), so the spacing of the
+ * bands is irregular. The silica supply of the stage is multiplied by x / threshold (1 at the peak). This is a lumped
+ * (0-D) version of the mechanism: all of the front oscillates in step, which gives wall-parallel bands.
+ */
+export interface Oscillator {
+  /** Recharge rate of the front fluid, per 1000 yr. */
+  ratePerKyr: number;
+  /** Fraction of the inflow concentration at which a burst starts (0..1). */
+  threshold: number;
+  /** Fraction of the inflow concentration right after a burst (0..threshold). */
+  reset: number;
+  /** Relative variation of the reset level between bursts (0..1). */
+  jitter: number;
+  /** When true the pigment follows the oscillation (dark and light fine bands). */
+  pigmentOnOscillation?: boolean;
   src: string;
 }
 
@@ -51,6 +79,8 @@ export interface Stage {
   /** Habit of calcite growing in this stage (default rhombohedron). Source: presets.md stage notes. */
   calciteHabit?: CalciteHabit;
   pulse?: Pulse;
+  /** Fine self-organised oscillation on top of the pulses (see Oscillator). */
+  oscillator?: Oscillator;
 }
 
 export type EndMode = 'auto' | 'drain' | 'enhydro';
@@ -110,6 +140,12 @@ export function validatePreset(p: Preset): string[] {
       const q = s.pulse;
       if (!(q.periodYears > 0) || !(q.duty > 0 && q.duty < 1) || !(q.low >= 0 && q.low <= 1)) bad.push(`${where}: invalid pulse`);
       if (!q.src) bad.push(`${where}: pulse has no source`);
+      for (const j of [q.jitter, q.ampJitter]) if (j !== undefined && !(j >= 0 && j <= 1)) bad.push(`${where}: pulse jitter outside 0..1`);
+    }
+    if (s.oscillator) {
+      const o = s.oscillator;
+      if (!(o.ratePerKyr > 0) || !(o.threshold > 0 && o.threshold < 1) || !(o.reset > 0 && o.reset < o.threshold) || !(o.jitter >= 0 && o.jitter <= 1)) bad.push(`${where}: invalid oscillator`);
+      if (!o.src) bad.push(`${where}: oscillator has no source`);
     }
   });
   if (!p.cavity.boxCm || p.cavity.nodule.radiiCm.some((r) => r * 2 >= p.cavity.boxCm)) bad.push(`${p.id}: nodule does not fit the box`);

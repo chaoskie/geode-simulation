@@ -29,7 +29,8 @@ export const enhydroAgate: Preset = {
       silicaPpm: ramp(400, 360, 'sim choice'),
       pigment: flat(0.2, 'Cartwright2026'),
       redox: flat(0.6, 'sim choice'),
-      pulse: { periodYears: 60_000, duty: 0.6, low: 0.5, edge: 0.15, pigmentOnPulse: true, src: 'Golobradovo2026, sim choice' },
+      pulse: { periodYears: 60_000, duty: 0.6, low: 0.5, edge: 0.15, jitter: 0.4, ampJitter: 0.3, pigmentOnPulse: true, src: 'Golobradovo2026, sim choice' },
+      oscillator: { ratePerKyr: 0.3, threshold: 0.95, reset: 0.75, jitter: 0.2, pigmentOnOscillation: true, src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator, numerical rates)' },
     }),
     stage({
       name: 'quartz lining',

@@ -1,9 +1,10 @@
 // Fluid composition as a function of simulated time, from a preset's stages. Pure and CPU only: the simulation
 // evaluates it once per step and uploads the values as uniforms and into the timeline texture.
 
+import { amorphousSilicaSolubilityPpm, quartzSolubilityPpm } from './chemistry';
 import { TIMELINE_SAMPLES } from './layout';
 import type { ParamValues } from './params';
-import { PHASE_BIT, presetDurationYears, type Preset, type Pulse, type Track } from './presets/types';
+import { PHASE_BIT, presetDurationYears, type Oscillator, type Preset, type Pulse, type Track } from './presets/types';
 
 export interface Composition {
   stage: number;
@@ -42,11 +43,62 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 }
 
-/** Pulse waveform in 0..1: 1 is the "on" part of the period, with smooth edges. */
-export function pulseWave(p: Pulse, tInStage: number): number {
-  const phase = (((tInStage / p.periodYears) % 1) + 1) % 1;
+/** Deterministic value in [0, 1) from three integers (a fixed hash, so the pulse pattern depends on the preset only). */
+function hash01(a: number, b: number, c: number): number {
+  let h = Math.imul(a + 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x7f4a7c15, 0xc2b2ae35) ^ Math.imul(c + 0x165667b1, 0x27d4eb2f);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+const signed = (u: number) => 2 * u - 1;
+
+/** Pulse at stage time tIn: waveform w in 0..1 and the off level `low` of that pulse. Irregular when jitter or ampJitter are set. */
+export function pulseAt(p: Pulse, tIn: number, salt = 0): { w: number; low: number } {
+  const jit = p.jitter ?? 0, aj = p.ampJitter ?? 0;
+  let phase: number, low = p.low;
+  if (jit === 0 && aj === 0) {
+    phase = (((tIn / p.periodYears) % 1) + 1) % 1;
+  } else {
+    let start = 0, k = 0;
+    for (;;) {
+      const per = p.periodYears * (1 + jit * signed(hash01(salt, k, 1)));
+      if (tIn < start + per || per <= 0) { phase = (tIn - start) / per; break; }
+      start += per;
+      k++;
+    }
+    low = Math.min(1, Math.max(0, p.low * (1 + aj * signed(hash01(salt, k, 2)))));
+  }
   const e = p.edge ?? 0.1;
-  return smoothstep(0, e, phase) * (1 - smoothstep(p.duty, p.duty + e, phase));
+  return { w: smoothstep(0, e, phase) * (1 - smoothstep(p.duty, p.duty + e, phase)), low };
+}
+
+/** Pulse waveform in 0..1: 1 is the "on" part of the period, with smooth edges. */
+export function pulseWave(p: Pulse, tInStage: number, salt = 0): number {
+  return pulseAt(p, tInStage, salt).w;
+}
+
+/** Period of one burst cycle of an oscillator whose reset level is x0 (years). */
+export function oscillatorPeriodYears(o: Oscillator, x0 = o.reset): number {
+  return (1000 / o.ratePerKyr) * Math.log((1 - x0) / (1 - o.threshold));
+}
+
+/**
+ * Threshold-relaxation oscillator at stage time tIn: m = x / threshold in (0, 1] (silica multiplier) and the phase
+ * `level` in 0..1 (0 right after a burst, 1 at the threshold). x(tau) = 1 - (1 - x0) exp(-rate tau) within each cycle.
+ */
+export function oscillatorAt(o: Oscillator, tIn: number, salt = 0): { m: number; level: number } {
+  let start = 0, k = 0;
+  for (;;) {
+    const x0 = Math.min(o.threshold - 0.02, Math.max(0.02, o.reset * (1 + o.jitter * signed(hash01(salt, k, 3)))));
+    const per = oscillatorPeriodYears(o, x0);
+    if (tIn < start + per) {
+      const x = 1 - (1 - x0) * Math.exp((-o.ratePerKyr * (tIn - start)) / 1000);
+      return { m: x / o.threshold, level: (x - x0) / (o.threshold - x0) };
+    }
+    start += per;
+    k++;
+  }
 }
 
 export function stageStarts(preset: Preset): number[] {
@@ -70,20 +122,31 @@ export function compositionAt(preset: Preset, params: ParamValues, tYears: numbe
   const s = preset.stages[si];
   const tIn = t - start;
   const f = Math.min(1, tIn / s.durationYears);
-  const w = s.pulse ? pulseWave(s.pulse, tIn) : 1;
-  const low = s.pulse ? s.pulse.low : 1;
-  const pulseWeight = low + (1 - low) * w;
+  // the stage index salts the hash so the stages of one preset do not share an irregular pattern
+  const pu = s.pulse ? pulseAt(s.pulse, tIn, si + 1) : { w: 1, low: 1 };
+  const osc = s.oscillator ? oscillatorAt(s.oscillator, tIn, si + 101) : { m: 1, level: 1 };
+  const w = pu.w;
+  const pulseWeight = (pu.low + (1 - pu.low) * w) * osc.m;
+  // the fine oscillation is an oscillation of the supersaturation (front depletion), so it scales the excess over the
+  // solubility of the phase the stage grows and never takes the fluid below saturation by itself; supply pulses scale the
+  // silica itself, as before
+  const tempC = evalTrack(s.temperatureC, f) + params.temperatureOffsetC;
+  const amorphous = s.phases.some((ph) => ph === 'chalcedony' || ph === 'opal' || ph === 'celadonite');
+  const ceq = amorphous ? amorphousSilicaSolubilityPpm(tempC) : quartzSolubilityPpm(tempC);
+  const cin = evalTrack(s.silicaPpm, f) * params.silicaScale;
+  const silica = (cin > ceq ? ceq + (cin - ceq) * osc.m : cin) * (pu.low + (1 - pu.low) * w);
+  const oscPigment = s.oscillator?.pigmentOnOscillation ? 0.35 + 0.65 * osc.level : 1;
   return {
     stage: si,
     stageName: s.name,
     phases: s.phases.reduce((a, ph) => a | PHASE_BIT[ph], 0),
-    tempC: evalTrack(s.temperatureC, f) + params.temperatureOffsetC,
-    silicaPpm: evalTrack(s.silicaPpm, f) * params.silicaScale * pulseWeight,
+    tempC,
+    silicaPpm: silica,
     fePpm: evalTrack(s.fePpm, f) * params.feScale,
     mnPpm: evalTrack(s.mnPpm, f),
     alPpm: evalTrack(s.alPpm, f) * params.alScale,
     redox: evalTrack(s.redox, f),
-    pigment: evalTrack(s.pigment, f) * (s.pulse?.pigmentOnPulse ? w : 1),
+    pigment: evalTrack(s.pigment, f) * (s.pulse?.pigmentOnPulse ? w : 1) * oscPigment,
     calcite: evalTrack(s.calcite, f),
     calciteHabit: s.calciteHabit === 'scalenohedron' ? 1 : 0,
     pulseWeight,

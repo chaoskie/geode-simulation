@@ -35,6 +35,7 @@ const UNIFORM_FIELDS: [string, 'u32' | 'f32'][] = [
   ['iters', 'u32'], ['bubbleFrac', 'f32'], ['sealThr', 'f32'], ['endMode', 'u32'],
   ['numWG', 'u32'], ['secNuc', 'f32'], ['secSqz', 'f32'], ['coneCos2', 'f32'],
   ['druse', 'f32'], ['calNuc', 'f32'], ['calSpacing', 'f32'], ['calHabit', 'u32'],
+  ['blend', 'f32'], ['gravRamp', 'f32'],
 ];
 const UNIFORM_SLOT = 256; // minUniformBufferOffsetAlignment
 const UNIFORM_SLOTS = 64; // steps encoded per submit
@@ -316,6 +317,7 @@ export class Simulation {
       numWG: Math.ceil(this.grid.n ** 3 / (256 * 16)),
       secNuc: p.secondaryNucleation, secSqz: p.secondarySqz, coneCos2: Math.cos((p.secondaryConeDeg * Math.PI) / 180), druse: p.druseTransmission,
       calNuc: p.calciteNucleation, calSpacing: Math.max(0, Math.round(p.calciteSpacingCm / this.cellCm)), calHabit: comp.calciteHabit,
+      blend: p.regimeBlend, gravRamp: p.gravityRamp,
     };
     const buf = new ArrayBuffer(UNIFORM_FIELDS.length * 4);
     const dv = new DataView(buf);

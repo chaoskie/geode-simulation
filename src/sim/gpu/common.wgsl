@@ -67,6 +67,24 @@ fn crystalSizes(m: f32, kind: u32) -> vec3f {
   return vec3f(m, m * u.rateR * f, m * u.rateZ * f);
 }
 
+// Regime blending: the chalcedony / quartz switch is not a knife edge. Around samThr (a window of +-regimeBlend, relative)
+// a fluid cell is a layer cell with a probability that rises smoothly from 0 to 1 (hash of cell, step and seed, so it is
+// deterministic), the rest of the cells in the window behave as in the faceted regime.
+fn layerWeight(cc: f32) -> f32 {
+  let s = cc / u.ceqA;
+  if (u.blend <= 0.0) { return select(0.0, 1.0, s > u.samThr); }
+  let lo = u.samThr * (1.0 - u.blend);
+  let hi = u.samThr * (1.0 + u.blend);
+  let t = clamp((s - lo) / (hi - lo), 0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
+}
+fn chooseLayer(i: u32, cc: f32) -> bool {
+  let w = layerWeight(cc);
+  if (w <= 0.0) { return false; }
+  if (w >= 1.0) { return true; }
+  return u01(hash3(i, u.step ^ 0x1b873593u, u.seed)) < w;
+}
+
 // Wall permeability for a lining of `th` cells: 1 at the host, falling as the lining thickens (sealing).
 fn perm(th: f32) -> f32 {
   let t = th * u.hCm / u.sealT0;

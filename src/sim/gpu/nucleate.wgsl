@@ -19,7 +19,7 @@ fn candidate(i: u32) -> u32 {
   if (mat(cell[i]) != M_FLUID) { return 0u; }
   let cc = conc[i];
   let layAllowed = (u.phases & (PH_CEL | PH_CHAL | PH_OPAL)) != 0u;
-  let lay = layAllowed && cc > u.ceqA * u.samThr;
+  let lay = layAllowed && chooseLayer(i, cc);
   if (lay) { return 0u; }
   var pQ = 0.0;
   var pS = 0.0;

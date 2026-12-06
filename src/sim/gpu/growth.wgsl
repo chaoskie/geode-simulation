@@ -64,16 +64,18 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
 
   var cc = conc[i];
   let layAllowed = (u.phases & (PH_CEL | PH_CHAL | PH_OPAL)) != 0u;
-  let amorphous = cc > u.ceqA * u.samThr;
-  let lay = layAllowed && amorphous;
+  let lay = layAllowed && chooseLayer(i, cc);
 
   if (lay) {
     // Rough interface: fibrous layer growth, rate set by the excess over amorphous saturation (Rimstidt and Barnes).
-    var r = min(u.velL * (cc - u.ceqA) / REF_DRIVE, 0.5);
+    var r = min(u.velL * max(cc - u.ceqA, 0.0) / REF_DRIVE, 0.5);
     let sAm = cc / u.ceqA;
-    if (u.gravity > 0.0 && sAm > u.gravThr) {
-      if (floorSolid) { r *= 1.0 + 2.0 * u.gravity; }
-      else if (ceilSolid) { r *= 1.0 - 0.8 * u.gravity; }
+    if (u.gravity > 0.0) {
+      // gravity layering scales with the S_am excess over gravThr (full strength gravRamp above it): sol particles settle
+      // when the silica concentration is high (Gotze2020), so a weakly supersaturated fluid layers hardly at all
+      let g = u.gravity * clamp((sAm - u.gravThr) / u.gravRamp, 0.0, 1.0);
+      if (floorSolid) { r *= 1.0 + 2.0 * g; }
+      else if (ceilSolid) { r *= 1.0 - 0.8 * g; }
     }
     r *= sqrt(f32(nSolid));
     let before = fillb[i];

@@ -50,7 +50,9 @@ export const moroccanAgate: Preset = {
       fePpm: flat(60, 'DumanskaSlowik2013'),
       pigment: flat(0.9, 'DumanskaSlowik2013, Powolny2024 (hematite red, goethite yellow)'),
       redox: flat(0.9, 'sim choice'),
-      pulse: { periodYears: 12_000, duty: 0.5, low: 0.55, edge: 0.12, pigmentOnPulse: true, src: 'DumanskaSlowik2013 (band packets 1 to 10 mm), sim choice' },
+      // packets of unequal period and strength instead of evenly spaced contour lines (ref-12), with the fine oscillation on top
+      pulse: { periodYears: 12_000, duty: 0.5, low: 0.55, edge: 0.12, jitter: 0.5, ampJitter: 0.5, pigmentOnPulse: true, src: 'DumanskaSlowik2013 (band packets 1 to 10 mm), sim choice' },
+      oscillator: { ratePerKyr: 0.3, threshold: 0.95, reset: 0.75, jitter: 0.2, pigmentOnOscillation: true, src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator, numerical rates)' },
     }),
     stage({
       name: 'blue-grey interior',
@@ -61,7 +63,8 @@ export const moroccanAgate: Preset = {
       // chalcedony grades into quartz as the supply weakens: a small drusy quartz centre (Powolny2024)
       silicaPpm: { pts: [[0, 420], [0.7, 340], [0.85, 200], [1, 110]], src: 'Powolny2024, sim choice' },
       redox: flat(0.5, 'sim choice'),
-      pulse: { periodYears: 30_000, duty: 0.7, low: 0.6, edge: 0.15, src: 'DumanskaSlowik2013, sim choice' },
+      pulse: { periodYears: 30_000, duty: 0.7, low: 0.75, edge: 0.15, jitter: 0.5, ampJitter: 0.3, src: 'DumanskaSlowik2013, sim choice' },
+      oscillator: { ratePerKyr: 0.3, threshold: 0.95, reset: 0.75, jitter: 0.2,  src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator, numerical rates)' },
     }),
     stage({
       name: 'calcite',

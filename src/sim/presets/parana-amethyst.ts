@@ -44,7 +44,10 @@ export const paranaAmethyst: Preset = {
       fePpm: flat(20, 'sim choice'),
       redox: flat(0.25, 'Gilg2014 (stage I reducing)'),
       pigment: flat(0.2, 'Cartwright2026'),
-      pulse: { periodYears: 70_000, duty: 0.6, low: 0.45, edge: 0.15, pigmentOnPulse: true, src: 'Golobradovo2026, sim choice' },
+      // a few broad packets of unequal length and strength (Golobradovo2026: successive fluid pulses; ArduinRode2025: broad blue-grey
+      // and white bands, 10 to 15 mm on the photos), with the fine self-organised oscillation on top
+      pulse: { periodYears: 190_000, duty: 0.55, low: 0.4, edge: 0.15, jitter: 0.5, ampJitter: 0.4, pigmentOnPulse: true, src: 'Golobradovo2026, sim choice' },
+      oscillator: { ratePerKyr: 0.3, threshold: 0.95, reset: 0.75, jitter: 0.2, pigmentOnOscillation: true, src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator, numerical rates)' },
     }),
     stage({
       name: 'quartz and amethyst',
