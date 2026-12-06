@@ -43,7 +43,7 @@ const q = new URLSearchParams(location.search);
 const chrome = !(q.get('auto') === '1' || q.has('test') || q.has('preset'));
 type ViewName = 'exterior' | 'cut-face' | 'halves' | 'closeup';
 const PRESET_TO_TEST: Record<string, TestVariant> = { 'parana-amethyst': 'parana', 'moroccan-agate': 'morocco', parana: 'parana', morocco: 'morocco' };
-const lookFor = (id: string) => (id === 'moroccan-agate' || id === 'morocco' || id === 'enhydro-agate' ? 'morocco' : 'parana');
+const lookFor = (id: string) => (id === 'moroccan-agate' || id === 'morocco' || id === 'enhydro-agate' ? 'morocco' : id === 'quartz-geode' ? 'quartz' : 'parana');
 const DEFAULT_PLANE: CutPlane = { normal: [1, 0, 0], offset: 0 };
 
 interface App {
@@ -195,6 +195,16 @@ async function boot() {
       setCamera: setView,
       async renderNow() { renderer.render(); await renderer.idle(); },
       setScale(s: number) { renderer.scale = s; },
+      /** Steps the simulation (started with `run=0`) to a fraction 0..1 of its timeline, for mid-growth captures. */
+      async advance(fraction: number) {
+        const sim = app.sim;
+        if (!sim) return;
+        const target = Math.min(sim.totalSteps, Math.round(fraction * sim.totalSteps));
+        while (!sim.done && sim.stepCount < target) { sim.step(Math.min(64, target - sim.stepCount)); await sim.idle(); }
+        app.state = sim.state;
+        renderer.setState(app.state);
+        await renderer.idle();
+      },
       /** Mean crystal chemistry bytes (Fe, Al, Mn, dose, 0..255) and sizes in cells, for tuning the amethyst colour. */
       async crystalStats() {
         const st = app.state;

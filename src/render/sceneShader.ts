@@ -41,6 +41,7 @@ var<private> gRt1: vec3f;
 var<private> gRt2: vec3f;
 var<private> gSide: f32;       // +1 half A, -1 half B, 0 whole geode
 var<private> gWater: bool;
+var<private> gKeyCav: f32;   // 1 inside the cavity (diffuse key swings toward the viewing axis), 0 on the rind and the cut face
 var<private> gBornBlur: f32;    // born-time half width the agate bands are averaged over (anti-aliasing of fine bands)
 
 fn toLocal(d: vec3f) -> vec3f { return vec3f(dot(gRt0, d), dot(gRt1, d), dot(gRt2, d)); }
@@ -67,6 +68,9 @@ fn fbm3(p: vec3f) -> f32 { return 0.5 * vnoise(p) + 0.3 * vnoise(p * 2.03 + 7.1)
 
 // ---------- studio light (camera relative, procedural) ----------
 fn keyW() -> vec3f { return normalize(-U.camR.xyz * 0.5 + U.camU.xyz * 0.85 - U.camF.xyz * 0.45); }
+// Direction the diffuse key and its shadow use. A deep cavity lit from 50 degrees off its axis is black on the floor (the
+// opening's rim shadows it); a photographed geode is lit into the bowl, so inside the cavity the key moves toward the camera.
+fn keyD() -> vec3f { return normalize(mix(keyW(), -U.camF.xyz, 0.4 * gKeyCav)); }
 fn fillW() -> vec3f { return normalize(U.camR.xyz * 0.9 + U.camU.xyz * 0.1 - U.camF.xyz * 0.55); }
 fn rimW() -> vec3f { return normalize(U.camU.xyz * 0.35 + U.camF.xyz * 0.9 - U.camR.xyz * 0.25); }
 fn softbox(d: vec3f, c: vec3f, rad: f32, soft: f32) -> f32 {
@@ -85,7 +89,7 @@ fn envW(d: vec3f, rough: f32) -> vec3f {
 fn irradiance(n: vec3f, keyVis: f32, ao: f32) -> vec3f {
   let up = dot(n, U.camU.xyz);
   let amb = mix(vec3f(0.1, 0.1, 0.115), vec3f(0.27, 0.28, 0.31), 0.5 + 0.5 * up) * ao;
-  let key = vec3f(1.0, 0.97, 0.92) * (max(dot(n, keyW()), 0.0) * 3.6) * keyVis;
+  let key = vec3f(1.0, 0.97, 0.92) * (max(dot(n, keyD()), 0.0) * 3.6) * keyVis;
   let fill = vec3f(0.85, 0.92, 1.0) * (max(dot(n, fillW()) * 0.8 + 0.2, 0.0) * 1.1) * mix(ao, 1.0, 0.3);
   let rim = vec3f(1.0) * (max(dot(n, rimW()), 0.0) * 0.8) * ao;
   return amb + key + fill + rim;
@@ -179,7 +183,7 @@ fn gatherMat(p: vec3f) -> MatS {
 }
 
 // Same as gatherMat with cubic B-spline weights over 4x4x4 cells: smooth material boundaries (no stair steps).
-fn gatherMatSmooth(p: vec3f) -> MatS {
+fn gatherMatSmooth(p: vec3f, solidOnly: bool) -> MatS {
   let q = p + U.grid.x * 0.5 - 0.5;
   let i0 = vec3i(floor(q)) - vec3i(1);
   let t = q - floor(q);
@@ -202,7 +206,7 @@ fn gatherMatSmooth(p: vec3f) -> MatS {
     if (m == 5u && w > qw) { qw = w; cid = cv >> 8u; }
   }}}
   var best = 0u; var bv = -1.0;
-  for (var m = 0u; m < 9u; m++) { if (acc[m] > bv) { bv = acc[m]; best = m; } }
+  for (var m = select(0u, 1u, solidOnly); m < select(9u, 7u, solidOnly); m++) { if (acc[m] > bv) { bv = acc[m]; best = m; } }
   var r: MatS;
   r.mat = best; r.crystal = cid; r.born = select(-1.0, bsum / max(bw, 1e-4), bw > 1e-4);
   return r;
@@ -291,7 +295,7 @@ fn softShadow(p: vec3f, l: vec3f) -> f32 {
   for (var i = 0; i < 28; i++) {
     let phi = fieldFlat(p + l * t);
     if (phi < 0.02) { return 0.0; }
-    res = min(res, 7.0 * phi / t);
+    res = min(res, 2.4 * phi / t);
     t += clamp(phi * 0.9, 0.4, 7.0);
     if (t > 90.0) { break; }
   }
@@ -326,10 +330,14 @@ fn crSeed(id: u32) -> vec3f { let b = id * 16u; return vec3f(cr[b], cr[b + 1u], 
 fn crQuat(id: u32) -> vec4f { let b = id * 16u; return vec4f(cr[b + 4u], cr[b + 5u], cr[b + 6u], cr[b + 7u]); }
 fn crSizes(id: u32) -> vec3f { let b = id * 16u; return vec3f(cr[b + 8u], cr[b + 9u], cr[b + 10u]); }
 
-struct CT { t: f32, n: vec3f, cid: u32, cnt: i32, inside: bool, insideId: u32 }
-// nearest crystal polyhedron entry along the ray, among the crystals owning cells next to p
-fn crystalTest(p: vec3f, rd: vec3f) -> CT {
+// exact entry (t, n, cid), the same against polyhedra grown by 0.9 cell (tg, ng, cidg), the deepest crystal the ray starts
+// inside (insideId), and for a saw plane the deepest crystal the ray is inside where it crosses the plane (wid, at tw)
+struct CT { t: f32, n: vec3f, cid: u32, cnt: i32, inside: bool, insideId: u32, tg: f32, ng: vec3f, cidg: u32, wid: u32, tw: f32 }
+// nearest crystal polyhedron entry along the ray, among the crystals owning cells next to p. tp: distance to the saw plane
+// ahead (1e30 when there is none).
+fn crystalTest(p: vec3f, rd: vec3f, tp: f32) -> CT {
   var r: CT; r.t = 1e30; r.cid = 0u; r.n = vec3f(0.0); r.cnt = 0; r.inside = false; r.insideId = 0u;
+  r.tg = 1e30; r.ng = vec3f(0.0); r.cidg = 0u; r.wid = 0u; r.tw = tp;
   let ic = vec3i(floor(p + U.grid.x * 0.5));
   var ids = array<u32, 10>(0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
   var cnt = 0;
@@ -344,21 +352,42 @@ fn crystalTest(p: vec3f, rd: vec3f) -> CT {
   }}}
   r.cnt = cnt;
   let pg = p + U.grid.x * 0.5;
+  var gIn = 1e30; var gWin = 1e30;
   for (var k = 0; k < cnt; k++) {
     let id = ids[k];
     let q = crQuat(id);
     let ro = quatRotateInv(q, pg - crSeed(id));
     let rdc = quatRotateInv(q, rd);
-    let h = qzRayN(ro, rdc, crSizes(id));
+    let sz = crSizes(id);
+    let h = qzRayN(ro, rdc, sz);
     if (h.x < h.y && h.y > 0.0) {
-      if (h.x <= 0.0) { r.inside = true; r.insideId = id; }
+      // like the simulation, the deepest gauge owns a point two polyhedra share
+      if (h.x <= 0.0) { let g = qzGauge(ro, sz); if (g < gIn) { gIn = g; r.inside = true; r.insideId = id; } }
       if (h.x > -2.5 && h.x < r.t) {
         r.t = h.x; r.cid = id;   // raw entry distance, negative when the ray starts inside
         r.n = quatRotate(q, QZ_N[u32(h.z)]);
       }
+      if (tp < 1e29 && h.x < tp && h.y > tp) { let g = qzGauge(ro + rdc * tp, sz); if (g < gWin) { gWin = g; r.wid = id; } }
+    }
+    let hg = qzRayN(ro, rdc, sz + vec3f(0.9));
+    if (hg.x < hg.y && hg.y > 0.0 && hg.x > -2.5 && hg.x < r.tg) {
+      r.tg = hg.x; r.cidg = id; r.ng = quatRotate(q, QZ_N[u32(hg.z)]);
     }
   }
   return r;
+}
+
+// true when the cells around a point on a saw plane (taken a little into the kept half) are all quartz or void: a crystal
+// may claim such a point from its exact polyhedron, but not a point on the chalcedony skin, the rock or calcite, which
+// the base of a crystal polyhedron reaches into.
+fn windowOk(q0: vec3f) -> bool {
+  let q = q0 + U.grid.x * 0.5 - 0.5;
+  let i0 = vec3i(floor(q));
+  for (var c = 0; c < 8; c++) {
+    let m = cellAt(i0 + vec3i(c & 1, (c >> 1) & 1, (c >> 2) & 1)) & 255u;
+    if (m != 5u && m != 0u && m != 7u && m != 8u) { return false; }
+  }
+  return true;
 }
 
 // ---------- marching ----------
@@ -392,17 +421,23 @@ fn traceHalf(ro: vec3f, rd: vec3f, medium0: u32, tStart: f32) -> Hit {
   for (var i = 0; i < 220; i++) {
     if (t > tExit) { break; }
     if (t >= crystT) {
-      h.kind = 3u; h.t = crystT; h.p = ro + rd * crystT; h.n = crystN; h.cid = crystId; return h;
+      h.t = crystT; h.p = ro + rd * crystT; h.cid = crystId;
+      if (dot(crystN, crystN) < 0.5) { h.kind = 1u; return h; }   // the saw plane through a crystal: a window (zero normal)
+      h.kind = 3u; h.n = crystN; return h;
     }
     let p = ro + rd * t;
     let s = dfS(p);
     if (gWater) {
-      let w = select(0u, 1u, s.z > 0.5);
+      // Only void samples can be water: the flag of a solid cell is that of the nearest void cell, and a long step through
+      // the removed half of a cut (or any step ending inside a wall) would read it as a water surface at the wall, drawn
+      // with the terraced normal of a 0/1 field (the moire rings and speckle of the growing view). Walls are found below.
+      let w = select(wState, select(0u, 1u, s.z > 0.5), s.x > 0.0);
       if (w != wState) {
         var a = tPrev; var b = t;
         for (var k = 0; k < 7; k++) {
           let m = 0.5 * (a + b);
-          let wm = select(0u, 1u, dfS(ro + rd * m).z > 0.5);
+          let sm = dfS(ro + rd * m);
+          let wm = select(wState, select(0u, 1u, sm.z > 0.5), sm.x > 0.0);
           if (wm == wState) { a = m; } else { b = m; }
         }
         h.kind = 2u; h.t = b; h.p = ro + rd * b; h.n = waterNormal(h.p);
@@ -412,10 +447,19 @@ fn traceHalf(ro: vec3f, rd: vec3f, medium0: u32, tStart: f32) -> Hit {
     var phi = s.x;
     if (phi < 2.5) { phi -= microDisp(p, s.y); }
     if (phi < 1.5 && t >= nextCheck) {
-      let ct = crystalTest(p, rd);
+      // distance to the saw plane ahead, when the ray is about to cross it into the kept half
+      var tp = 1e30;
+      if (gSide != 0.0 && U.cutP.x > 1.5) {
+        let dn = gSide * dot(rd, U.cut.xyz);
+        if (dn > 1e-4) { let tt = -gSide * (dot(p, U.cut.xyz) - U.cut.w) / dn; if (tt > 0.0) { tp = tt; } }
+      }
+      let ct = crystalTest(p, rd, tp);
       if (ct.cid != 0u && ct.t > 0.0 && ct.t + t < crystT) {
         let hp = ro + rd * (t + ct.t);
         if (clipFn(hp) > -0.25) { crystT = t + ct.t; crystN = ct.n; crystId = ct.cid; }
+      }
+      if (ct.wid != 0u && t + ct.tw < crystT && windowOk(ro + rd * (t + ct.tw) - gSide * 0.3 * U.cut.xyz)) {
+        crystT = t + ct.tw; crystN = vec3f(0.0); crystId = ct.wid;
       }
       nextCheck = t + 0.7;
     }
@@ -424,18 +468,19 @@ fn traceHalf(ro: vec3f, rd: vec3f, medium0: u32, tStart: f32) -> Hit {
     if (F < 0.02 + 0.0007 * t) {
       // a surface made of crystal cells: the exact polyhedra have the last word
       let atCut = gSide != 0.0 && (-c) >= phi - 0.1;
+      let ct = crystalTest(p, rd, 1e30);
       if (atCut) {
-        // a saw or fracture plane: crystal cells are cut by their exact polyhedron, everything else is a cut face
+        // a saw or fracture plane: a crystal claims the point from its exact polyhedron when the cells around it are only
+        // quartz or void (windowOk); on other cells the cell majority decides, so the chalcedony skin stays a cut face
         let nOut = -gSide * U.cut.xyz;
-        if (gatherMat(p - nOut * 0.3).mat == 5u) {
-          let ctc = crystalTest(p, rd);
-          if (ctc.inside) { h.kind = 1u; h.t = t; h.p = p; h.cid = ctc.insideId; return h; }
+        let q = p - nOut * 0.3;
+        if (ct.inside && windowOk(q)) { h.kind = 1u; h.t = t; h.p = p; h.cid = ct.insideId; return h; }
+        if (gatherMat(q).mat == 5u) {
           t += 0.45; nextCheck = t; crystT = 1e30;
           continue;
         }
         h.kind = 1u; h.t = t; h.p = p; return h;
       }
-      let ct = crystalTest(p, rd);
       if (ct.cnt > 0) {
         var tc = crystT; var nc = crystN; var ic = crystId;
         let tcand = t + max(ct.t, 0.0);
@@ -443,8 +488,18 @@ fn traceHalf(ro: vec3f, rd: vec3f, medium0: u32, tStart: f32) -> Hit {
         if (tc < t + 3.0) {
           h.kind = 3u; h.t = tc; h.p = ro + rd * tc; h.n = nc; h.cid = ic; return h;
         }
-        t += 0.45; nextCheck = t; crystT = 1e30;
-        continue;
+        // No polyhedron on the ray. The contact is on the voxel surface of the distance field, which is blurred and can sit
+        // a little outside the exact crystals (a crystal owns every cell whose centre is inside its polyhedron, so its cells
+        // stay inside the polyhedron grown by half a cell diagonal, about 0.87). So: a contact on quartz cells gets a second
+        // test against the grown polyhedra, and a contact on any other solid (calcite, agate or rock next to quartz) is a
+        // wall. Stepping on into the solid instead (the old rule) ended deep inside it as a wall hit with no light: black holes.
+        let nW = gradPhi(p);
+        if (gatherMat(p - nW * 0.6).mat == 5u) {
+          let tg = t + max(ct.tg, 0.0);
+          if (ct.cidg != 0u && ct.tg < 2.5 && clipFn(ro + rd * tg) > -0.25) {
+            h.kind = 3u; h.t = tg; h.p = ro + rd * tg; h.n = ct.ng; h.cid = ct.cidg; return h;
+          }
+        }
       }
       h.kind = 1u; h.t = t; h.p = p; return h;
     }
@@ -495,7 +550,7 @@ fn lightAt(p: vec3f, n: vec3f, withShadow: bool) -> Lit {
   let pn = p + n * 1.3;
   l.ao = ambientOcc(pn, n);
   l.keyVis = 1.0;
-  if (withShadow) { l.keyVis = softShadow(pn, toLocal(keyW())); }
+  if (withShadow) { l.keyVis = softShadow(pn, toLocal(keyD())); }
   l.E = irradiance(toWorld(n), l.keyVis, l.ao);
   return l;
 }
@@ -522,7 +577,7 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_
     n = bumpNormal(p * 1.7, n, 0.55);
     rough = 0.35;
   }
-  let sm = gatherMatSmooth(p - nOut * 0.3);
+  let sm = gatherMatSmooth(p - nOut * 0.3, false);
   let lit = lightAt(p, n, true);
   let E = lit.E / PI;
   var col = vec3f(0.0);
@@ -557,7 +612,7 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_
     for (var i = 0; i < steps; i++) {
       if (!alive) { break; }
       let q = p + din * (f32(i) + 0.5) * dtCells;
-      let m = gatherMatSmooth(q);
+      let m = gatherMatSmooth(q, false);
       var med: Med;
       if (m.mat == 3u || m.mat == 4u) {
         med = agateMedium(m.born, m.mat);
@@ -618,7 +673,7 @@ fn calciteUnder(p0: vec3f, d0: vec3f) -> vec3f {
 }
 
 fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
-  let sm = gatherMatSmooth(p - n * 0.6);
+  let sm = gatherMatSmooth(p - n * 0.6, true);
   let lit = lightAt(p, n, true);
   var alb = vec3f(0.8);
   var f0 = 0.04;
@@ -627,7 +682,7 @@ fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
     let med = agateMedium(sm.born, sm.mat);
     alb = mix(med.alb, vec3f(0.85), 0.35 + 0.4 * smoothstep(0.0, 10.0, med.ss));
   } else if (sm.mat == 5u) {
-    alb = mix(vec3f(0.75), exp(-crystalSigmaFlat(sm.crystal) * 0.3), 0.7);
+    alb = mix(vec3f(0.75), exp(-crystalSigmaFlat(sm.crystal) * 0.3), 0.4);
     rough = 0.1;
   } else if (sm.mat == 2u) {
     alb = U.cela.rgb;
@@ -657,10 +712,11 @@ fn shadeExterior(p: vec3f, nG: vec3f, rd: vec3f) -> vec3f {
 
 fn shadeSolid(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   let p = h.p;
+  gKeyCav = 0.0;
   let s = dfS(p);
   let phi = s.x - microDisp(p, s.y);
   let c = clipFn(p);
-  let isCut = gSide != 0.0 && (-c) >= phi - 0.1;
+  let isCut = gSide != 0.0 && ((-c) >= phi - 0.1 || h.cid != 0u);
   if (isCut) {
     var nOut = -gSide * U.cut.xyz;
     return shadeCutFace(p, nOut, rd, nMed, h.cid, h.t);
@@ -668,6 +724,7 @@ fn shadeSolid(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   var n = gradPhi(p);
   if (dot(n, rd) > 0.0) { n = -n; }
   if (s.y > 0.5) { return shadeExterior(p, n, rd); }
+  gKeyCav = 1.0;
   return shadeCavityWall(p, n, rd, nMed);
 }
 
@@ -737,7 +794,21 @@ fn microGlint(p: vec3f, n: vec3f, rd: vec3f) -> f32 {
   return spot * max(pow(max(dot(rw, keyW()), 0.0), 24.0), pow(max(dot(rw, rimW()), 0.0), 24.0));
 }
 
+// How far a point on a facet is from the nearest edge of its crystal: the gap between the two highest face gauges (in
+// cells, about the distance to the other plane; the same for the exact and the grown polyhedron).
+fn crystalEdgeDist(p: vec3f, id: u32) -> f32 {
+  let ro = quatRotateInv(crQuat(id), p + U.grid.x * 0.5 - crSeed(id));
+  let sz = crSizes(id);
+  var g1 = -1e30; var g2 = -1e30;
+  for (var i = 0u; i < QZ_FACES; i++) {
+    let g = dot(QZ_N[i], ro) - qzSupport(QZ_FAMILY[i], sz);
+    if (g > g1) { g2 = g1; g1 = g; } else if (g > g2) { g2 = g; }
+  }
+  return g1 - g2;
+}
+
 fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
+  gKeyCav = 1.0;
   let id = h.cid;
   var nH = h.n;
   if (dot(nH, rd) > 0.0) { nH = -nH; }
@@ -753,7 +824,14 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   let glint = pow(max(dot(rw, glintD), 0.0), 160.0) * 70.0 * U.misc2.x;
   let Fg = fresnelDiel(cosI, nMed / NQ.y);
   let mg = microGlint(h.p, nH, rd) * 500.0 * U.misc2.x;
-  var col = (envW(rw, 0.03) * vR + vec3f(glint + mg) * vR) * Fg;
+  // rhombohedral terminations (not the prism sides) mirror the softboxes in a wider, brighter lobe
+  let term = smoothstep(0.25, 0.6, abs(dot(nH, quatRotate(crQuat(id), vec3f(0.0, 0.0, 1.0)))));
+  let tglint = term * max(pow(max(dot(rw, keyW()), 0.0), 48.0) * 12.0, pow(max(dot(rw, rimW()), 0.0), 48.0) * 8.0) * U.misc2.x;
+  var col = (envW(rw, 0.03) * vR + vec3f(glint + mg + tglint) * vR) * Fg;
+  // edges of a point: light leaves through the bevel between two facets, so a thin bright rim outlines every facet
+  let px = h.t * 2.0 * U.proj.y / U.proj.w;
+  let rim = 1.0 - smoothstep(0.0, max(0.18, 1.4 * px), crystalEdgeDist(h.p, id));
+  col += rim * vec3f(0.8, 0.7, 1.0) * (0.3 + 0.7 * lit.keyVis) * (0.3 + 0.7 * lit.ao) * 0.55 * exp(-sigma * 0.08);
   // light scattered by flaws inside the crystal (milky body), tinted by the crystal's own absorption
   // colourless quartz is milky with flaws, amethyst zones are clearer (look.ts crystalMilk)
   let milk = U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sigma.g));
@@ -808,7 +886,7 @@ fn setFrame(which: u32) {
   let roW = U.camPos.xyz;
   var col = vec3f(0.0);
   var alpha = 0.0;
-  gBornBlur = 0.0;
+  gBornBlur = 0.0; gKeyCav = 0.0;
   gWater = U.cutP.w > 0.5;
   if (U.cutP.x < 0.5) {
     setFrame(0u);

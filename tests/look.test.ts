@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { LOOKS } from '../src/render/look';
+import { UNIFORM_VEC4S, sceneWgsl } from '../src/render/sceneShader';
+
+describe('looks', () => {
+  it('every look defines every knob', () => {
+    const keys = Object.keys(LOOKS.parana).sort();
+    for (const [name, look] of Object.entries(LOOKS)) expect(Object.keys(look).sort(), name).toEqual(keys);
+  });
+  it('quartz has its own look, colourless and with the parana basalt host kept for parana only', () => {
+    const q = LOOKS.quartz;
+    expect(q).toBeDefined();
+    expect(q.amethystGain).toBeLessThan(LOOKS.parana.amethystGain);
+    // parana: grey basalt (the channels of the host stay close together)
+    expect(Math.max(...LOOKS.parana.host) - Math.min(...LOOKS.parana.host)).toBeLessThan(0.05);
+  });
+});
+
+describe('scene shader', () => {
+  it('declares as many uniform vec4s as the renderer uploads', () => {
+    const src = sceneWgsl();
+    const start = src.indexOf('struct Uniforms {');
+    const block = src.slice(start, src.indexOf('\n}', start));
+    const count = (block.match(/vec4f/g) ?? []).length;
+    expect(count).toBe(UNIFORM_VEC4S);
+  });
+});
