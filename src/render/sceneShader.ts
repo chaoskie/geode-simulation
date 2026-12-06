@@ -595,6 +595,28 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_
   return col;
 }
 
+// Colour seen through a calcite layer along d: the first non-calcite cell within about 8 cells (amethyst body, agate,
+// celadonite or rock), dimmed by a pale honey tint per cm of calcite (estimate). Void behind thin calcite reads dark.
+fn calciteUnder(p0: vec3f, d0: vec3f) -> vec3f {
+  let d = select(normalize(d0), d0, dot(d0, d0) < 0.1);
+  var q = p0;
+  var under = vec3f(0.75);
+  var depth = 0.0;
+  for (var i = 0; i < 16; i++) {
+    q += d * 0.5; depth += 0.5;
+    let cv = cellAt(vec3i(floor(q + U.grid.x * 0.5)));
+    let m = cv & 255u;
+    if (m == 6u) { continue; }
+    if (m == 5u) { under = exp(-crystalSigmaFlat(cv >> 8u) * 0.8) * 0.6; }
+    else if (m == 3u || m == 4u) { under = agateMedium(bornBuf[cellIdx(vec3i(floor(q + U.grid.x * 0.5)))], m).alb; }
+    else if (m == 2u) { under = U.cela.rgb; }
+    else if (m == 1u) { under = U.host.rgb; }
+    else { under = vec3f(0.12); }
+    break;
+  }
+  return under * exp(-vec3f(0.05, 0.12, 0.3) * depth * U.grid.y) * 0.9;
+}
+
 fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
   let sm = gatherMatSmooth(p - n * 0.6);
   let lit = lightAt(p, n, true);
@@ -610,7 +632,11 @@ fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
   } else if (sm.mat == 2u) {
     alb = U.cela.rgb;
   } else if (sm.mat == 6u) {
-    alb = vec3f(0.88);
+    // Calcite is drawn as a cell surface (no rhombohedra yet). Real late calcite is clear to pale honey and transparent,
+    // so look through it (refracted, n about 1.6) to the first other material and let that colour show through.
+    alb = calciteUnder(p - n * 0.3, refract(rd, n, 1.0 / 1.6));
+    rough = 0.08;
+    f0 = 0.05;
   } else {
     alb = U.host.rgb;
   }
