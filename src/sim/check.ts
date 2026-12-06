@@ -8,6 +8,7 @@ import { CELL_CRYSTAL_SHIFT, CHEM_FE_MAX_PPM, CRYSTAL_BYTES, CRYSTAL_FE_WORD, Ma
 import { getPreset, type Preset } from './presets';
 import { compositionAt } from './timeline';
 import { readBuffer, Simulation, type SimMetrics } from './simulation';
+import { starMetrics, type StarMetrics } from './starMetrics';
 
 type RGB = [number, number, number];
 const MATERIAL_RGB: Record<number, RGB> = {
@@ -381,6 +382,8 @@ export interface CheckResult {
   n: number;
   seed: number;
   metrics: SimMetrics;
+  /** Star and crack metrics of the final grid (coreLobes, crackFraction), see starMetrics.ts. */
+  star: StarMetrics;
   runMs: number;
   steps: number;
   msPerStep: number;
@@ -463,9 +466,10 @@ async function main() {
     for (const st of preset.stages) { accEnd += st.durationYears; stageEnds.push(accEnd); }
     const result: CheckResult = {
       crystalStats: await crystalStats(sim, snap),
-      preset: presetId, n, seed, metrics, runMs, steps: sim.totalSteps, msPerStep: runMs / sim.totalSteps,
+      preset: presetId, n, seed, metrics, star: starMetrics(snap.cell, n, snap.centre), runMs, steps: sim.totalSteps, msPerStep: runMs / sim.totalSteps,
       shells: shellCrystalCounts(snap, sim.cellCm), profile: radialProfile(snap, sim.cellCm, stageEnds), stageLog, hash: fnv(snap), images,
     };
+    say(`star: coreLobes ${result.star.coreLobes.toFixed(2)} (cuts x/y/z ${result.star.lobesPerCut.join('/')}), crackFraction ${result.star.crackFraction.toFixed(4)}`);
     say(JSON.stringify({ ...result, images: Object.keys(images) }, null, 1));
     window.__simResult = result;
   } catch (e) {
