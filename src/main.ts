@@ -7,16 +7,37 @@ import type { SimGpuState } from './sim/layout';
 import { Simulation, readBuffer } from './sim/simulation';
 import { getPreset, presetIds } from './sim/presets';
 import type { ParamOverrides } from './sim/params';
+import type { Preset } from './sim/presets/types';
+import { startUi } from './ui/controller';
+import { showFatalScreen } from './ui/screens';
+import type { Engine } from './ui/engine';
+import './ui/style.css';
 
 // Thin app shell. The renderer takes any SimGpuState: `?preset=parana-amethyst` runs the real simulation to the end of
 // its timeline (add `&live=1` to watch it grow), `?test=parana|morocco` uses the synthetic volumes of render/testVolume.
+// Without `?auto=1`, `?test=` or `?preset=` the interface of src/ui starts (those three show no chrome and expose the
+// `window.__geode` automation hooks).
 
 function fatal(msg: string) {
   document.getElementById('fatal-msg')!.textContent = msg;
   document.getElementById('fatal')!.classList.add('show');
 }
 
+const mirrorOffscreen = async (renderer: Renderer, canvas: HTMLCanvasElement) => {
+  // Offscreen mode (headless captures) never presents to the canvas, so paint read back frames onto it with a 2D
+  // context. Only for automated screenshots of the interface; a normal browser presents directly.
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  for (;;) {
+    const { width, height, data } = await renderer.capture();
+    if (canvas.width === width && canvas.height === height) ctx.putImageData(new ImageData(data, width, height), 0, 0);
+    await new Promise((r) => setTimeout(r, 120));
+  }
+};
+
 const q = new URLSearchParams(location.search);
+/** The interface shows unless a capture or automation mode asked for a clean canvas. */
+const chrome = !(q.get('auto') === '1' || q.has('test') || q.has('preset'));
 type ViewName = 'exterior' | 'cut-face' | 'halves' | 'closeup';
 const PRESET_TO_TEST: Record<string, TestVariant> = { 'parana-amethyst': 'parana', 'moroccan-agate': 'morocco', parana: 'parana', morocco: 'morocco' };
 const lookFor = (id: string) => (id === 'moroccan-agate' || id === 'morocco' || id === 'enhydro-agate' ? 'morocco' : 'parana');
@@ -39,7 +60,8 @@ async function boot() {
   try {
     gpu = await initGpu();
   } catch (e) {
-    fatal(String((e as Error).message ?? e));
+    const msg = String((e as Error).message ?? e);
+    if (chrome) showFatalScreen(msg); else fatal(msg);
     return;
   }
   const canvas = document.getElementById('stage') as HTMLCanvasElement;
@@ -59,9 +81,12 @@ async function boot() {
     return vol;
   };
 
-  const loadSim = async (id: string, seed = 1, overrides: ParamOverrides = {}) => {
+  const loadSim = async (idOrPreset: string | Preset, seed = 1, overrides: ParamOverrides = {}) => {
+    const preset = typeof idOrPreset === 'string' ? getPreset(idOrPreset) : idOrPreset;
+    const id = preset.id;
     app.sim?.dispose();
-    const sim = await Simulation.create(gpu.device, getPreset(id), seed, overrides);
+    app.sim = null;
+    const sim = await Simulation.create(gpu.device, preset, seed, overrides);
     app.sim = sim; app.variant = id;
     app.state = sim.state;
     renderer.setLook(LOOKS[lookFor(id)]);
@@ -103,6 +128,26 @@ async function boot() {
 
   const seed = Number(q.get('seed') ?? 1);
   const presetQ = q.get('preset');
+  if (chrome) {
+    const backdrops = new Map<TestVariant, SimGpuState>();
+    const engine: Engine = {
+      gpu, renderer, canvas,
+      presets: () => presetIds().map(getPreset),
+      loadSim,
+      sim: () => app.sim,
+      showBackdrop(variant) {
+        app.sim?.dispose(); app.sim = null;
+        let st = backdrops.get(variant);
+        if (!st) { st = uploadTestVolume(gpu.device, generateTestVolume({ variant, seed: 3 }), ++app.version); backdrops.set(variant, st); }
+        app.state = st; app.variant = variant;
+        renderer.setLook(LOOKS[variant]);
+        renderer.setState(st);
+      },
+    };
+    if (q.get('offscreen') === '1') void mirrorOffscreen(renderer, canvas);
+    startUi(engine, { start: q.get('start'), seed });
+    return;
+  }
   if (presetQ) {
     if (!presetIds().includes(presetQ)) { fatal(`Unknown preset "${presetQ}". Known: ${presetIds().join(', ')}`); return; }
     const sim = await loadSim(presetQ, seed);

@@ -36,6 +36,7 @@ export type Event =
   | { type: 'closed' }
   | { type: 'newGeode' }
   | { type: 'error'; message: string }
+  | { type: 'recover' }
   | { type: 'togglePlay' }
   | { type: 'toggleXray' }
   | { type: 'toggleWorkshop' }
@@ -78,6 +79,8 @@ export function reduce(m: Model, e: Event): Model {
         ? { ...m, phase: 'start', cut: null, playing: true, xray: true, workshopOpen: false, message: '' } : m;
     case 'error':
       return { ...m, phase: 'fatal', message: e.message };
+    case 'recover':
+      return m.phase === 'fatal' ? { ...m, phase: 'start', message: '', playing: true, xray: true, cut: null, workshopOpen: false } : m;
     case 'togglePlay':
       return m.phase === 'growing' ? { ...m, playing: !m.playing } : m;
     case 'toggleXray':

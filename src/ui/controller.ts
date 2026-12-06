@@ -1,0 +1,442 @@
+// The interface controller: owns the UI model, the tweaks and the running simulation, and wires the views to the
+// renderer. The decisions live in model.ts, tweaks.ts, plane.ts and describe.ts (pure and tested); this file is glue.
+
+import { orbitBasis } from '../render/camera';
+import type { CutKind } from './model';
+import type { CutPlane, V3 } from '../render/cut';
+import { paramDef } from '../sim/params';
+import type { Preset } from '../sim/presets/types';
+import type { SimMetrics, Simulation } from '../sim/simulation';
+import { stageStarts } from '../sim/timeline';
+import { describeGeode } from './describe';
+import { clear } from './dom';
+import type { Engine } from './engine';
+import { buildHud } from './hud';
+import { canCut, initialModel, reduce, showsHud, showsXray, type Event, type Model } from './model';
+import {
+  clamp, defaultPlaneNormal, easeInOutCubic, exteriorGoal, halvesGoal, lerpCamera, planeFrom, planeReach, projectOutline, rotateNormal,
+  xrayPlane, type CameraGoal,
+} from './plane';
+import { buildFatal, buildLoading, buildStart } from './screens';
+import {
+  DIALS, buildPreset, cloneTweaks, noTweaks, overridesFor, pendingChanges, resetParam, resolvedParams, setDial, setParam, type Tweaks,
+} from './tweaks';
+import { buildWorkshop } from './workshop';
+
+export interface UiOptions { start: string | null; seed: number }
+
+const OPEN_MS = 1800;
+const backdropFor = (id: string): 'parana' | 'morocco' => (id === 'moroccan-agate' || id === 'enhydro-agate' ? 'morocco' : 'parana');
+
+export function startUi(engine: Engine, opts: UiOptions) {
+  const { renderer, canvas } = engine;
+  const root = document.getElementById('ui')!;
+  clear(root);
+  root.classList.add('ui');
+
+  const presets = engine.presets();
+  let model: Model = { ...initialModel(), seed: opts.seed };
+  let base: Preset = presets.find((p) => p.id === opts.start) ?? presets[0];
+  /** The preset as the running simulation sees it (pulses and cavity applied). */
+  let running: Preset = base;
+  let tweaks: Tweaks = noTweaks();
+  let applied: Tweaks = noTweaks();
+  let appliedSeed = model.seed;
+  let yps = paramDef('yearsPerSecond').default;
+
+  let sim: Simulation | null = null;
+  let busy = false;
+  let finishing = false;
+  let acc = 0;
+  let stepMs: number | null = null;
+  let limitedTo: number | null = null;
+  let metrics: Promise<SimMetrics> | null = null;
+  let planeNormal: V3 = [0, 0, 1];
+  let planeFraction = 0;
+  let startCam: CameraGoal | null = null;
+  let autoScaled = new URLSearchParams(location.search).has('scale');
+  let viewSig = '';
+
+  // ----- views -----
+  const start = buildStart(presets, model.seed, {
+    onSelect: (id) => select(id),
+    onStart: () => { if (model.presetId) begin(); },
+    onSeed: (n) => { dispatch({ type: 'seed', seed: n }); },
+    onShuffle: () => { dispatch({ type: 'seed', seed: 1 + Math.floor(Math.random() * 9999) }); },
+  });
+  const loading = buildLoading();
+  const fatal = buildFatal();
+  const hud = buildHud({
+    onPlay: () => { if (finishing) { finishing = false; if (model.playing) dispatch({ type: 'togglePlay' }); } else dispatch({ type: 'togglePlay' }); },
+    onSpeed: (v) => setSpeed(v),
+    onXray: () => dispatch({ type: 'toggleXray' }),
+    onFinish: () => { if (!model.playing) dispatch({ type: 'togglePlay' }); finishing = true; render(); },
+    onWorkshop: () => toggleWorkshop(),
+    onDial: (id, v) => { const d = DIALS.find((x) => x.id === id); if (d) setTweaks(setDial(d, base, tweaks, v)); },
+    onRegrow: () => regrow(),
+    onPlane: (f) => { planeFraction = f; render(); },
+    onFacePlane: () => { planeNormal = defaultPlaneNormal(renderer.getCamera()); render(); },
+    onDragMode: (mode) => dispatch({ type: 'setDragMode', mode }),
+    onCut: (kind) => { void cut(kind); },
+    onClose: () => { void close(); },
+    onNewGeode: () => newGeode(),
+    onToggleInfo: () => dispatch({ type: 'toggleInfo' }),
+  });
+  const workshop = buildWorkshop({
+    onParam: (key, v) => { if (key === 'yearsPerSecond') yps = v; setTweaks(setParam(base, tweaks, key, v)); },
+    onReset: (key) => { if (key === 'yearsPerSecond') yps = paramDef(key).default; setTweaks(resetParam(tweaks, key)); },
+    onPulses: (f) => setTweaks({ ...tweaks, pulseFactor: f }),
+    onCavity: (s) => setTweaks({ ...tweaks, cavityScale: s }),
+    onResetAll: () => { yps = paramDef('yearsPerSecond').default; setTweaks(noTweaks()); },
+    onSeed: (n) => dispatch({ type: 'seed', seed: n }),
+    onRegrow: () => regrow(),
+    onClose: () => closeWorkshop(),
+  });
+  root.append(hud.el, workshop.el, start.el, loading.el, fatal.el);
+
+  // ----- model plumbing -----
+  function dispatch(e: Event) {
+    const next = reduce(model, e);
+    if (next === model) return;
+    model = next;
+    render();
+  }
+
+  function pendingNow(): string[] {
+    const p = pendingChanges(applied, tweaks);
+    if (sim && model.seed !== appliedSeed) p.push('seed');
+    return p;
+  }
+
+  function setTweaks(t: Tweaks) { tweaks = t; render(); }
+  function setSpeed(v: number) { yps = v; tweaks = setParam(base, tweaks, 'yearsPerSecond', v); render(); }
+
+  function toggleWorkshop() {
+    const was = model.workshopOpen;
+    dispatch({ type: 'toggleWorkshop' });
+    if (!was && model.workshopOpen) workshop.focusFirst();
+  }
+  function closeWorkshop() {
+    if (!model.workshopOpen) return;
+    dispatch({ type: 'closeWorkshop' });
+    (hud.el.querySelector('.topbar .btn') as HTMLElement | null)?.focus();
+  }
+
+  function render() {
+    const m = model;
+    root.dataset.phase = m.phase;
+    start.el.hidden = m.phase !== 'start';
+    loading.el.hidden = m.phase !== 'loading';
+    fatal.el.hidden = m.phase !== 'fatal';
+    hud.el.hidden = !showsHud(m);
+    workshop.el.classList.toggle('open', m.workshopOpen);
+    workshop.el.toggleAttribute('inert', !m.workshopOpen);
+    workshop.el.setAttribute('aria-hidden', String(!m.workshopOpen));
+    if (m.phase === 'fatal') fatal.show(m.message, engine.gpu ? () => dispatch({ type: 'recover' }) : undefined);
+    start.setSelected(m.presetId);
+    start.setSeed(m.seed);
+    const pending = pendingNow();
+    const reach = planeReach(running.cavity.nodule.radiiCm);
+    hud.sync({
+      model: m, preset: base, tweaks, pending, yearsPerSecond: yps, limitedTo, finishing,
+      planeFraction, planeOffsetCm: planeFraction * reach,
+    });
+    workshop.update(base, tweaks, pending, m.seed, m.phase === 'growing' || m.phase === 'grown');
+    const planeMode = canCut(m) && m.dragMode === 'plane';
+    hud.dragSurface.classList.toggle('active', planeMode);
+    renderer.requestFrame();
+  }
+
+  // ----- choosing a locality -----
+  function select(id: string) {
+    const p = presets.find((x) => x.id === id);
+    if (!p) return;
+    base = p; running = p;
+    tweaks = noTweaks(); applied = noTweaks();
+    yps = paramDef('yearsPerSecond').default;
+    dispatch({ type: 'select', presetId: id });
+    engine.showBackdrop(backdropFor(id));
+    viewSig = '';
+    render();
+  }
+
+  // ----- growing -----
+  async function begin() {
+    dispatch({ type: 'start' });
+    if ((model as Model).phase === 'loading') await grow();
+  }
+
+  function regrow() {
+    if (model.phase !== 'growing' && model.phase !== 'grown') return;
+    dispatch({ type: 'regrow' });
+    if ((model as Model).phase === 'loading') void grow();
+  }
+
+  async function grow() {
+    loading.setText(`Growing a ${base.label.toLowerCase()}`, 'Compiling the growth kernels. This takes a few seconds.');
+    try {
+      while (busy) await new Promise((r) => setTimeout(r, 16));
+      finishing = false; metrics = null; acc = 0; limitedTo = null;
+      const preset = buildPreset(base, tweaks);
+      sim = await engine.loadSim(preset, model.seed, overridesFor(tweaks));
+      running = preset;
+      applied = cloneTweaks(tweaks);
+      appliedSeed = model.seed;
+    } catch (e) {
+      sim = null;
+      dispatch({ type: 'error', message: `The simulation could not start: ${(e as Error).message ?? e}` });
+      return;
+    }
+    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    renderer.setCamera(exteriorGoal(sim.grid.sizeCm, aspect));
+    renderer.setCut(null);
+    viewSig = '';
+    hud.setTimeline(running);
+    hud.setInfo(null);
+    hud.setProgress(0, sim.totalYears, 0);
+    dispatch({ type: 'loaded' });
+    applyView();
+    if (!autoScaled) {
+      autoScaled = true;
+      busy = true;
+      try { await renderer.autoScale(22); } finally { busy = false; }
+    }
+  }
+
+  const stageOf = (t: number) => {
+    const starts = stageStarts(running);
+    let i = 0;
+    while (i + 1 < starts.length && t >= starts[i + 1]) i++;
+    return i;
+  };
+
+  async function stepOnce(dt: number) {
+    const s = sim;
+    if (!s || busy || model.phase !== 'growing' || !model.playing) return;
+    const budgetMs = finishing ? 60 : 14;
+    const cap = Math.max(1, Math.floor(budgetMs / (stepMs ?? 8)));
+    let n: number;
+    if (finishing) n = cap;
+    else {
+      acc += (dt * yps) / s.yearsPerStep;
+      n = Math.min(Math.floor(acc), cap);
+      acc -= n;
+      if (acc > cap) { acc = cap; limitedTo = Math.round((cap * s.yearsPerStep) / Math.max(dt, 0.016)); } else limitedTo = null;
+    }
+    if (n < 1) return;
+    busy = true;
+    try {
+      const t0 = performance.now();
+      s.step(n);
+      await s.idle();
+      const ms = (performance.now() - t0) / n;
+      stepMs = stepMs === null ? ms : stepMs * 0.7 + ms * 0.3;
+      if (s !== sim) return;
+      renderer.setState(s.state);
+      hud.setProgress(s.time, s.totalYears, stageOf(s.time));
+      if (s.done) {
+        finishing = false;
+        metrics = s.metrics();
+        planeNormal = defaultPlaneNormal(renderer.getCamera());
+        planeFraction = 0;
+        dispatch({ type: 'finished' });
+        applyView();
+      }
+    } catch (e) {
+      dispatch({ type: 'error', message: `The simulation stopped: ${(e as Error).message ?? e}` });
+    } finally {
+      busy = false;
+    }
+  }
+
+  // ----- the view while growing and while choosing the plane -----
+  function applyView() {
+    const m = model;
+    if (m.phase === 'growing' || m.phase === 'start') {
+      if (m.phase === 'growing' ? showsXray(m) : true) {
+        const cam = renderer.getCamera();
+        const sig = `x${cam.yaw.toFixed(4)},${cam.pitch.toFixed(4)}`;
+        if (sig !== viewSig) { viewSig = sig; renderer.setCut(xrayPlane(cam), 'saw', 0, { keep: 'B', water: true }); }
+      } else if (viewSig !== 'whole') { viewSig = 'whole'; renderer.setCut(null); }
+    } else if (m.phase === 'grown') {
+      if (viewSig !== 'whole') { viewSig = 'whole'; renderer.setCut(null); }
+    }
+  }
+
+  // ----- cutting -----
+  function currentPlane(): CutPlane {
+    return planeFrom(planeNormal, planeFraction, planeReach(running.cavity.nodule.radiiCm));
+  }
+
+  const frames = (ms: number, step: (t: number) => void) => new Promise<void>((resolve) => {
+    const t0 = performance.now();
+    const f = (now: number) => {
+      const t = clamp((now - t0) / ms, 0, 1);
+      step(t);
+      if (t < 1) requestAnimationFrame(f); else resolve();
+    };
+    requestAnimationFrame(f);
+  });
+
+  async function cut(kind: CutKind) {
+    if (!canCut(model) || !sim) return;
+    const plane = currentPlane();
+    const size = sim.grid.sizeCm;
+    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    const from: CameraGoal = { ...renderer.getCamera() };
+    startCam = from;
+    const goal = halvesGoal(plane, size, aspect);
+    dispatch({ type: 'crack', kind });
+    viewSig = 'cut';
+    renderer.setCut(plane, kind, 0, { water: false });
+    await frames(OPEN_MS, (t) => {
+      const e = easeInOutCubic(t);
+      renderer.setCut(plane, kind, e, { water: false });
+      renderer.setCamera(lerpCamera(from, goal, e));
+    });
+    const m = await (metrics ?? sim.metrics());
+    hud.setInfo(describeGeode(m, running, kind, resolvedParams(running, tweaksOfRun()).feScale));
+    dispatch({ type: 'opened' });
+  }
+
+  const tweaksOfRun = () => applied;
+
+  async function close() {
+    if (model.phase !== 'opened' || !sim || !model.cut) return;
+    const plane = currentPlane();
+    const kind = model.cut;
+    const size = sim.grid.sizeCm;
+    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    const from: CameraGoal = { ...renderer.getCamera() };
+    const to: CameraGoal = startCam ?? exteriorGoal(size, aspect);
+    dispatch({ type: 'close' });
+    await frames(OPEN_MS * 0.8, (t) => {
+      const e = easeInOutCubic(t);
+      renderer.setCut(plane, kind, 1 - e, { water: false });
+      renderer.setCamera(lerpCamera(from, to, e));
+    });
+    renderer.setCut(null);
+    viewSig = 'whole';
+    dispatch({ type: 'closed' });
+  }
+
+  function newGeode() {
+    if (model.phase !== 'growing' && model.phase !== 'grown' && model.phase !== 'opened') return;
+    sim = null; finishing = false;
+    dispatch({ type: 'newGeode' });
+    tweaks = noTweaks(); applied = noTweaks();
+    engine.showBackdrop(backdropFor(base.id));
+    renderer.setCut(null);
+    viewSig = '';
+    render();
+  }
+
+  // ----- the plane outline and plane dragging -----
+  const outline = hud.planeCanvas;
+  const octx = outline.getContext('2d')!;
+  let outlineSig = '';
+  function drawOutline() {
+    const w = outline.clientWidth, hh = outline.clientHeight;
+    if (!sim || model.phase !== 'grown') {
+      if (outlineSig !== '') { octx.clearRect(0, 0, outline.width, outline.height); outlineSig = ''; }
+      return;
+    }
+    const cam = renderer.getCamera();
+    const plane = currentPlane();
+    const sig = [w, hh, cam.yaw, cam.pitch, cam.distance, ...cam.target, ...plane.normal, plane.offset, model.dragMode].map((v) => (typeof v === 'number' ? v.toFixed(4) : v)).join(',');
+    if (sig === outlineSig) return;
+    outlineSig = sig;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (outline.width !== Math.round(w * dpr) || outline.height !== Math.round(hh * dpr)) { outline.width = Math.round(w * dpr); outline.height = Math.round(hh * dpr); }
+    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    octx.clearRect(0, 0, w, hh);
+    const radii = running.cavity.nodule.radiiCm;
+    const r = (radii[0] + radii[1] + radii[2]) / 3;
+    const chord = Math.sqrt(Math.max(0.0025 * r * r, r * r - plane.offset * plane.offset)) * 1.04;
+    const pts = projectOutline(plane, chord, cam, w, hh);
+    octx.beginPath();
+    let pen = false;
+    for (const p of pts) {
+      if (!p) { pen = false; continue; }
+      if (!pen) { octx.moveTo(p.x, p.y); pen = true; } else octx.lineTo(p.x, p.y);
+    }
+    octx.closePath();
+    octx.fillStyle = 'rgba(190, 170, 235, 0.07)';
+    octx.fill();
+    octx.setLineDash([7, 6]);
+    octx.lineWidth = 1.5;
+    octx.strokeStyle = 'rgba(214, 200, 250, 0.7)';
+    octx.stroke();
+    octx.setLineDash([]);
+  }
+
+  let drag: { id: number; x: number; y: number } | null = null;
+  const surface = hud.dragSurface;
+  surface.addEventListener('pointerdown', (e) => {
+    if (!surface.classList.contains('active') || drag) return;
+    surface.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  });
+  surface.addEventListener('pointermove', (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.x = e.clientX; drag.y = e.clientY;
+    planeNormal = rotateNormal(planeNormal, orbitBasis(renderer.getCamera()), dx, dy);
+  });
+  const endDrag = (e: PointerEvent) => { if (drag && drag.id === e.pointerId) drag = null; };
+  surface.addEventListener('pointerup', endDrag);
+  surface.addEventListener('pointercancel', endDrag);
+  surface.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const cam = renderer.getCamera();
+    renderer.setCamera({ distance: clamp(cam.distance * Math.exp(e.deltaY * 0.0012), 2.5, 80) });
+  }, { passive: false });
+
+  // Alt + arrow keys turn the plane for people who do not use a pointer.
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { closeWorkshop(); return; }
+    if (!e.altKey || !canCut(model)) return;
+    const step = 12;
+    const d: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    const v = d[e.key];
+    if (!v) return;
+    e.preventDefault();
+    planeNormal = rotateNormal(planeNormal, orbitBasis(renderer.getCamera()), v[0], v[1]);
+  });
+
+  // ----- the frame loop -----
+  let last = performance.now();
+  let spin = 0;
+  const tick = (now: number) => {
+    requestAnimationFrame(tick);
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    void stepOnce(dt);
+    if (model.phase === 'start' && engine.sim() === null && !busy) {
+      // a slow turn behind the start screen, at a calm frame rate
+      spin += dt;
+      if (spin > 0.045) {
+        const cam = renderer.getCamera();
+        renderer.setCamera({ yaw: cam.yaw + spin * 0.07 });
+        spin = 0;
+        applyView();
+      }
+    } else applyView();
+    drawOutline();
+  };
+
+  window.addEventListener('resize', () => { outlineSig = ''; renderer.requestFrame(); });
+  void engine.gpu.device.lost.then((info) => dispatch({ type: 'error', message: `The GPU connection was lost (${info.reason}). ${info.message}` }));
+
+  // ----- go -----
+  const sizeCm = presets.length ? presets[0].cavity.boxCm : 16;
+  renderer.setCamera(exteriorGoal(sizeCm, canvas.clientWidth / Math.max(1, canvas.clientHeight), 0.6, 0.25));
+  render();
+  renderer.start();
+  requestAnimationFrame(tick);
+  setTimeout(() => {
+    dispatch({ type: 'ready' });
+    const first = presets.find((p) => p.id === opts.start);
+    if (first) { select(first.id); void begin(); } else select(base.id);
+  }, 0);
+}

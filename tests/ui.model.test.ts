@@ -111,6 +111,8 @@ describe('ui state machine', () => {
     expect(m.message).toBe('no gpu');
     expect(showsHud(m)).toBe(false);
     expect(showsHud(toGrowing())).toBe(true);
+    expect(reduce(m, { type: 'recover' }).phase).toBe('start');
+    expect(reduce(toGrowing(), { type: 'recover' }).phase).toBe('growing');
   });
 
   it('keeps the seed between phases and clamps it to a non-negative integer', () => {
