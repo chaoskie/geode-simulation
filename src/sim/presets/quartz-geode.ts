@@ -1,4 +1,6 @@
-// Plain quartz geode: thin chalcedony skin, then a colourless quartz lining. Provisional: see parana-amethyst.ts.
+// Plain quartz geode: thin chalcedony skin, then a colourless quartz lining. Modelled on the keokuk-type sedimentary
+// geode of docs/research/presets.md section 5 (silicification near the surface, drusy quartz at 40 to 90 °C, sim choice).
+// Provisional: no dedicated plain-quartz preset exists in presets.md.
 
 import { flat, ramp, stage, type Preset } from './types';
 
@@ -17,22 +19,22 @@ export const quartzGeode: Preset = {
     stage({
       name: 'chalcedony skin',
       durationYears: 120_000,
-      durationSrc: 'TODO(presets.md)',
+      durationSrc: 'presets.md section 5 (relative duration, sim choice)',
       phases: ['chalcedony'],
-      temperatureC: flat(36, 'Chowns1974, TODO(presets.md)'),
-      silicaPpm: flat(260, 'Gunnarsson2000, TODO(presets.md)'),
-      redox: flat(0.6, 'TODO(presets.md)'),
+      temperatureC: flat(36, 'presets.md section 5 (sim choice 30 to 40 °C)'),
+      silicaPpm: flat(260, 'Gunnarsson2000, sim choice'),
+      redox: flat(0.6, 'sim choice'),
     }),
     stage({
       name: 'quartz',
       durationYears: 1_300_000,
-      durationSrc: 'TODO(presets.md)',
+      durationSrc: 'presets.md section 5 (relative duration, sim choice)',
       phases: ['quartz'],
-      temperatureC: ramp(60, 40, 'Gotze2020'),
-      silicaPpm: ramp(90, 60, 'Williams1985b, TODO(presets.md)'),
+      temperatureC: ramp(70, 45, 'presets.md section 5 (sim choice 40 to 90 °C)'),
+      silicaPpm: ramp(100, 70, 'Williams1985b, sim choice'),
       fePpm: flat(3, 'RPC2013'),
       alPpm: flat(20, 'Rezaee'),
-      redox: flat(0.7, 'TODO(presets.md)'),
+      redox: flat(0.7, 'sim choice'),
     }),
   ],
 };

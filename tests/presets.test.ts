@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { amorphousSilicaSolubilityPpm, quartzSolubilityPpm } from '../src/sim/chemistry';
-import { defaultParams } from '../src/sim/params';
+import { defaultParams, resolveParams } from '../src/sim/params';
 import { PRESETS, getPreset, presetDurationYears, validatePreset } from '../src/sim/presets';
 import { compositionAt, evalTrack, pulseWave, stageStarts, timelineColumn } from '../src/sim/timeline';
 import { TIMELINE_SAMPLES } from '../src/sim/layout';
@@ -17,31 +17,37 @@ describe('presets', () => {
     const calcite = p.stages[3];
     for (const [, t] of calcite.temperatureC.pts) expect(t).toBeLessThan(45);
     for (const s of p.stages) for (const [, t] of s.temperatureC.pts) {
-      expect(t).toBeGreaterThanOrEqual(30);
+      expect(t).toBeGreaterThanOrEqual(15); // presets.md: Parana 15 to 80 °C, pulses to 90 °C
       expect(t).toBeLessThanOrEqual(90);
     }
   });
-  it('chalcedony stages are supersaturated in amorphous silica, quartz stages only in quartz', () => {
+  it('layer stages start supersaturated in amorphous silica, quartz stages end supersaturated in quartz only', () => {
     const params = defaultParams();
     for (const p of Object.values(PRESETS)) {
       const starts = stageStarts(p);
       p.stages.forEach((s, i) => {
+        const layers = s.phases.some((ph) => ph === 'chalcedony' || ph === 'opal' || ph === 'celadonite');
+        const quartz = s.phases.includes('quartz');
         for (const f of [0, 0.5, 1]) {
           const c = compositionAt(p, params, starts[i] + f * s.durationYears * 0.999);
           const sAm = (evalTrack(s.silicaPpm, f) * params.silicaScale) / amorphousSilicaSolubilityPpm(c.tempC);
-          if (s.phases.includes('chalcedony') || s.phases.includes('opal') || s.phases.includes('celadonite')) expect(sAm, `${p.id}/${s.name} f=${f}`).toBeGreaterThan(1);
-          if (s.phases.includes('quartz')) {
-            expect(sAm, `${p.id}/${s.name} f=${f}`).toBeLessThan(1);
-            expect(evalTrack(s.silicaPpm, f) / quartzSolubilityPpm(c.tempC), `${p.id}/${s.name} f=${f}`).toBeGreaterThan(1);
+          const where = `${p.id}/${s.name} f=${f}`;
+          // a stage that grades from layers into quartz only has to start in the layer regime and end in the quartz regime
+          if (layers && (!quartz || f === 0)) expect(sAm, where).toBeGreaterThan(1);
+          if (quartz && (!layers || f === 1)) {
+            expect(sAm, where).toBeLessThan(1);
+            expect(evalTrack(s.silicaPpm, f) / quartzSolubilityPpm(c.tempC), where).toBeGreaterThan(1);
           }
         }
       });
     }
   });
-  it('the opal stage of the moroccan preset is above the opal-CT threshold', () => {
+  it('the opal stage of the moroccan preset is above its opal-CT threshold', () => {
     const p = getPreset('moroccan-agate');
-    const c = compositionAt(p, defaultParams(), 1000);
-    expect(c.silicaPpm / amorphousSilicaSolubilityPpm(c.tempC)).toBeGreaterThan(defaultParams().opalThreshold);
+    const params = resolveParams(p.params);
+    const i = p.stages.findIndex((s) => s.phases.includes('opal'));
+    const c = compositionAt(p, params, stageStarts(p)[i] + 1000);
+    expect(c.silicaPpm / amorphousSilicaSolubilityPpm(c.tempC)).toBeGreaterThan(params.opalThreshold);
   });
   it('detects broken presets', () => {
     const p = structuredClone(getPreset('quartz-geode'));

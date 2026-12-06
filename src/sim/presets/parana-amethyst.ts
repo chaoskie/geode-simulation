@@ -1,64 +1,72 @@
-// Parana basalt amethyst geode (Ametista do Sul type). Provisional: values from docs/research/formation.md,
-// anything not there is marked TODO(presets.md) until docs/research/presets.md lands.
+// Parana basalt amethyst geode (Ametista do Sul and Los Catalanes type).
+// Values follow docs/research/presets.md section 1 (machine table and staged timeline) and formation.md.
+// Source keys resolve in those files. "sim choice" means no source gives a number.
+// Size: the cavity is a ~10 cm hand specimen, inside the published range (few cm to 6 m, Gilg2003) but far below the
+// 0.4 m default of presets.md, so that quartz points are resolved by a 128 grid (cell about 1.2 mm).
 
 import { flat, ramp, stage, track, type Preset } from './types';
+
+const DUR = 'presets.md section 1 (relative duration, sim choice)';
 
 export const paranaAmethyst: Preset = {
   id: 'parana-amethyst',
   label: 'Parana amethyst geode',
-  description: 'Celadonite rim, thin chalcedony, colourless then violet quartz at 40 to 90 °C, late calcite below 45 °C.',
-  provisional: true,
+  description: 'Celadonite rim, chalcedony, colourless then violet quartz at 40 to 80 °C with hot pulses to 90 °C, late calcite below 45 °C.',
+  provisional: false,
   end: 'drain',
   cavity: {
-    boxCm: 22,
-    nodule: { radiiCm: [9.6, 10.2, 9.6], bumpAmp: 0.05, bumpFreq: 2.5 },
-    // cap shape with a flattened base and a domed top, aspect 1.2 (Gilg2003)
-    cavity: { shape: 'ellipsoid', radiiCm: [6.2, 7.4, 6.2], centreCm: [0, 0.4, 0], floorLevel: -0.55, noiseAmp: 0.03, noiseFreq: 3 },
+    boxCm: 16,
+    nodule: { radiiCm: [7.4, 7.0, 7.0], bumpAmp: 0.05, bumpFreq: 2.5 },
+    // cap shape with a flattened base and a domed top (Gilg2003, ArduinRode2025)
+    cavity: { shape: 'ellipsoid', radiiCm: [4.8, 4.4, 4.4], centreCm: [0, 0.3, 0], floorLevel: -0.55, noiseAmp: 0.03, noiseFreq: 3 },
   },
   stages: [
     stage({
       name: 'celadonite rim',
-      durationYears: 40_000,
-      durationSrc: 'TODO(presets.md)',
+      durationYears: 60_000,
+      durationSrc: DUR,
       phases: ['celadonite'],
-      temperatureC: ramp(65, 60, 'Gilg2014'),
-      silicaPpm: flat(450, 'TODO(presets.md)'),
-      fePpm: flat(80, 'TODO(presets.md)'),
-      redox: flat(0.3, 'TODO(presets.md)'),
+      // celadonite 22 to 60 °C (literature cited in ArduinRode2025)
+      temperatureC: ramp(40, 35, 'ArduinRode2025'),
+      silicaPpm: flat(380, 'Gunnarsson2000, sim choice'),
+      fePpm: flat(60, 'sim choice'),
+      redox: flat(0.2, 'Gilg2014 (stage I reducing)'),
     }),
     stage({
       name: 'chalcedony',
-      durationYears: 700_000,
-      durationSrc: 'TODO(presets.md)',
+      durationYears: 560_000,
+      durationSrc: DUR,
       phases: ['chalcedony'],
-      temperatureC: ramp(52, 46, 'Gilg2014'),
-      silicaPpm: ramp(320, 270, 'Rimstidt1997, TODO(presets.md)'),
-      fePpm: flat(25, 'TODO(presets.md)'),
-      redox: flat(0.6, 'TODO(presets.md)'),
-      pigment: flat(0.15, 'Cartwright2026'),
-      pulse: { periodYears: 60_000, duty: 0.6, low: 0.45, edge: 0.15, pigmentOnPulse: true, src: 'Golobradovo2026, TODO(presets.md)' },
+      temperatureC: ramp(32, 28, 'ArduinRode2025 (chalcedony 15 to 35 °C)'),
+      silicaPpm: ramp(250, 210, 'Rimstidt1997, sim choice'),
+      fePpm: flat(20, 'sim choice'),
+      redox: flat(0.25, 'Gilg2014 (stage I reducing)'),
+      pigment: flat(0.2, 'Cartwright2026'),
+      pulse: { periodYears: 70_000, duty: 0.6, low: 0.45, edge: 0.15, pigmentOnPulse: true, src: 'Golobradovo2026, sim choice' },
     }),
     stage({
-      name: 'quartz',
-      durationYears: 1_100_000,
-      durationSrc: 'TODO(presets.md)',
+      name: 'quartz and amethyst',
+      durationYears: 1_000_000,
+      durationSrc: DUR,
       phases: ['quartz'],
-      temperatureC: ramp(70, 48, 'Gilg2014'),
-      silicaPpm: ramp(110, 80, 'Williams1985b, TODO(presets.md)'),
+      // 40 to 80 °C with pulses of rising fluid to 80 to 90 °C (Gilg2014)
+      temperatureC: track('Gilg2014', [0, 55], [0.25, 62], [0.4, 86], [0.5, 62], [0.75, 52], [1, 45]),
+      // groundwater analogue 22 mg/L Si = 47 ppm SiO2 (ArduinRode2025); raised so S_qz stays above 1 at the hot pulse
+      silicaPpm: ramp(110, 75, 'ArduinRode2025 (47 ppm analogue), sim choice'),
       // colourless quartz first, then amethyst once Fe is above about 20 ppm (RPC2013, uncertain)
-      fePpm: track('RPC2013', [0, 4], [0.4, 4], [0.55, 32], [1, 34]),
+      fePpm: track('RPC2013', [0, 4], [0.45, 4], [0.6, 32], [1, 34]),
       alPpm: flat(100, 'Rezaee'),
-      redox: flat(0.8, 'TODO(presets.md)'),
+      redox: flat(0.8, 'Gilg2014 (turns oxidising)'),
     }),
     stage({
       name: 'calcite',
-      durationYears: 160_000,
-      durationSrc: 'TODO(presets.md)',
+      durationYears: 375_000,
+      durationSrc: DUR,
       phases: ['calcite'],
-      temperatureC: ramp(43, 36, 'Gilg2003'),
-      silicaPpm: flat(40, 'TODO(presets.md)'),
-      calcite: flat(1.0, 'Gilg2003'),
-      redox: flat(0.8, 'TODO(presets.md)'),
+      temperatureC: ramp(43, 32, 'Gilg2014 (below 45 °C)'),
+      silicaPpm: flat(30, 'sim choice'),
+      calcite: flat(1.0, 'Gilg2014'),
+      redox: flat(0.8, 'Gilg2014'),
     }),
   ],
 };
