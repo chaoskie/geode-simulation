@@ -1,4 +1,6 @@
-// Pure chemistry functions. Every formula cites docs/research/formation.md.
+// Pure chemistry functions. Every formula cites docs/research/formation.md (or docs/research/pressure-temperature.md).
+
+import { WATER_MAX_BAR, WATER_MAX_C, WATER_MIN_C, liquidVolumeCm3PerG, saturationPressureBar } from './water';
 
 export const SIO2_G_PER_MOL = 60.08;
 const R = 8.314462618; // J/(mol K)
@@ -8,6 +10,37 @@ const toK = (tC: number) => tC + 273.15;
 export function quartzSolubilityPpm(tC: number): number {
   const logM = -1107.12 / toK(tC) - 0.0254;
   return 10 ** logM * SIO2_G_PER_MOL * 1000;
+}
+
+/**
+ * log10 of the molality of quartz from Fournier and Potter 1982 (docs/research/pressure-temperature.md section 2),
+ * T in K and V the specific volume of water in cm^3/g: log m = A + B log V + C (log V)^2. The constant of A is
+ * negative (-4.66206): the secondary copy prints a plus sign, which gives log m = +5.4 at 25 C; the minus sign
+ * agrees with Manning 1994 and Rimstidt 1997. Used only as a ratio, never as an absolute value.
+ */
+function fournierPotterLogM(tK: number, v: number): number {
+  const a = -4.66206 + 0.0034063 * tK + 2179.7 / tK - 1.1292e6 / tK ** 2 + 1.3543e8 / tK ** 3;
+  const b = -0.001418 * tK - 806.97 / tK;
+  const c = 3.9465e-4 * tK;
+  const lv = Math.log10(v);
+  return a + b * lv + c * lv * lv;
+}
+
+/**
+ * Quartz solubility ppm SiO2 at temperature tC and fluid pressure pBar: Rimstidt(T) times the Fournier and Potter
+ * ratio FP(T, V(T, P)) / FP(T, V(T, Psat)). The pressure is raised to at least Psat(T) (below it the liquid is
+ * not stable), and at Psat the result is Rimstidt's value exactly. Temperature is clamped to 0..350 C and pressure
+ * to 1000 bar for the ratio. Amorphous silica has no pressure term: the research gives only two points (the
+ * Fournier and Rowe 1977 curves along saturation and at 1034 bar), not a form that can be applied between them.
+ */
+export function quartzSolubilityAtPressurePpm(tC: number, pBar: number): number {
+  const base = quartzSolubilityPpm(tC);
+  const tc = Math.min(WATER_MAX_C, Math.max(WATER_MIN_C, tC));
+  const psat = saturationPressureBar(tc);
+  const p = Math.min(WATER_MAX_BAR, pBar);
+  if (!(p > psat)) return base;
+  const tK = toK(tc);
+  return base * 10 ** (fournierPotterLogM(tK, liquidVolumeCm3PerG(tc, p)) - fournierPotterLogM(tK, liquidVolumeCm3PerG(tc, psat)));
 }
 
 const vantHoffAmorphousPpm = (tC: number) => {

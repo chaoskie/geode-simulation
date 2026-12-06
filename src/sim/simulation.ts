@@ -3,7 +3,7 @@
 
 import { cellsPerStep } from './calibration';
 import { generateCavity, type CavityGrid } from './cavity';
-import { amorphousSilicaSolubilityPpm, enhydroBubbleFraction, quartzSolubilityPpm } from './chemistry';
+import { amorphousSilicaSolubilityPpm, enhydroBubbleFraction, quartzSolubilityAtPressurePpm } from './chemistry';
 import {
   CHEM_AL_MAX_PPM, CHEM_FE_MAX_PPM, CHEM_MN_MAX_PPM, CRYSTAL_BYTES, MAX_CRYSTALS, Material, TIMELINE_SAMPLES,
   type GridSpec, type SimGpuState,
@@ -317,7 +317,7 @@ export class Simulation {
     const v: Record<string, number> = {
       n: this.grid.n, step, seed: this.seed, stage: comp.stage,
       time: t, dt, tempC: comp.tempC, cin: comp.silicaPpm,
-      ceqQ: quartzSolubilityPpm(comp.tempC), ceqA: amorphousSilicaSolubilityPpm(comp.tempC),
+      ceqQ: quartzSolubilityAtPressurePpm(comp.tempC, comp.pressureBar), ceqA: amorphousSilicaSolubilityPpm(comp.tempC),
       velL, velQ: velL * p.quartzRateFactor,
       depletion: p.depletionPpm, samThr: p.samThreshold, opalThr: p.opalThreshold, phases: comp.phases,
       nucDensity: p.nucleationDensity, coneCos: Math.cos((p.cAxisConeDeg * Math.PI) / 180), rateR: p.rateR, rateZ: p.rateZ,
