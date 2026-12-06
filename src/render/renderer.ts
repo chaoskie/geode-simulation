@@ -240,7 +240,7 @@ export class Renderer {
   private wantCapture = false;
   private pendingReadback: { buffer: GPUBuffer; bytesPerRow: number; width: number; height: number } | null = null;
   /** Offscreen mode only: renders one frame and returns its pixels as tightly packed RGBA8. */
-  async capture(): Promise<{ width: number; height: number; data: Uint8ClampedArray }> {
+  async capture(): Promise<{ width: number; height: number; data: Uint8ClampedArray<ArrayBuffer> }> {
     if (this.ctx) throw new Error('capture() needs an offscreen renderer');
     this.wantCapture = true;
     this.render();
@@ -249,7 +249,7 @@ export class Renderer {
     if (!rb) throw new Error('nothing to capture');
     await rb.buffer.mapAsync(GPUMapMode.READ);
     const src = new Uint8Array(rb.buffer.getMappedRange());
-    const out = new Uint8ClampedArray(rb.width * rb.height * 4);
+    const out = new Uint8ClampedArray(new ArrayBuffer(rb.width * rb.height * 4));
     for (let y = 0; y < rb.height; y++) out.set(src.subarray(y * rb.bytesPerRow, y * rb.bytesPerRow + rb.width * 4), y * rb.width * 4);
     rb.buffer.unmap();
     rb.buffer.destroy();
