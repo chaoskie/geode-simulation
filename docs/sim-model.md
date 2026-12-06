@@ -6,7 +6,7 @@ This file is the companion of `docs/design.md` ("Simulation model") for the code
 
 - Cubic grid of `n^3` cells (default 128, multiples of 8, 96 to 192), box edge `boxCm` from the preset's cavity spec, cell size `h = boxCm / n`.
 - +Y is up (gravity is -Y). Cell `(x, y, z)` has its centre at `((x + 0.5) / n - 0.5) * boxCm`. Crystal seed positions are in cell units with centres at integer + 0.5.
-- Cavity generator (`cavity.ts`): host nodule (ellipsoid plus value-noise bumps), cavity (sphere, ellipsoid or lens, optional flattened floor for the Parana cap shape, surface noise), fluid inside, outside air around. Everything is a pure function of position and seed, so it is deterministic.
+- Cavity generator (`cavity.ts`): host nodule (ellipsoid plus value-noise bumps), cavity (sphere, ellipsoid, lens or the crack network, see "Crack cavity", optional flattened floor for the Parana cap shape, surface noise), fluid inside, outside air around. Everything is a pure function of position and seed, so it is deterministic.
 - Time: `yearsPerStep` (default 1000 yr) per step; `totalSteps = ceil(total years / yearsPerStep)`.
 
 ## One step (kernels in `src/sim/gpu/`)
@@ -107,3 +107,22 @@ What spreads sizes, and what the model takes (sources were checked as existing p
 Result (surviving quartz crystals, prism width p90 / p10, seeds 1 to 4): Parana 1.3 to 2.5-2.75, quartz geode 1.5 to 3.1-3.3, Moroccan and enhydro 1.4 to 1.9-2.0 (no target). The spread metric `sizeSpread` is in `Simulation.metrics()` (`crystalWidthCm` p10, p50, p90 of surviving quartz crystals, exposed and at least 8 cells, and `crystalSizeSpread`), is derived in `hillclimb/science.mjs` and has photo targets (Parana 2.5 to 6, quartz geode 2 to 5, weight 0.5, estimated by eye, rough: no scale in the photos).
 
 Side effects: a spread of rates adds quartz volume (large crystals gain more than small ones lose), so the quartz geode quartz stage was shortened from 620 to 367 kyr (a sim-choice duration, found by the science climb) to keep its hollow, and the Parana hollow fraction sits at 0.19 to 0.20 (target 0.2 to 0.5). The quartz geode lining is rougher and its hollow more ragged than before.
+
+## Crack cavity (`crack` shape in `cavity.ts`, issue 35)
+
+Cavity shape for the thunderegg star and the septarian crack network (design: `docs/geology-roadmap.md`). The spherulite growth and the opening of the cracks are pre-history: the generator writes the result at t = 0. The construction is our reading of Staples 1965 (pyritohedral void with 12 inward pyramids, a 4 or 5 pointed star in section, ribs on the exterior) and Pratt 2001 (septarian cracks widest at the centre), not a published model.
+
+Construction, all in cavity-centred coordinates, a pure function of position and seed (no state, order independent):
+
+1. Partition. `'dodecahedron'`: the 12 face normals of a dodecahedron (the vertices of an icosahedron). `{ random: count }`: jittered Fibonacci directions (septarian: 8 to 16). Both are rotated by a uniform random rotation and each direction is jittered, both drawn from the seed (`crackDirections`). `jitter` is a fraction of the direction spacing (default 0.2 dodecahedron, 0.35 random).
+2. Sector `i` is the direction with the largest `dot(n_i, p)` (spherical Voronoi). The gap to the neighbouring sector is `min over j of dot(p, normalize(n_i - n_j))`, the distance to the nearest sector boundary plane in cm.
+3. A point is cavity when `r < coreRadiusCm` (the central void), or when `r < Rc` and `gap < w(r)`, with `Rc = reachFrac * cavity.radiiCm[0]` and `w(r) = (widthCm / 2) (1 - r / Rc)^taperExp`. The gap is the distance to the bisector plane, so a crack is `2 w(r)` wide: widest at the centre, closing to a sharp point at `Rc`. `taperExp` 1 gives straight wedges.
+4. Optional `shells`: partial concentric cracks (septarian). Shell `k` is `|r - r_k| < w_k` with `r_k = radiusFrac * radiiCm[0]` and `w_k = (widthCm / 2)(1 - r_k / (0.8 R))`, so it thins to zero at 0.8 R (R = `radiiCm[0]`) and shells beyond 0.8 R do not exist. A shell crosses only some sectors: per sector a hash of (sector, shell, seed) against `shellCoverage` (default 0.6).
+5. Exterior ribs: the nodule radius grows by `ribAmp exp(-(gap / ribW)^2)` (cm), where the sector boundary sheets reach the surface. Ribs only add host, never cavity, so they cannot break the enclosure.
+6. `noiseAmp` and `noiseFreq` perturb the widths and the core radius by a relative value-noise factor `(1 + noise)`.
+
+Only `radiiCm[0]` is used for the crack shape (the star is isotropic); `centreCm` and `floorLevel` work as before. A crack cavity is enclosed when the nodule leaves a wall: keep `reachFrac * radiiCm[0] + one cell` below the smallest nodule radius, less the bump amplitude. `tests/cavityCrack.test.ts` checks it for both variants on seeds 1 to 4 at n = 96.
+
+Existing shapes are untouched: the crack code is a separate branch and `tests/cavityCrack.test.ts` hashes the grids of all four presets (seeds 1, 2, n = 64) against values recorded before the shape existed.
+
+Lobe metric (`crackRadiusProfile`, `countLobes`, `crackLobes`, exported from `cavity.ts` for `check.ts`, the S5 metric of issue 37): in a cut plane through the centre (default the xy-plane, normal and offset are options) the cavity radius per angle is the largest `r` along the ray that lies in the cavity; it is smoothed with a moving average (default 18 degrees) and a lobe is a circular run above `core + frac (max - core)` (default frac 0.3). The test fixtures in `tests/cavityFixtures.ts` (`thundereggCavity`, `septarianCavity`) give 4 to 5 lobes on seeds 1 to 4 in the central cut. Over seeds 1 to 16 the count is 4 to 6 for most seeds; a plane that happens to lie close to a crack sheet gives fewer (1 to 3). A random plane crosses about 7 sheet lines in expectation; the smoothing and the core merge the ones that sit close together. The fixture numbers (width 2.8, taper 1.2, reach 0.95, core 2.4 cm, jitter 0.3, in a 7.5 cm nodule with radiiCm 6) were chosen against the photos (ref-26, ref-30: large angular core, wedges of matrix reaching in) and against this metric, so they are sim choices.

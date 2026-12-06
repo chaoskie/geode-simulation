@@ -6,6 +6,32 @@ import { Material, cellIndex, packCell, type GridSpec } from './layout';
 
 export type Vec3 = [number, number, number];
 
+/**
+ * Crack-network cavity (thunderegg star, septarian cracks), see docs/sim-model.md "Crack cavity".
+ * Lengths are in cm. All of it is our reading of Staples 1965 and Pratt 2001, not a published construction.
+ */
+export interface CrackSpec {
+  /** 'dodecahedron': 12 sectors around the face normals (thunderegg). { random: n }: n jittered Fibonacci directions (septarian). */
+  partition: 'dodecahedron' | { random: number };
+  /** Full opening of a crack at the centre (w0 is half of it, the crack is symmetric about the bisector plane). */
+  widthCm: number;
+  /** Exponent k of the taper w(r) = w0 (1 - r / Rc)^k. 1 gives straight wedges with sharp tips. */
+  taperExp: number;
+  /** Rc as a fraction of radiiCm[0]: where the radial cracks close. */
+  reachFrac: number;
+  /** Radius of the central void. */
+  coreRadiusCm: number;
+  /** Angular jitter of the partition directions as a fraction of their spacing (default 0.2 dodecahedron, 0.35 random). */
+  jitter?: number;
+  /** Partial concentric cracks (septarian). radiusFrac is r_k / radiiCm[0]. */
+  shells?: { radiusFrac: number; widthCm: number }[];
+  /** Share of the sectors a shell crosses (default 0.6, chosen per sector from the seed). */
+  shellCoverage?: number;
+  /** Exterior ribs, both in cm: nodule radius + ribAmp * exp(-(gap / ribW)^2), gap = distance to the nearest sector boundary. */
+  ribAmp?: number;
+  ribW?: number;
+}
+
 export interface CavitySpec {
   /** Edge length of the cubic box in cm. */
   boxCm: number;
@@ -13,8 +39,11 @@ export interface CavitySpec {
   nodule: { radiiCm: Vec3; bumpAmp: number; bumpFreq: number };
   cavity: {
     /** sphere and ellipsoid use radiiCm as semi-axes; lens uses [half width, half thickness, half width]. */
-    shape: 'sphere' | 'ellipsoid' | 'lens';
+    shape: 'sphere' | 'ellipsoid' | 'lens' | 'crack';
+    /** crack: radiiCm[0] is the scale of the star (reach = reachFrac * radiiCm[0]); the other two are ignored. */
     radiiCm: Vec3;
+    /** Required when shape is 'crack'. */
+    crack?: CrackSpec;
     centreCm?: Vec3;
     /**
      * Flattened floor (Parana cap shape): the cavity is cut by the plane y = centre.y + floorLevel * radiiCm[1].
@@ -81,6 +110,179 @@ function fbm(x: number, y: number, z: number, seed: number): number {
   return (valueNoise(x, y, z, seed) + 0.5 * valueNoise(x * 2.03 + 11.1, y * 2.03 + 5.3, z * 2.03 + 7.7, seed ^ 0x51ed27)) / 1.5;
 }
 
+// ---- crack network ------------------------------------------------------------------------------------------------
+
+export interface CrackField {
+  /** Sector index and gap (cm) to the nearest neighbouring sector at p (cavity-centred coordinates). */
+  gapAt(x: number, y: number, z: number): { sector: number; gap: number };
+  /** True when p (cavity-centred, cm) is in the crack cavity: radial cracks, shells or the central void. `noise` is a relative perturbation. */
+  inside(x: number, y: number, z: number, noise?: number): boolean;
+  /** Reach Rc of the radial cracks in cm. */
+  reachCm: number;
+}
+
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
+function randomRotation(rng: () => number): number[] {
+  // uniform quaternion (Shoemake), as a row-major 3x3
+  const u1 = rng(), u2 = rng() * 2 * Math.PI, u3 = rng() * 2 * Math.PI;
+  const a = Math.sqrt(1 - u1), b = Math.sqrt(u1);
+  const x = a * Math.sin(u2), y = a * Math.cos(u2), z = b * Math.sin(u3), w = b * Math.cos(u3);
+  return [
+    1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
+    2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+    2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y),
+  ];
+}
+
+const norm3 = (v: Vec3): Vec3 => {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+
+/** Unit sector directions: the 12 face normals of a dodecahedron (icosahedron vertices) or jittered Fibonacci points. */
+export function crackDirections(partition: CrackSpec['partition'], seed: number, jitter?: number): Vec3[] {
+  const rng = mulberry32((seed ^ 0x7c4a9e35) | 0);
+  const rot = randomRotation(rng);
+  let dirs: Vec3[] = [];
+  let spacing: number;
+  if (partition === 'dodecahedron') {
+    const f = (1 + Math.sqrt(5)) / 2;
+    for (const s1 of [-1, 1])
+      for (const s2 of [-1, 1]) dirs.push([0, s1, s2 * f], [s1, s2 * f, 0], [s2 * f, 0, s1]);
+    dirs = dirs.map(norm3);
+    spacing = 1.107; // angle between neighbouring face normals, atan(2)
+  } else {
+    const count = Math.max(2, Math.round(partition.random));
+    for (let i = 0; i < count; i++) {
+      const y = 1 - (2 * (i + 0.5)) / count, r = Math.sqrt(1 - y * y), a = i * GOLDEN_ANGLE;
+      dirs.push([r * Math.cos(a), y, r * Math.sin(a)]);
+    }
+    spacing = Math.sqrt((4 * Math.PI) / count);
+  }
+  const j = (jitter ?? (partition === 'dodecahedron' ? 0.2 : 0.35)) * spacing;
+  return dirs.map((d) => {
+    const [x, y, z] = norm3([d[0] + j * (rng() * 2 - 1), d[1] + j * (rng() * 2 - 1), d[2] + j * (rng() * 2 - 1)]);
+    return norm3([rot[0] * x + rot[1] * y + rot[2] * z, rot[3] * x + rot[4] * y + rot[5] * z, rot[6] * x + rot[7] * y + rot[8] * z]);
+  });
+}
+
+/** Builds the crack field. A pure function of position and seed: nothing is kept between calls. */
+export function makeCrackField(crack: CrackSpec, scaleCm: number, seed: number): CrackField {
+  const dirs = crackDirections(crack.partition, seed, crack.jitter);
+  const m = dirs.length;
+  // bisector normals, normalize(n_i - n_j), for every ordered pair
+  const bis = new Float64Array(m * m * 3);
+  for (let i = 0; i < m; i++)
+    for (let j = 0; j < m; j++) {
+      if (i === j) continue;
+      const v = norm3([dirs[i][0] - dirs[j][0], dirs[i][1] - dirs[j][1], dirs[i][2] - dirs[j][2]]);
+      bis.set(v, (i * m + j) * 3);
+    }
+  const rc = crack.reachFrac * scaleCm;
+  const w0 = crack.widthCm / 2;
+  const k = crack.taperExp;
+  const r0 = crack.coreRadiusCm;
+  const shells = crack.shells ?? [];
+  const coverage = crack.shellCoverage ?? 0.6;
+  const shellEnd = 0.8 * scaleCm;
+  const gapAt = (x: number, y: number, z: number) => {
+    let best = -Infinity, si = 0;
+    for (let i = 0; i < m; i++) {
+      const d = dirs[i][0] * x + dirs[i][1] * y + dirs[i][2] * z;
+      if (d > best) { best = d; si = i; }
+    }
+    let gap = Infinity;
+    for (let j = 0; j < m; j++) {
+      if (j === si) continue;
+      const o = (si * m + j) * 3;
+      const g = bis[o] * x + bis[o + 1] * y + bis[o + 2] * z;
+      if (g < gap) gap = g;
+    }
+    return { sector: si, gap };
+  };
+  const inside = (x: number, y: number, z: number, noise = 0) => {
+    const r = Math.hypot(x, y, z);
+    if (r < r0 * (1 + noise)) return true;
+    const { sector, gap } = gapAt(x, y, z);
+    if (r < rc && gap < w0 * Math.pow(1 - r / rc, k) * (1 + noise)) return true;
+    for (let s = 0; s < shells.length; s++) {
+      const rk = shells[s].radiusFrac * scaleCm;
+      if (rk >= shellEnd) continue;
+      // a shell only crosses some sectors, chosen from the seed
+      if (hash3i(sector, s, 17, seed ^ 0x1f3d5b79) > coverage) continue;
+      const wc = (shells[s].widthCm / 2) * (1 - rk / shellEnd) * (1 + noise);
+      if (Math.abs(r - rk) < wc) return true;
+    }
+    return false;
+  };
+  return { gapAt, inside, reachCm: rc };
+}
+
+export interface LobeOptions {
+  /** Unit normal of the cut plane (default +Z, the grid's xy-plane). */
+  normal?: Vec3;
+  /** Offset of the plane along the normal in cm (0 is a central cut). */
+  offsetCm?: number;
+  /** Number of angles sampled (default 360). */
+  angles?: number;
+  /** Moving-average window in degrees (default 18). */
+  smoothDeg?: number;
+  /** A lobe is a run where the smoothed radius exceeds core + frac * (max - core) (default 0.3). */
+  frac?: number;
+}
+
+/** Cavity radius against angle in a cut plane: the largest radius at which the crack cavity is hit along each ray. */
+export function crackRadiusProfile(field: CrackField, maxR: number, opts: LobeOptions = {}): number[] {
+  const normal = norm3(opts.normal ?? [0, 0, 1]);
+  const off = opts.offsetCm ?? 0;
+  const na = opts.angles ?? 360;
+  const t: Vec3 = Math.abs(normal[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  const u = norm3([normal[1] * t[2] - normal[2] * t[1], normal[2] * t[0] - normal[0] * t[2], normal[0] * t[1] - normal[1] * t[0]]);
+  const v: Vec3 = [normal[1] * u[2] - normal[2] * u[1], normal[2] * u[0] - normal[0] * u[2], normal[0] * u[1] - normal[1] * u[0]];
+  const step = maxR / 400;
+  const out: number[] = [];
+  for (let a = 0; a < na; a++) {
+    const th = (2 * Math.PI * a) / na, c = Math.cos(th), s = Math.sin(th);
+    let hit = 0;
+    for (let r = step; r <= maxR; r += step) {
+      const x = r * (c * u[0] + s * v[0]) + off * normal[0];
+      const y = r * (c * u[1] + s * v[1]) + off * normal[1];
+      const z = r * (c * u[2] + s * v[2]) + off * normal[2];
+      if (field.inside(x, y, z)) hit = r;
+    }
+    out.push(hit);
+  }
+  return out;
+}
+
+/** Counts the lobes (circular runs of the smoothed radius above a level) of a profile from crackRadiusProfile. */
+export function countLobes(profile: number[], coreCm: number, opts: Pick<LobeOptions, 'smoothDeg' | 'frac'> = {}): number {
+  const n = profile.length;
+  const half = Math.max(0, Math.round((((opts.smoothDeg ?? 18) / 360) * n) / 2));
+  const sm = profile.map((_, i) => {
+    let acc = 0;
+    for (let d = -half; d <= half; d++) acc += profile[(i + d + n) % n];
+    return acc / (2 * half + 1);
+  });
+  const mx = Math.max(...sm);
+  if (!(mx > coreCm)) return 0;
+  const level = coreCm + (opts.frac ?? 0.3) * (mx - coreCm);
+  const above = sm.map((v) => v > level);
+  if (above.every(Boolean)) return 1;
+  let runs = 0;
+  for (let i = 0; i < n; i++) if (above[i] && !above[(i + n - 1) % n]) runs++;
+  return runs;
+}
+
+/** Lobes seen in a cut of a crack cavity (the S5 metric). */
+export function crackLobes(spec: CavitySpec, seed: number, opts: LobeOptions = {}): number {
+  const c = spec.cavity.crack;
+  if (!c) throw new Error('crackLobes: spec has no crack cavity');
+  const field = makeCrackField(c, spec.cavity.radiiCm[0], seed);
+  return countLobes(crackRadiusProfile(field, spec.cavity.radiiCm[0], opts), c.coreRadiusCm, opts);
+}
+
 export function generateCavity(spec: CavitySpec, n: number, seed: number): CavityGrid {
   const grid: GridSpec = { n, sizeCm: spec.boxCm };
   const total = n * n * n;
@@ -99,6 +301,11 @@ export function generateCavity(spec: CavitySpec, n: number, seed: number): Cavit
   const a = crx, b = cry;
   const lensR = (a * a + b * b) / (2 * b);
   const lensD = lensR - b;
+  const crack = spec.cavity.shape === 'crack' ? spec.cavity.crack : undefined;
+  if (spec.cavity.shape === 'crack' && !crack) throw new Error('crack cavity without a crack spec');
+  const field = crack ? makeCrackField(crack, crx, seed) : undefined;
+  const ribAmp = crack?.ribAmp ?? 0, ribW = crack?.ribW ?? 1;
+  const nodRef = Math.min(nrx, nry, nrz);
   let nCav = 0, nHost = 0, nOut = 0;
   for (let z = 0; z < n; z++)
     for (let y = 0; y < n; y++)
@@ -107,7 +314,12 @@ export function generateCavity(spec: CavitySpec, n: number, seed: number): Cavit
         const py = ((y + 0.5) / n - 0.5) * spec.boxCm;
         const pz = ((z + 0.5) / n - 0.5) * spec.boxCm;
         const i = cellIndex(grid, x, y, z);
-        const nd = Math.hypot(px / nrx, py / nry, pz / nrz) - 1 + spec.nodule.bumpAmp * fbm(px * nbFreq, py * nbFreq, pz * nbFreq, noduleSeed);
+        let nd = Math.hypot(px / nrx, py / nry, pz / nrz) - 1 + spec.nodule.bumpAmp * fbm(px * nbFreq, py * nbFreq, pz * nbFreq, noduleSeed);
+        if (field && ribAmp > 0) {
+          // exterior ribs along the crack sheets: the nodule radius grows where a sector boundary reaches the surface
+          const gp = field.gapAt(px - cc[0], py - cc[1], pz - cc[2]).gap / ribW;
+          nd -= (ribAmp / nodRef) * Math.exp(-gp * gp);
+        }
         if (nd >= 0) {
           cell[i] = packCell(Material.Outside);
           nOut++;
@@ -115,14 +327,17 @@ export function generateCavity(spec: CavitySpec, n: number, seed: number): Cavit
         }
         const qx = px - cc[0], qy = py - cc[1], qz = pz - cc[2];
         let g: number;
-        if (spec.cavity.shape === 'lens') {
+        if (field) {
+          const nz = spec.cavity.noiseAmp * fbm(px * cvFreq, py * cvFreq, pz * cvFreq, cavitySeed);
+          g = field.inside(qx, qy, qz, nz) ? -1 : 1;
+        } else if (spec.cavity.shape === 'lens') {
           const g1 = Math.hypot(qx, qy - lensD, qz) / lensR - 1;
           const g2 = Math.hypot(qx, qy + lensD, qz) / lensR - 1;
           g = Math.max(g1, g2);
         } else {
           g = Math.hypot(qx / crx, qy / cry, qz / crz) - 1;
         }
-        g += spec.cavity.noiseAmp * fbm(px * cvFreq, py * cvFreq, pz * cvFreq, cavitySeed);
+        if (!field) g += spec.cavity.noiseAmp * fbm(px * cvFreq, py * cvFreq, pz * cvFreq, cavitySeed);
         const aboveFloor = floorLevel <= -1 || qy > floorLevel * cry;
         if (g < 0 && aboveFloor) {
           cell[i] = packCell(Material.Fluid);
