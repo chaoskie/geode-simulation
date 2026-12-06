@@ -4,7 +4,7 @@
 // p.key=value parameter overrides, dur=1,0.8,... stage duration multipliers (hill climbing), noimg=1 to skip the PNGs.
 
 import { initGpu } from '../gpu';
-import { CELL_CRYSTAL_SHIFT, Material } from './layout';
+import { CELL_CRYSTAL_SHIFT, CHEM_FE_MAX_PPM, CRYSTAL_BYTES, CRYSTAL_FE_WORD, Material, MAX_CRYSTALS, unpackFeRecord } from './layout';
 import { getPreset, type Preset } from './presets';
 import { compositionAt } from './timeline';
 import { readBuffer, Simulation, type SimMetrics } from './simulation';
@@ -297,7 +297,86 @@ function fnv(s: Snapshot): string {
   return h.toString(16).padStart(8, '0');
 }
 
+export interface CrystalStats {
+  /** quartz cells without a crystal id, and all quartz cells */
+  unclaimedQuartz: number;
+  quartzCells: number;
+  /** alive crystals: count, and prism width (2 m, cm) percentiles 10, 50, 90 and max */
+  alive: number;
+  widthCm: number[];
+  /** histogram of alive crystals by prism width: counts in bins of 0.25 cm up to 2 cm */
+  widthHist: number[];
+  /** alive crystals with fewer than 8 cells */
+  tiny: number;
+  /** iron record of the alive crystals in ppm (CRYSTAL_FE_WORD): percentiles 10, 50, 90 of core (at nucleation), front and mean */
+  feCore: number[];
+  feFront: number[];
+  feMean: number[];
+  /** quartz cells that touch gas or fluid (the visible surface), by the front Fe of their crystal: under 10, 10 to 20, over 20 ppm; and the shares of those that sit on the floor (lowest quarter of the cavity height) */
+  surfaceFe: number[];
+  floorSurfaceFe: number[];
+}
+
+/** Crystal size distribution at the end of a run (compare with the photos: many small points among the large ones). */
+async function crystalStats(sim: Simulation, snap: Snapshot): Promise<CrystalStats> {
+  const cr = new Uint32Array(await readBuffer(sim.device, sim.state.crystals, MAX_CRYSTALS * CRYSTAL_BYTES));
+  const crf = new Float32Array(cr.buffer);
+  const count = new Uint32Array(await readBuffer(sim.device, sim.state.crystalCount, 16))[0];
+  const cells = new Uint32Array(count + 1);
+  let unclaimed = 0, quartz = 0;
+  for (let i = 0; i < snap.cell.length; i++) {
+    const m = snap.cell[i] & 0xff;
+    const id = snap.cell[i] >>> CELL_CRYSTAL_SHIFT;
+    if (m === Material.Quartz) { quartz++; if (!id) unclaimed++; }
+    if (id && id <= count) cells[id]++;
+  }
+  const cm = sim.cellCm;
+  const surfaceFe = [0, 0, 0], floorSurfaceFe = [0, 0, 0];
+  const nn = snap.n;
+  let yMin = nn, yMax = 0;
+  for (let i = 0; i < snap.cell.length; i++) {
+    const m = snap.cell[i] & 0xff;
+    if (m === Material.Gas || m === Material.Fluid) { const y = Math.floor(i / nn) % nn; yMin = Math.min(yMin, y); yMax = Math.max(yMax, y); }
+  }
+  for (let i = 0; i < snap.cell.length; i++) {
+    if ((snap.cell[i] & 0xff) !== Material.Quartz) continue;
+    const x = i % nn, y = Math.floor(i / nn) % nn, z = Math.floor(i / (nn * nn));
+    let open = false;
+    for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+      const X = x + dx, Y = y + dy, Z = z + dz;
+      if (X < 0 || Y < 0 || Z < 0 || X >= nn || Y >= nn || Z >= nn) continue;
+      const mm = snap.cell[X + nn * (Y + nn * Z)] & 0xff;
+      if (mm === Material.Gas || mm === Material.Fluid) open = true;
+    }
+    if (!open) continue;
+    const id = snap.cell[i] >>> CELL_CRYSTAL_SHIFT;
+    const rec = id ? unpackFeRecord(cr[id * 16 + CRYSTAL_FE_WORD]) : null;
+    const ppm = (rec ? rec.front : 0) * CHEM_FE_MAX_PPM;
+    const k = ppm < 10 ? 0 : ppm < 20 ? 1 : 2;
+    surfaceFe[k]++;
+    if (y < yMin + (yMax - yMin) * 0.25) floorSurfaceFe[k]++;
+  }
+  const widths: number[] = [];
+  const fe = { core: [] as number[], front: [] as number[], mean: [] as number[] };
+  let tiny = 0;
+  for (let id = 1; id <= count; id++) {
+    if (cr[id * 16 + 3] !== 0 || !cr[id * 16 + 13]) continue;
+    widths.push(2 * crf[id * 16 + 8] * cm);
+    const rec = unpackFeRecord(cr[id * 16 + CRYSTAL_FE_WORD]);
+    fe.core.push(((cr[id * 16 + 12] & 255) / 255) * CHEM_FE_MAX_PPM);
+    if (rec) { fe.front.push(rec.front * CHEM_FE_MAX_PPM); fe.mean.push(rec.mean * CHEM_FE_MAX_PPM); }
+    if (cells[id] < 8) tiny++;
+  }
+  widths.sort((a, b) => a - b);
+  const pct = (p: number) => (widths.length ? widths[Math.min(widths.length - 1, Math.floor(p * widths.length))] : 0);
+  const q3 = (a: number[]) => { a.sort((x, y) => x - y); return [0.1, 0.5, 0.9].map((p) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : 0)); };
+  const widthHist = new Array(9).fill(0);
+  for (const w of widths) widthHist[Math.min(8, Math.floor(w / 0.25))]++;
+  return { unclaimedQuartz: unclaimed, quartzCells: quartz, surfaceFe, floorSurfaceFe, feCore: q3(fe.core), feFront: q3(fe.front), feMean: q3(fe.mean), alive: widths.length, widthCm: [pct(0.1), pct(0.5), pct(0.9), widths[widths.length - 1] ?? 0], widthHist, tiny };
+}
+
 export interface CheckResult {
+  crystalStats: CrystalStats;
   preset: string;
   n: number;
   seed: number;
@@ -383,6 +462,7 @@ async function main() {
     let accEnd = 0;
     for (const st of preset.stages) { accEnd += st.durationYears; stageEnds.push(accEnd); }
     const result: CheckResult = {
+      crystalStats: await crystalStats(sim, snap),
       preset: presetId, n, seed, metrics, runMs, steps: sim.totalSteps, msPerStep: runMs / sim.totalSteps,
       shells: shellCrystalCounts(snap, sim.cellCm), profile: radialProfile(snap, sim.cellCm, stageEnds), stageLog, hash: fnv(snap), images,
     };

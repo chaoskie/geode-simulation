@@ -35,7 +35,7 @@ export const isCalciteKind = (kind: number) => kind >= CrystalKind.Calcite;
  *  8     size of prism family (m) in cells        9  size of termination family (r) in cells
  *  10    size of termination family (z)           11 birth time (years)
  *  12    chemistry packed u32: Fe, Al, Mn, dose (8 bit each, 0..255 scaled)
- *  13    alive (u32 0/1)                          14 frontier supersaturation accumulator (sim internal)
+ *  13    alive (u32 0/1)                          14 iron record (u32, see CRYSTAL_FE_* below)
  *  15    frontier cell count (sim internal)
  */
 export const CRYSTAL_WORDS = 16;
@@ -80,7 +80,8 @@ export const GRID_UP = [0, 1, 0] as const;
 /**
  * Crystal seed positions (crystals words 0..2) use cell units with cell centres at integer + 0.5, so the seed of a crystal
  * that started in cell (x, y, z) is (x + 0.5, y + 0.5, z + 0.5). Orientation, sizes and shape are in crystalShape.ts.
- * Words 14 (mean frontier driving force in ppm, f32) and 15 (frontier cell count, u32) are written by the simulation.
+ * Word 15 (frontier cell count, u32) is written by the simulation. Word 14 used to hold the mean frontier driving force (f32 ppm,
+ * read by nothing); since the zoning work it holds the iron record, an additive change that costs no new word.
  * The crystalCount buffer holds the number of crystals in word 0 (ids 1..count); words 1 and 2 are simulation internal.
  */
 
@@ -88,3 +89,24 @@ export const GRID_UP = [0, 1, 0] as const;
 export const CHEM_FE_MAX_PPM = 125;
 export const CHEM_AL_MAX_PPM = 3400;
 export const CHEM_MN_MAX_PPM = 100;
+
+/**
+ * Crystal iron record (crystals word 14, written by nucleate.wgsl and crystal.wgsl, never read by the simulation): what the
+ * crystal itself took up while it grew, so the renderer can colour it by its own history instead of by each cell's born time.
+ * Two 16 bit fixed point fractions of CHEM_FE_MAX_PPM, each stored as 1 + round(f * 65534) so that 0 means "no record"
+ * (test volumes and old data; fall back to the nucleation Fe in word 12):
+ *  bits 0..15   front: Fe of the fluid the crystal grew from, weighted towards the newest layers (the tip region). Updated by
+ *               front += (Fe - front) * min(2 a, 1) with a = (growth of the prism half width this step) / (half width now).
+ *  bits 16..31  mean: the same over the whole growth, a plain running mean over the radius, mean += (Fe - mean) * a.
+ * Both start at the nucleation Fe and only change in steps in which the crystal grows (fluid cells touch it with a positive
+ * driving force). The record is updated with no atomics (one thread per crystal), so it is deterministic.
+ */
+export const CRYSTAL_FE_WORD = 14;
+export const CRYSTAL_FE_RECORD_MAX = 65535;
+export const packFeRecord = (front: number, mean: number): number => {
+  const q = (f: number) => 1 + Math.round(Math.min(1, Math.max(0, f)) * 65534);
+  return (q(front) | (q(mean) << 16)) >>> 0;
+};
+/** front and mean as fractions of CHEM_FE_MAX_PPM, or null when the word holds no record. */
+export const unpackFeRecord = (word: number): { front: number; mean: number } | null =>
+  word === 0 ? null : { front: ((word & 0xffff) - 1) / 65534, mean: ((word >>> 16) - 1) / 65534 };

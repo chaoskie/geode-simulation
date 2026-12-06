@@ -176,3 +176,15 @@ Findings:
 - Moroccan: the cavity is nearly filled and the bands are even, thin contours, so no look knob helps; the look knobs left (saturation, exposure) trade the rind against the bands.
 - Parana calcite still reads tan against the white calcite of ref-23; the white variant (a1) looks closer but scores 0.6 % worse.
 - Needs sim work: the Moroccan open cavity, irregular band geometry and band thickness (ref-12, ref-31), crystal size distribution with a dense carpet of small points (ref-23), violet zoning to the base.
+
+## Issue 28: per-crystal colour and the Moroccan cavity
+
+Harness unchanged (`look.mjs`, seed 1). Baseline `hillclimb/runs/look/szbase/` (the head). After: `hillclimb/runs/look/szfinal/` (local, gitignored).
+
+| preset | before | after | change |
+|---|---|---|---|
+| parana-amethyst | 0.2757 | 0.2799 | +1.5 % |
+| moroccan-agate | 0.3711 | 0.3500 | -5.7 % |
+| quartz-geode | 0.2496 | 0.2493 | -0.1 % |
+
+Steps for Parana: iron record with tip and sector factors, front only at the tip grading by along-c position 0.3192; by depth below the surface and a sector factor 0.2817; plus a stronger cell-surface tint 0.2799. Per-crystal colour removed the Fe-ramp gradient on the cell surfaces, but the render still shows grey-lilac flat patches at the floor: the cell-surface shading mixes 60 % white into the crystal colour, and the sim has no unclaimed cells, so the cause is the shading, not the colour source. The Moroccan section is open with irregular wall-following ribbons (ref-31, ref-12) and the saw view improved (0.475 to 0.444). `silicaClear` and `silicaMilky` were removed (cycle 20 m2: no effect, the born-time histogram sets the range).

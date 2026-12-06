@@ -10,6 +10,9 @@ import supplyWgsl from '../src/sim/gpu/supply.wgsl?raw';
 import { resolveParams } from '../src/sim/params';
 import { PRESETS, presetDurationYears } from '../src/sim/presets';
 import { STAT } from '../src/sim/simulation';
+import crystalWgsl from '../src/sim/gpu/crystal.wgsl?raw';
+import { packFeRecord, unpackFeRecord } from '../src/sim/layout';
+import { moroccanAgate } from '../src/sim/presets/moroccan-agate';
 
 describe('kernel sources', () => {
   it('the shared prelude declares no bindings (they are per kernel, parsed into explicit layouts)', () => {
@@ -67,5 +70,32 @@ describe('time scale of the presets', () => {
       for (const s of p.stages) for (const [, t] of s.temperatureC.pts) worst = Math.max(worst, cellsPerStep(params, t, cellCm));
       expect(worst, p.id).toBeLessThan(1);
     }
+  });
+});
+
+describe('crystal iron record (layout.ts, word 14)', () => {
+  it('packs and unpacks front and mean, and 0 means no record', () => {
+    expect(unpackFeRecord(0)).toBeNull();
+    for (const [f, m] of [[0, 0], [1, 1], [0.19, 0.136], [0.032, 0.5]]) {
+      const r = unpackFeRecord(packFeRecord(f, m))!;
+      expect(r.front).toBeCloseTo(f, 4);
+      expect(r.mean).toBeCloseTo(m, 4);
+      expect(packFeRecord(f, m)).not.toBe(0);
+    }
+  });
+  it('the kernels write it: nucleation starts it, growth updates it and a resting crystal keeps it', () => {
+    expect(nucleateWgsl).toMatch(/cry\[b \+ 14u\] = fe0 \| \(fe0 << 16u\)/);
+    expect(crystalWgsl).toContain('cry[b + 14u] = fePack(front) | (fePack(avg) << 16u)');
+    // the early return of a crystal that does not grow must not clear the record
+    expect(crystalWgsl).not.toMatch(/cry\[b \+ 14u\] = bitcast/);
+  });
+});
+
+describe('moroccan agate cavity', () => {
+  it('the interior stage ends before the cavity closes (open cavity, issue 28)', () => {
+    const interior = moroccanAgate.stages[3];
+    expect(interior.durationYears).toBeLessThan(200_000);
+    expect(interior.pulse!.periodYears).toBeGreaterThanOrEqual(40_000);
+    expect(moroccanAgate.stages[2].pulse!.jitter).toBeGreaterThanOrEqual(0.5);
   });
 });

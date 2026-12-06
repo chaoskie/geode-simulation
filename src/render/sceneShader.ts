@@ -259,36 +259,67 @@ fn agateMedium(born: f32, mat: u32) -> Med {
   return m;
 }
 
-// Absorption per cm of a crystal. The crystal word holds the chemistry at nucleation; the iron that was in the fluid when
-// a zone grew comes from the timeline at that zone's born time, so a crystal can be colourless at the base and violet at
-// the tip. 125 ppm is the iron scale of the chemistry word (CHEM_FE_MAX_PPM in layout.ts).
+// Absorption per cm of a crystal, from the crystal's own record (layout.ts, crystal words 12 and 14), not from the timeline at each
+// cell's born time: a cell at the edge of the iron ramp used to come out half violet. The record holds the Fe at nucleation (core)
+// and the Fe of the fluid the crystal grew from, weighted towards the newest layers (front) and over the whole growth (mean), as
+// fractions of 125 ppm (CHEM_FE_MAX_PPM in layout.ts). Fe at a point is the core at the seed grading to the front at the tip along
+// the c-axis (amethyst is often strongest toward the tips, presets.md section 1 step 4); the strength then depends on the growth
+// sector of the facet that is seen: the rhombohedral r sectors carry the colour, the z sectors are paler (rendering.md 1.2,
+// formation.md section 6, citing Lehmann and Moore 1966 and Vasconcelos 1994 via RPC2013; the factors below are estimates).
+// 125 ppm is the iron scale of the chemistry word.
 // Iron that colours: quartz stays colourless below about 10 ppm Fe and turns amethyst from about 20 ppm (RPC2013, as in
 // presets/parana-amethyst.ts), so the colour-centre share ramps in between (fe is the 0..1 share of 125 ppm).
 fn amethystFe(fe: f32) -> f32 { return fe * smoothstep(0.07, 0.17, fe); }
+// sector strength by facet family of crystalShape.ts (0 m prism, 1 r, 2 z, 3 base); weighted by facet area they average to about 1
+fn sectorStrength(family: u32) -> f32 { return select(select(select(1.0, 0.45, family == 2u), 1.5, family == 1u), 1.0, family == 3u); }
+// iron record of a crystal: (core, front, mean); a crystal without a record (word 14 = 0) keeps its nucleation Fe
+fn feRecord(cid: u32) -> vec3f {
+  let chem = bitcast<u32>(cr[cid * 16u + 12u]);
+  let core = f32(chem & 255u) / 255.0;
+  let rec = bitcast<u32>(cr[cid * 16u + 14u]);
+  if (rec == 0u) { return vec3f(core); }
+  return vec3f(core, f32((rec & 0xffffu) - 1u) / 65534.0, f32((rec >> 16u) - 1u) / 65534.0);
+}
 // kind of a crystal (crystals word 3, CrystalKind): 0 quartz, 1 and 2 calcite
 fn crKind(id: u32) -> u32 { return bitcast<u32>(cr[id * 16u + 3u]); }
 // mean refractive index of the crystal
 fn crIor(kind: u32) -> f32 { return select(NQ.y, U.calcA.w, kind != 0u); }
 // calcite: pale honey, weak absorption of blue, a little different per crystal
 fn calciteSigma(cid: u32) -> vec3f { return U.calcA.rgb * (0.7 + 0.6 * h33(vec3f(f32(cid), 3.1, 7.7)).x); }
-fn crystalSigma(cid: u32, born: f32) -> vec3f {
-  if (crKind(cid) != 0u) { return calciteSigma(cid); }
+fn quartzSigmaFe(cid: u32, fe: f32, sector: f32) -> vec3f {
   let chem = bitcast<u32>(cr[cid * 16u + 12u]);
-  var fe = f32(chem & 255u) / 255.0;
   let al = f32((chem >> 8u) & 255u) / 255.0; let dose = f32(chem >> 24u) / 255.0;
-  if (born >= 0.0) { fe = max(fe, clamp(timelineAt(born).a.z / 125.0, 0.0, 1.0)); }
-  return U.amethyst.rgb * (amethystFe(fe) * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
+  return U.amethyst.rgb * (amethystFe(fe) * sector * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
 }
+// family of the facet that bounds a point of a quartz crystal (the face with the highest gauge), for sectorStrength
+fn crystalFamilyAt(cid: u32, p: vec3f) -> u32 {
+  let ro = quatRotateInv(crQuat(cid), p + U.grid.x * 0.5 - crSeed(cid));
+  let sz = crSizes(cid);
+  var g = -1e30; var fam = 0u;
+  for (var i = 0u; i < QZ_FACES; i++) {
+    let v = dot(QZ_N[i], ro) - qzSupport(QZ_FAMILY[i], sz);
+    if (v > g) { g = v; fam = QZ_FAMILY[i]; }
+  }
+  return fam;
+}
+// absorption at a point p of a crystal seen through a facet of family fam (use 3 for no particular facet). A crystal grows outward
+// from its seed, so the layer at a point is the older the deeper the point lies below the crystal surface: the surface shows the
+// front Fe, the seed region the Fe at nucleation. The strength is raised at the tip (towards +c) and lowered along the prism.
+fn crystalSigma(cid: u32, p: vec3f, fam: u32) -> vec3f {
+  if (crKind(cid) != 0u) { return calciteSigma(cid); }
+  let rec = feRecord(cid);
+  let sz = crSizes(cid);
+  let ro = quatRotateInv(crQuat(cid), p + U.grid.x * 0.5 - crSeed(cid));
+  let depth = max(-crystalGauge(0u, ro, sz), 0.0);
+  let age = smoothstep(0.0, 0.8 * max(sz.x, 0.5), depth);
+  let tip = clamp(ro.z / (1.6 * max(sz.z, 0.5)), 0.0, 1.0);
+  return quartzSigmaFe(cid, mix(rec.y, rec.x, age), sectorStrength(fam) * mix(0.8, 1.25, tip));
+}
+// cell surfaces (crystals too small for an exact polyhedron): the crystal as a whole, tip-weighted, all sectors alike
 fn crystalSigmaFlat(cid: u32) -> vec3f {
   if (crKind(cid) != 0u) { return calciteSigma(cid); }
-  let chem = bitcast<u32>(cr[cid * 16u + 12u]);
-  let fe = f32(chem & 255u) / 255.0; let al = f32((chem >> 8u) & 255u) / 255.0; let dose = f32(chem >> 24u) / 255.0;
-  return U.amethyst.rgb * (amethystFe(fe) * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
-}
-// born time of the crystal zone at a hit point (the cell just inside the surface), or the crystal's birth time
-fn crystalBornAt(cid: u32, p: vec3f, n: vec3f) -> f32 {
-  let m = gatherMat(p - n * 0.6);
-  return select(cr[cid * 16u + 11u], m.born, (m.mat == 5u || m.mat == 6u) && m.born >= 0.0);
+  let rec = feRecord(cid);
+  return quartzSigmaFe(cid, mix(rec.z, rec.y, 0.5), 1.0);
 }
 
 // ---------- occlusion ----------
@@ -591,7 +622,7 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_
     // the cut runs through a crystal: a flat window into it
     let cosI = clamp(-dot(rd, n), 0.02, 1.0);
     let Fw = fresnelDiel(cosI, nMed / crIor(crKind(cutCrystal)));
-    let sg = crystalSigma(cutCrystal, crystalBornAt(cutCrystal, p, n));
+    let sg = crystalSigma(cutCrystal, p, 3u);
     let body = exp(-sg * 0.45) * 0.12 * lit.E / PI;
     let win = crystalTransmit(p - n * 0.05, n, rd, nMed, cutCrystal, lit, sg);
     return body + win + specularTerm(p, n, rd, rough, 0.045, lit) * select(1.0, 0.6, crack);
@@ -686,7 +717,8 @@ fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
     let med = agateMedium(sm.born, sm.mat);
     alb = mix(med.alb, vec3f(0.85), 0.35 + 0.4 * smoothstep(0.0, 10.0, med.ss));
   } else if (sm.mat == 5u) {
-    alb = mix(vec3f(0.75), exp(-crystalSigmaFlat(sm.crystal) * 0.3), 0.4);
+    // a quartz cell that belongs to no crystal has no iron record: neutral colourless to milky quartz, never a part-violet cell
+    alb = select(mix(vec3f(0.75), exp(-crystalSigmaFlat(sm.crystal) * 0.8), 0.8), vec3f(0.8, 0.79, 0.78), sm.crystal == 0u);
     rough = 0.1;
   } else if (sm.mat == 2u) {
     alb = U.cela.rgb;
@@ -818,7 +850,7 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   let kind = crKind(id);
   var nH = h.n;
   if (dot(nH, rd) > 0.0) { nH = -nH; }
-  let sigma = crystalSigma(id, crystalBornAt(id, h.p, nH));
+  let sigma = crystalSigma(id, h.p, select(3u, crystalFamilyAt(id, h.p), kind == 0u));
   let lit = lightAt(h.p, nH, true);
   let cosI = clamp(-dot(rd, nH), 0.02, 1.0);
 
