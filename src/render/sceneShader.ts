@@ -94,9 +94,9 @@ fn envW(d: vec3f, rough: f32) -> vec3f {
 fn irradiance(n: vec3f, keyVis: f32, ao: f32) -> vec3f {
   let up = dot(n, U.camU.xyz);
   let amb = mix(vec3f(0.1, 0.1, 0.115), vec3f(0.27, 0.28, 0.31), 0.5 + 0.5 * up) * ao;
-  let key = vec3f(1.0, 0.97, 0.92) * (max(dot(n, keyD()), 0.0) * 3.6) * keyVis;
-  let fill = vec3f(0.85, 0.92, 1.0) * (max(dot(n, fillW()) * 0.8 + 0.2, 0.0) * 1.1) * mix(ao, 1.0, 0.3);
-  let rim = vec3f(1.0) * (max(dot(n, rimW()), 0.0) * 0.8) * ao;
+  let key = vec3f(1.0, 0.97, 0.92) * (max(dot(n, keyD()), 0.0) * 4.4) * keyVis;
+  let fill = vec3f(0.85, 0.92, 1.0) * (max(dot(n, fillW()) * 0.8 + 0.2, 0.0) * 1.6) * mix(ao, 1.0, 0.3);
+  let rim = vec3f(1.0) * (max(dot(n, rimW()), 0.0) * 1.0) * ao;
   return amb + key + fill + rim;
 }
 
