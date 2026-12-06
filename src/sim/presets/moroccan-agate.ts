@@ -58,7 +58,7 @@ export const moroccanAgate: Preset = {
     }),
     stage({
       name: 'blue-grey interior',
-      durationYears: 280_000, // was 200_000, same reason
+      durationYears: 270_000, // was 200_000, same reason (nine 30 kyr pulse periods)
       durationSrc: DUR,
       phases: ['chalcedony', 'quartz'],
       temperatureC: ramp(66, 56, 'presets.md section 2 (sim choice 60 °C)'),

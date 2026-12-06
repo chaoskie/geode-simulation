@@ -16,7 +16,7 @@ export const paranaAmethyst: Preset = {
   end: 'drain',
   // a permeable amethyst druse keeps feeding its tips (numerical, see docs/sim-model.md, druse permeability)
   // gravityRamp 1: onyx floor bands of presets.md section 1 are weak at S_am 1.7 to 1.9 and grow with the excess (Gotze2020)
-  params: { druseTransmission: 0.2, gravityRamp: 1 },
+  params: { druseTransmission: 0.2, gravityRamp: 1, secondarySqz: 3 },
   cavity: {
     boxCm: 14,
     nodule: { radiiCm: [6.4, 6.0, 6.0], bumpAmp: 0.05, bumpFreq: 2.5 },
@@ -60,7 +60,9 @@ export const paranaAmethyst: Preset = {
       // 40 to 80 °C with pulses of rising fluid to 80 to 90 °C (Gilg2014)
       temperatureC: track('Gilg2014', [0, 55], [0.25, 62], [0.4, 86], [0.5, 62], [0.75, 52], [1, 45]),
       // groundwater analogue 22 mg/L Si = 47 ppm SiO2 (ArduinRode2025); raised so S_qz stays above 1 at the hot pulse
-      silicaPpm: ramp(110, 75, 'ArduinRode2025 (47 ppm analogue), sim choice'),
+      // falling supersaturation (presets.md section 1 stage II: "falling supersaturation, competitive growth"): S_qz about 6 at the
+      // start, so a sugary zone nucleates on the first crystals (secondarySqz 3), then 3 to 4 with no new nuclei and coarser points inward
+      silicaPpm: ramp(150, 75, 'ArduinRode2025 (47 ppm analogue), presets.md section 1 stage II, sim choice'),
       // a thin colourless, sugary quartz zone first (presets.md section 1 visual signature, step 3), then amethyst once Fe is
       // above about 20 ppm (RPC2013, uncertain). The first version switched at 45 % of the stage, which left most of the
       // visible quartz colourless; the photos are violet nearly to the base (hillclimb/log-look.md), so the switch is at 10 to 22 %.

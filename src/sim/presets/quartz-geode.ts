@@ -13,9 +13,10 @@ export const quartzGeode: Preset = {
   // cAxisConeDeg 30: a keokuk-type geode is a silicified anhydrite nodule (Chowns1974), whose chalcedony is length-slow
   // (quartzine, c-axis along the fibre, normal to the wall; Folk1971), so quartz overgrowing it inherits a c-axis near the
   // wall normal. No gravity layering: the rind is a thin skin, there is no onyx (presets.md section 5).
-  // secondarySqz 3: the stage runs at S_qz 3 to 3.8, so secondary nucleation only starts where the fluid is more
-  // supersaturated than the stage's own supply (at the default 1.5 it would nucleate everywhere and the druse would run away).
-  params: { cAxisConeDeg: 30, gravityLayering: 0, secondarySqz: 3 },
+  // secondary nucleation: the stage runs at S_qz 3 to 3.8, so only above S_qz 3.4 and at 0.3 seeds per surface cell; at the
+  // default strength the druse nucleates in patches that run away and the hollow turns ragged (hillclimb/log.md, 2026-12 upgrade).
+  // druseTransmission 0.1: the druse feeds its tips, so the quartz stage is a few hundred kyr, not 2.6 Myr.
+  params: { cAxisConeDeg: 30, gravityLayering: 0, secondarySqz: 3.4, secondaryNucleation: 0.3, druseTransmission: 0.1 },
   cavity: {
     // a weathered-out geode: only a thin rind (presets.md section 5 gives a 2 to 5 mm chalcedony rind) remains outside the
     // lining, not a slab of host mudstone

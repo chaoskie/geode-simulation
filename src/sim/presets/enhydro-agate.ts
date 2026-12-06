@@ -13,7 +13,7 @@ export const enhydroAgate: Preset = {
   description: 'Chalcedony lining and a thin quartz lining that seal before the void is filled, trapping water and a bubble.',
   provisional: false,
   end: 'auto',
-  params: { sealThicknessCm: 0.5, sealThreshold: 0.25 },
+  params: { sealThicknessCm: 0.5, sealThreshold: 0.25, secondaryNucleation: 0.3 },
   cavity: {
     boxCm: 12,
     nodule: { radiiCm: [5.0, 4.8, 5.0], bumpAmp: 0.06, bumpFreq: 2 },
