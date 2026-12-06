@@ -697,6 +697,20 @@ fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit,
   return trans;
 }
 
+// Point glints of a druse: tips, steps and growth hillocks too small for the grid tilt the facet normal locally. One
+// candidate spot per 2x2x2 grid cells (a few pixels wide in the halves view) with a random tilt; it flashes when its mirror
+// direction meets the key or rim light. Density and tilt are estimates (glint density, rendering.md 3).
+fn microGlint(p: vec3f, n: vec3f, rd: vec3f) -> f32 {
+  let q = p * 0.5;
+  let c = floor(q);
+  let r = h33(c + 3.7);
+  let spot = 1.0 - smoothstep(0.1, 0.22, length(fract(q) - (0.25 + 0.5 * r)));
+  if (spot <= 0.0) { return 0.0; }
+  let nr = normalize(n + (h33(c + 17.0) - 0.5) * 0.7);
+  let rw = toWorld(reflect(rd, nr));
+  return spot * max(pow(max(dot(rw, keyW()), 0.0), 24.0), pow(max(dot(rw, rimW()), 0.0), 24.0));
+}
+
 fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   let id = h.cid;
   var nH = h.n;
@@ -712,7 +726,8 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   let rw = toWorld(refl);
   let glint = pow(max(dot(rw, glintD), 0.0), 160.0) * 70.0 * U.misc2.x;
   let Fg = fresnelDiel(cosI, nMed / NQ.y);
-  var col = (envW(rw, 0.03) * vR + vec3f(glint) * vR) * Fg;
+  let mg = microGlint(h.p, nH, rd) * 500.0 * U.misc2.x;
+  var col = (envW(rw, 0.03) * vR + vec3f(glint + mg) * vR) * Fg;
   // light scattered by flaws inside the crystal (milky body), tinted by the crystal's own absorption
   // colourless quartz is milky with flaws, amethyst zones are clearer (look.ts crystalMilk)
   let milk = U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sigma.g));
