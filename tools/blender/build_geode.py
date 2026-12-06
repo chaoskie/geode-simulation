@@ -135,12 +135,27 @@ def dilate_fill(v, valid, iters=8):
     return v
 
 
+AGATE_IOR = 1.53  # chalcedony 1.530 to 1.543 (research 1.3)
+
+
+def _dipole_rd(alpha, eta=AGATE_IOR):
+    """Diffuse reflectance of a semi-infinite isotropic medium with single-scattering albedo alpha behind a smooth
+    boundary of relative index eta (Jensen et al. 2001 dipole)."""
+    fdr = -1.440 / eta ** 2 + 0.710 / eta + 0.668 + 0.0636 * eta
+    A = (1 + fdr) / (1 - fdr)
+    s = np.sqrt(3 * (1 - alpha))
+    return alpha / 2 * (1 + np.exp(-4 / 3 * A * s)) * np.exp(-s)
+
+
+_ALPHA_GRID = 1 - np.geomspace(1e-6, 1, 4000)[::-1]  # dense near 1, where bright colours live
+_RD_GRID = _dipole_rd(_ALPHA_GRID)
+
+
 def inverse_albedo(A):
-    """Single-scattering albedo whose semi-infinite isotropic medium reflects A diffusely (van de Hulst fit, the one
-    Cycles uses for random walk subsurface scattering)."""
-    A = np.clip(A, 0.0, 0.999)
-    s = 4.09712 + 4.20863 * A - np.sqrt(9.59217 + 41.6808 * A + 17.7126 * A * A)
-    return 1.0 - s * s
+    """Single-scattering albedo whose thick layer, seen through a polished face of index 1.53, shows the colour A
+    (internal reflection at the face included, so a band renders as bright as its look colour says)."""
+    order = np.argsort(_RD_GRID)
+    return np.interp(np.clip(A, 0.0, 0.995), _RD_GRID[order], _ALPHA_GRID[order])
 
 
 def medium(alb, ss, sa):
@@ -620,7 +635,7 @@ def body_material(ex, fields, imgs, band_imgs, plane):
     nb.put(gls.outputs[0], op.inputs[2])
     di = nb.new('ShaderNodeBsdfGlass')
     nb.put([1.0, 1.0, 1.0], di.inputs['Color'])
-    nb.put(1.53, di.inputs['IOR'])   # chalcedony 1.530 to 1.543 (research 1.3)
+    nb.put(AGATE_IOR, di.inputs['IOR'])
     nb.put(nb.math('ADD', nb.math('MULTIPLY', on_cut, rough_cut - 0.25), 0.25) if plane else 0.25, di.inputs['Roughness'])
     mix = nb.new('ShaderNodeMixShader')
     nb.put(opaque, mix.inputs[0])
@@ -919,13 +934,13 @@ def setup_render(args, device):
     c.samples = args.samples
     c.use_adaptive_sampling = True
     c.adaptive_threshold = 0.006
-    # agate is a dense scatterer (mean free path 0.05 to 0.6 mm): light only comes back out of it after tens to
-    # hundreds of volume bounces, so the volume budget has to be large or the bands render dark
-    c.max_bounces = 1024
+    # agate is a dense scatterer (mean free path 0.05 to 0.6 mm) with albedo close to 1: light only comes back out of
+    # it after hundreds of volume bounces, so the volume budget has to be large or the bands render dark
+    c.max_bounces = 2048
     c.diffuse_bounces = 4
     c.glossy_bounces = 16
     c.transmission_bounces = 32
-    c.volume_bounces = 512
+    c.volume_bounces = 1024
     c.transparent_max_bounces = 64
     c.caustics_reflective = True
     c.caustics_refractive = True
