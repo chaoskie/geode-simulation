@@ -15,7 +15,7 @@ import { buildHud } from './hud';
 import { canCut, initialModel, reduce, showsHud, showsXray, type Event, type Model } from './model';
 import {
   clamp, defaultPlaneNormal, easeInOutCubic, exteriorGoal, halvesGoal, lerpCamera, planeFrom, planeReach, projectOutline, rotateNormal,
-  xrayPlane, type CameraGoal,
+  NO_INSETS, xrayPlane, type CameraGoal, type Insets,
 } from './plane';
 import { buildFatal, buildLoading, buildStart } from './screens';
 import {
@@ -27,6 +27,8 @@ export interface UiOptions { start: string | null; seed: number }
 
 const OPEN_MS = 1800;
 const backdropFor = (id: string): 'parana' | 'morocco' => (id === 'moroccan-agate' || id === 'enhydro-agate' ? 'morocco' : 'parana');
+
+const isPhone = () => window.innerWidth <= 760;
 
 export function startUi(engine: Engine, opts: UiOptions) {
   const { renderer, canvas } = engine;
@@ -56,6 +58,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
   let startCam: CameraGoal | null = null;
   let autoScaled = new URLSearchParams(location.search).has('scale');
   let viewSig = '';
+  let flying: Promise<void> = Promise.resolve();
 
   // ----- views -----
   const start = buildStart(presets, model.seed, {
@@ -93,6 +96,24 @@ export function startUi(engine: Engine, opts: UiOptions) {
     onClose: () => closeWorkshop(),
   });
   root.append(hud.el, workshop.el, start.el, loading.el, fatal.el);
+
+  /** Fractions of the window the panels cover right now (and the info card, which appears after a cut). */
+  function measureInsets(): Insets {
+    const W = window.innerWidth, H = window.innerHeight;
+    const rect = (sel: string) => {
+      const el = hud.el.querySelector<HTMLElement>(sel);
+      return el && !el.hidden && el.getClientRects().length ? el.getBoundingClientRect() : null;
+    };
+    const dials = rect('.dials'), stack = rect('.stack');
+    const phone = isPhone();
+    let left = 0, right = 0;
+    if (!phone) {
+      if (dials) left = (dials.right + 20) / W;
+      if (model.showInfo && (model.phase === 'opening' || model.phase === 'opened')) right = 392 / W;
+    }
+    return { left, right, top: 58 / H, bottom: stack ? (H - stack.top + 14) / H : 0 };
+  }
+  const aspectNow = () => canvas.clientWidth / Math.max(1, canvas.clientHeight);
 
   // ----- model plumbing -----
   function dispatch(e: Event) {
@@ -187,14 +208,13 @@ export function startUi(engine: Engine, opts: UiOptions) {
       dispatch({ type: 'error', message: `The simulation could not start: ${(e as Error).message ?? e}` });
       return;
     }
-    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-    renderer.setCamera(exteriorGoal(sim.grid.sizeCm, aspect));
     renderer.setCut(null);
     viewSig = '';
     hud.setTimeline(running);
     hud.setInfo(null);
     hud.setProgress(0, sim.totalYears, 0);
     dispatch({ type: 'loaded' });
+    renderer.setCamera(exteriorGoal(sim.grid.sizeCm, aspectNow(), 0.6, 0.3, measureInsets()));
     applyView();
     if (!autoScaled) {
       autoScaled = true;
@@ -241,6 +261,8 @@ export function startUi(engine: Engine, opts: UiOptions) {
         planeFraction = 0;
         dispatch({ type: 'finished' });
         applyView();
+        const cam = renderer.getCamera();
+        flying = frames(700, ((from) => (t: number) => renderer.setCamera(lerpCamera(from, exteriorGoal(s.grid.sizeCm, aspectNow(), cam.yaw, cam.pitch, measureInsets()), easeInOutCubic(t))))({ ...cam }));
       }
     } catch (e) {
       dispatch({ type: 'error', message: `The simulation stopped: ${(e as Error).message ?? e}` });
@@ -280,13 +302,14 @@ export function startUi(engine: Engine, opts: UiOptions) {
 
   async function cut(kind: CutKind) {
     if (!canCut(model) || !sim) return;
+    await flying;
+    if (!canCut(model) || !sim) return;
     const plane = currentPlane();
     const size = sim.grid.sizeCm;
-    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     const from: CameraGoal = { ...renderer.getCamera() };
     startCam = from;
-    const goal = halvesGoal(plane, size, aspect);
     dispatch({ type: 'crack', kind });
+    const goal = halvesGoal(plane, size, aspectNow(), measureInsets());
     viewSig = 'cut';
     renderer.setCut(plane, kind, 0, { water: false });
     await frames(OPEN_MS, (t) => {
@@ -297,6 +320,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
     const m = await (metrics ?? sim.metrics());
     hud.setInfo(describeGeode(m, running, kind, resolvedParams(running, tweaksOfRun()).feScale));
     dispatch({ type: 'opened' });
+    if (isPhone() && model.showInfo) dispatch({ type: 'toggleInfo' });
   }
 
   const tweaksOfRun = () => applied;
@@ -306,9 +330,8 @@ export function startUi(engine: Engine, opts: UiOptions) {
     const plane = currentPlane();
     const kind = model.cut;
     const size = sim.grid.sizeCm;
-    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     const from: CameraGoal = { ...renderer.getCamera() };
-    const to: CameraGoal = startCam ?? exteriorGoal(size, aspect);
+    const to: CameraGoal = startCam ?? exteriorGoal(size, aspectNow());
     dispatch({ type: 'close' });
     await frames(OPEN_MS * 0.8, (t) => {
       const e = easeInOutCubic(t);
@@ -417,7 +440,9 @@ export function startUi(engine: Engine, opts: UiOptions) {
       spin += dt;
       if (spin > 0.045) {
         const cam = renderer.getCamera();
-        renderer.setCamera({ yaw: cam.yaw + spin * 0.07 });
+        const wide = !isPhone();
+        const g = exteriorGoal(16, aspectNow(), cam.yaw + spin * 0.07, 0.22, wide ? { left: 0.5, right: 0, top: 0, bottom: 0 } : NO_INSETS);
+        renderer.setCamera(g);
         spin = 0;
         applyView();
       }
@@ -430,7 +455,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
 
   // ----- go -----
   const sizeCm = presets.length ? presets[0].cavity.boxCm : 16;
-  renderer.setCamera(exteriorGoal(sizeCm, canvas.clientWidth / Math.max(1, canvas.clientHeight), 0.6, 0.25));
+  renderer.setCamera(exteriorGoal(sizeCm, aspectNow(), 0.6, 0.25));
   render();
   renderer.start();
   requestAnimationFrame(tick);

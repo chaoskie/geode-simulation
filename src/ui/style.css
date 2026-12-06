@@ -159,7 +159,7 @@
 .ui .dials summary::-webkit-details-marker { display: none; }
 .ui .dials summary::after { content: ''; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin-left: 10px; transition: transform 0.15s; }
 .ui .dials[open] summary::after { transform: rotate(-135deg); }
-.ui .sum-hint { color: var(--faint); font-weight: 400; font-size: 12px; margin-left: auto; }
+.ui .sum-hint { color: var(--faint); font-weight: 400; font-size: 12px; margin-left: auto; padding-left: 10px; }
 .ui .dials-body { padding: 0 16px 14px; display: grid; gap: 10px; }
 .ui .dial-head { display: flex; align-items: baseline; gap: 8px; }
 .ui .dial-head label { font-size: 13px; }
@@ -178,10 +178,12 @@
 .ui .speed output { grid-row: 2; grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; min-height: 18px; }
 .ui .notice { color: var(--warm); font-size: 13px; }
 
-.ui .cut-row { align-items: flex-start; }
-.ui .cut-intro { flex: 1 1 100%; color: var(--muted); }
+.ui .cut-row { display: grid; gap: 10px; }
+.ui .cut-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.ui .cut-intro { color: var(--muted); }
 .ui .cut-intro strong { color: var(--text); }
-.ui .cut-controls { display: flex; flex: 1 1 360px; gap: 14px 18px; align-items: center; flex-wrap: wrap; }
+.ui .cut-main { display: flex; gap: 12px 18px; align-items: center; flex-wrap: wrap; }
+.ui .cut-main .speed { flex: 1 1 200px; }
 .ui .cut-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
 .ui .seg { display: inline-flex; align-items: center; gap: 0; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; pointer-events: auto; }
 .ui .seg-label { padding: 0 10px 0 14px; color: var(--muted); font-size: 12.5px; }
@@ -204,7 +206,7 @@
 .ui .tl-total { white-space: nowrap; }
 
 /* info card */
-.ui .info { position: fixed; right: 16px; top: 64px; width: 360px; max-height: calc(100% - 64px - 140px); overflow: auto; padding: 14px 16px 16px; }
+.ui .info { position: fixed; right: 16px; top: 64px; width: 360px; max-height: calc(100% - 64px - 172px); overflow: auto; padding: 14px 16px 16px; }
 .ui .info-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
 .ui .info h2 { font-size: 16px; }
 .ui .info-heading { color: var(--warm); font-size: 13px; margin-top: 2px; }
@@ -260,8 +262,8 @@
   .ui .tl-labels { font-size: 11.5px; }
   .ui .tl-stage { display: none; }
   .ui .info { position: static; width: min(940px, 100%); max-height: 36vh; padding: 12px 14px; }
-  .ui .cut-controls { flex-basis: 100%; }
   .ui .cut-buttons { width: 100%; }
+  .ui .cut-main .speed { flex-basis: 100%; }
   .ui .cut-buttons .btn { flex: 1; }
   .ui .opened-row .btn { flex: 1; padding: 0 10px; }
   .ui .screen.start { background: rgba(9, 9, 12, 0.88); padding: 28px 18px 36px; align-items: flex-start; }

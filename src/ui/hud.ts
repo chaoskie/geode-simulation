@@ -126,13 +126,14 @@ export function buildHud(on: HudHandlers): Hud {
   const faceBtn = h('button', { class: 'link', type: 'button', text: 'Face the camera', on: { click: () => on.onFacePlane() } });
   const crackBtn = h('button', { class: 'btn primary', type: 'button', text: 'Crack it open', title: 'A rough, natural break', on: { click: () => on.onCut('crack') } });
   const sawBtn = h('button', { class: 'btn primary', type: 'button', text: 'Saw and polish', title: 'A flat, glossy cut', on: { click: () => on.onCut('saw') } });
-  const cutRow = h('div', { class: 'dock-row cut-row' },
-    h('div', { class: 'cut-intro' }, h('strong', { text: 'Fully grown.' }), h('span', { text: ' Choose where to cut. The faint outline is the plane.' })),
-    h('div', { class: 'cut-controls' },
+  const cutRow = h('div', { class: 'cut-row' },
+    h('div', { class: 'cut-top' },
+      h('div', { class: 'cut-intro' }, h('strong', { text: 'Fully grown.' }), h('span', { text: ' Choose where to cut. The faint outline is the plane.' })),
+      faceBtn),
+    h('div', { class: 'cut-main' },
       h('div', { class: 'speed' }, h('label', { for: 'plane-pos', text: 'Plane position' }), planeRange, planeText),
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Dragging on the geode' }, h('span', { class: 'seg-label', text: 'Drag' }), dragPlane, dragCamera),
-      faceBtn),
-    h('div', { class: 'cut-buttons' }, crackBtn, sawBtn));
+      h('div', { class: 'cut-buttons' }, crackBtn, sawBtn)));
 
   // ----- opened controls -----
   const closeBtn = h('button', { class: 'btn', type: 'button', text: 'Close it again', on: { click: () => on.onClose() } });
@@ -220,7 +221,7 @@ export function buildHud(on: HudHandlers): Hud {
       for (const b of [closeBtn, newBtn, infoBtn]) b.disabled = phase === 'opening' || phase === 'closing';
       infoBtn.setAttribute('aria-pressed', String(m.showInfo));
       info.hidden = !(phase === 'opened' && m.showInfo);
-      dials.hidden = false;
+      dials.hidden = opened;
       // play / pause
       playBtn.replaceChildren(icon(m.playing ? ICONS.pause : ICONS.play), h('span', { text: m.playing ? 'Pause' : 'Play' }));
       playBtn.setAttribute('aria-label', m.playing ? 'Pause growth' : 'Play growth');

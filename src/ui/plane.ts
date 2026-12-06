@@ -74,25 +74,50 @@ export function projectOutline(plane: CutPlane, radius: number, o: OrbitCamera, 
 
 export interface CameraGoal { yaw: number; pitch: number; distance: number; target: V3; fovDeg: number }
 
+/** Fractions of the canvas covered by interface panels on each side. The geode is framed in what is left. */
+export interface Insets { left: number; right: number; top: number; bottom: number }
+export const NO_INSETS: Insets = { left: 0, right: 0, top: 0, bottom: 0 };
+
 /** Distance at which a width of `fitWidth` x box size fits a canvas of this aspect (vertical fov 35 degrees). */
 export function fitDistance(aspect: number, baseDistance: number, fitWidth: number, fovDeg = 35): number {
   const tan = Math.tan((fovDeg * Math.PI) / 360);
   return Math.max(baseDistance, fitWidth / (2 * tan * Math.max(0.2, aspect)));
 }
 
-export function exteriorGoal(sizeCm: number, aspect: number, yaw = 0.6, pitch = 0.3): CameraGoal {
-  return { yaw, pitch, distance: fitDistance(aspect, 2.3, 1.05) * sizeCm, target: [0, 0, 0], fovDeg: 35 };
+/**
+ * Frames a subject of `fitWidth` x `fitHeight` (times the box size) in the free part of the canvas: backs the camera off
+ * until it fits and moves the look-at point so the subject sits in the middle of the free rectangle.
+ */
+export function frame(
+  aspect: number, insets: Insets, baseDistance: number, fitWidth: number, fitHeight: number, target: V3, yaw: number, sizeCm: number, fovDeg = 35,
+): { distance: number; target: V3 } {
+  const tan = Math.tan((fovDeg * Math.PI) / 360);
+  const freeW = Math.max(0.2, 1 - insets.left - insets.right), freeH = Math.max(0.2, 1 - insets.top - insets.bottom);
+  const d = Math.max(baseDistance, fitWidth / (2 * tan * aspect * freeW), fitHeight / (2 * tan * freeH)) * sizeCm;
+  const visW = 2 * d * tan * aspect, visH = 2 * d * tan;
+  const cx = (insets.left - insets.right) / 2, cy = (insets.top - insets.bottom) / 2;
+  const right: V3 = [Math.cos(yaw), 0, -Math.sin(yaw)];
+  const dx = -cx * visW, dy = -cy * visH;
+  // the subject sits cx of the width to the right of the screen centre and cy of the height below it
+  return { distance: d, target: [target[0] + right[0] * dx, target[1] - dy, target[2] + right[2] * dx] };
+}
+
+export function exteriorGoal(sizeCm: number, aspect: number, yaw = 0.6, pitch = 0.3, insets: Insets = NO_INSETS): CameraGoal {
+  const f = frame(Math.max(0.2, aspect), insets, 2.3, 1.05, 1.05, [0, 0, 0], yaw, sizeCm);
+  return { yaw, pitch, distance: f.distance, target: f.target, fovDeg: 35 };
 }
 
 /** The view of the opened halves for a plane: the viewer sits on the side the cut faces point to. */
-export function halvesGoal(plane: CutPlane, sizeCm: number, aspect: number): CameraGoal {
+export function halvesGoal(plane: CutPlane, sizeCm: number, aspect: number, insets: Insets = NO_INSETS): CameraGoal {
   const h = halvesTransform(plane, 1, RENDERER_NODULE_FRACTION * sizeCm, HALVES_GAP, HALVES_UP);
   const f = h.facing;
+  const yaw = Math.atan2(f[0], f[2]);
+  const fr = frame(Math.max(0.2, aspect), insets, 2.25, 2.1, 1.1, h.hinge, yaw, sizeCm);
   return {
-    yaw: Math.atan2(f[0], f[2]),
+    yaw,
     pitch: clamp(Math.asin(clamp(f[1], -1, 1)) + 0.12, -1.2, 1.2),
-    distance: fitDistance(aspect, 2.25, 2.1) * sizeCm,
-    target: h.hinge,
+    distance: fr.distance,
+    target: fr.target,
     fovDeg: 35,
   };
 }

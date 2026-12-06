@@ -85,6 +85,19 @@ describe('camera views', () => {
     expect(fitDistance(0.46, 2.25, 2.1)).toBeGreaterThan(fitDistance(1.6, 2.25, 2.1) * 2);
     expect(exteriorGoal(16, 0.46).distance).toBeGreaterThan(exteriorGoal(16, 1.6).distance);
   });
+  it('frames the subject in the free part of the canvas, away from panels', () => {
+    const full = exteriorGoal(16, 1.6, 0, 0);
+    const left = exteriorGoal(16, 1.6, 0, 0, { left: 0.3, right: 0, top: 0, bottom: 0 });
+    // yaw 0: camera right is +X; panel on the left pushes the subject right, so the camera looks left of it
+    expect(left.target[0]).toBeLessThan(full.target[0]);
+    expect(left.distance).toBeGreaterThanOrEqual(full.distance);
+    const bottom = exteriorGoal(16, 1.6, 0, 0, { left: 0, right: 0, top: 0, bottom: 0.3 });
+    expect(bottom.target[1]).toBeLessThan(full.target[1]);
+    const halves = halvesGoal({ normal: [1, 0, 0], offset: 0 }, 16, 1.6, { left: 0, right: 0.3, top: 0, bottom: 0 });
+    const plain = halvesGoal({ normal: [1, 0, 0], offset: 0 }, 16, 1.6);
+    expect(halves.distance).toBeGreaterThan(plain.distance);
+    expect(halves.target[0]).toBeGreaterThan(plain.target[0]);
+  });
   it('interpolates angles the short way and eases between 0 and 1', () => {
     expect(shortestAngle(3, -3)).toBeCloseTo(2 * Math.PI - 6, 9);
     const a = exteriorGoal(16, 1.6, 3.0), b = { ...a, yaw: -3.0 };

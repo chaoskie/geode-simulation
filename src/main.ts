@@ -23,14 +23,17 @@ function fatal(msg: string) {
   document.getElementById('fatal')!.classList.add('show');
 }
 
-const mirrorOffscreen = async (renderer: Renderer, canvas: HTMLCanvasElement) => {
+const mirrorOffscreen = async (renderer: Renderer, canvas: HTMLCanvasElement, paused: () => boolean) => {
   // Offscreen mode (headless captures) never presents to the canvas, so paint read back frames onto it with a 2D
   // context. Only for automated screenshots of the interface; a normal browser presents directly.
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   for (;;) {
-    const { width, height, data } = await renderer.capture();
-    if (canvas.width === width && canvas.height === height) ctx.putImageData(new ImageData(data, width, height), 0, 0);
+    try {
+      if (paused()) throw new Error('swapping simulations');
+      const { width, height, data } = await renderer.capture();
+      if (canvas.width === width && canvas.height === height) ctx.putImageData(new ImageData(data, width, height), 0, 0);
+    } catch { /* nothing to draw yet */ }
     await new Promise((r) => setTimeout(r, 120));
   }
 };
@@ -130,10 +133,16 @@ async function boot() {
   const presetQ = q.get('preset');
   if (chrome) {
     const backdrops = new Map<TestVariant, SimGpuState>();
+    let swapping = false;
     const engine: Engine = {
       gpu, renderer, canvas,
       presets: () => presetIds().map(getPreset),
-      loadSim,
+      // The old simulation is destroyed before the new one exists, so no frame may draw the old buffers meanwhile.
+      async loadSim(preset, seed, overrides) {
+        swapping = true;
+        renderer.stop();
+        try { return await loadSim(preset, seed, overrides); } finally { swapping = false; renderer.start(); }
+      },
       sim: () => app.sim,
       showBackdrop(variant) {
         app.sim?.dispose(); app.sim = null;
@@ -144,7 +153,7 @@ async function boot() {
         renderer.setState(st);
       },
     };
-    if (q.get('offscreen') === '1') void mirrorOffscreen(renderer, canvas);
+    if (q.get('offscreen') === '1') void mirrorOffscreen(renderer, canvas, () => swapping);
     startUi(engine, { start: q.get('start'), seed });
     return;
   }
