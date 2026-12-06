@@ -337,3 +337,14 @@ New look `thunderegg` (red-brown host, blue-grey and white bands) and the views 
 | bands 2000 yr, pulse low 0.1, darker host `[0.3, 0.1, 0.06]`, `bandClear` `[0.26, 0.33, 0.5]` | 0.275 | 0.453 | bands follow the star walls; the score does not move (the black background and the photo's hand dominate the features) |
 
 What reads as a thunderegg: the star outline in a red-brown host, banded blue-grey and white agate following the star walls, a drusy centre. What does not: the star points are narrow where ref-26 has wide angular wedges; the horizontal bands of ref-30 show only as faint contour lines in the bottom lobes; no matrix islands inside the core; the saw cut keeps a pale rind of the wall. Images: `hillclimb/runs/look/th4/thunderegg-face.png` and `thunderegg-saw.png` (gitignored).
+
+## Cycles match 4: calcite as exact crystals in the Cycles builder
+
+`tools/blender/build_geode.py` now builds calcite crystals (kind 1 rhombohedron, kind 2 scalenohedron with the truncating cap) as their exact polyhedra from the faces of `crystalShape.ts`, clipped by the cut and the wall like quartz, with a Glass BSDF at `calciteIor`, absorption `calciteSigma` and a grey volume scatter of `calciteMilk * 0.5` per cm, all read from the export's look. Their cells leave the body volume (the white scattering model, albedo 0.94, only remains for calcite cells that no crystal claims). Same exports, CPU, 1280x720, 128 spp, `--dispersion none`.
+
+| | Cycles distance parana / morocco | Cycles time parana / morocco |
+|---|---|---|
+| before (calcite as white body volume) | 0.1391 / 0.0742 | |
+| after (exact calcite crystals) | 0.1312 / 0.0764 | 1837 s / 894 s |
+
+Parana (36 and 37 calcite crystals per half) improves by 5.7 percent: the pale blobs are gone, calcite reads as separate clear crystals with facets. Moroccan grows 3 and 6 calcite crystals only (42 cells); its change (+3 percent) is render noise and the region around those few crystals. Open: the milk scale (0.5 per cm) is an estimate, the per-crystal 0.7 to 1.3 absorption scatter of the web is not reproduced, and calcite against quartz overlaps it as two glass objects.
