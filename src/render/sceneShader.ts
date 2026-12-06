@@ -1,0 +1,714 @@
+// The one ray marcher: fullscreen fragment shader rendering rock, agate, crystals, water and the cut.
+// Units: cells, grid centred at the origin ("local" = the frame of one half before it is moved by the book opening).
+import { crystalShapeWgsl } from '../sim/crystalShape';
+
+export const UNIFORM_VEC4S = 27;
+
+export function sceneWgsl(): string {
+  return /* wgsl */ `
+${crystalShapeWgsl()}
+
+struct Uniforms {
+  camPos: vec4f, camR: vec4f, camU: vec4f, camF: vec4f,
+  proj: vec4f,    // tanHalfFov * aspect, tanHalfFov, width, height
+  grid: vec4f,    // n, cm per cell, total years, timeline samples
+  cut: vec4f,     // plane normal (xyz), offset in cells
+  cutP: vec4f,    // style (0 none, 1 crack, 2 saw), open, fracture amplitude (cells), water enabled
+  hinge: vec4f,   // xyz in cells
+  rtA0: vec4f, rtA1: vec4f, rtA2: vec4f,   // rows of the world to local rotation of half A
+  rtB0: vec4f, rtB1: vec4f, rtB2: vec4f,
+  extA: vec4f, extB: vec4f, rust: vec4f, cela: vec4f, host: vec4f,
+  amethyst: vec4f, smoky: vec4f,
+  bandClear: vec4f, bandMilky: vec4f,
+  misc: vec4f,    // silica clear, silica milky, agate depth cm, exposure
+  misc2: vec4f,   // sparkle, exterior roughness, time, unused
+  bg: vec4f,
+}
+@group(0) @binding(0) var<uniform> U: Uniforms;
+@group(0) @binding(1) var<storage, read> cells: array<u32>;
+@group(0) @binding(2) var<storage, read> bornBuf: array<f32>;
+@group(0) @binding(3) var<storage, read> cr: array<f32>;
+@group(0) @binding(4) var timelineTex: texture_2d<f32>;
+@group(0) @binding(5) var dfTex: texture_3d<f32>;
+@group(0) @binding(6) var dfSamp: sampler;
+
+const PI = 3.14159265;
+const NQ = vec3f(1.5525, 1.5460, 1.5421);   // quartz ordinary index at 450, 550, 650 nm
+const N_WATER = 1.333;
+
+var<private> gRt0: vec3f;
+var<private> gRt1: vec3f;
+var<private> gRt2: vec3f;
+var<private> gSide: f32;       // +1 half A, -1 half B, 0 whole geode
+var<private> gWater: bool;
+
+fn toLocal(d: vec3f) -> vec3f { return vec3f(dot(gRt0, d), dot(gRt1, d), dot(gRt2, d)); }
+fn toWorld(d: vec3f) -> vec3f { return gRt0 * d.x + gRt1 * d.y + gRt2 * d.z; }
+
+// ---------- noise ----------
+fn h31(p: vec3f) -> f32 {
+  var q = fract(p * 0.1031);
+  q += dot(q, q.zyx + 31.32);
+  return fract((q.x + q.y) * q.z);
+}
+fn h33(p: vec3f) -> vec3f {
+  var q = fract(p * vec3f(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yxz + 33.33);
+  return fract((q.xxy + q.yxx) * q.zyx);
+}
+fn vnoise(p: vec3f) -> f32 {
+  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);
+  let a = h31(i); let b = h31(i + vec3f(1, 0, 0)); let c = h31(i + vec3f(0, 1, 0)); let d = h31(i + vec3f(1, 1, 0));
+  let e = h31(i + vec3f(0, 0, 1)); let g = h31(i + vec3f(1, 0, 1)); let h = h31(i + vec3f(0, 1, 1)); let k = h31(i + vec3f(1, 1, 1));
+  return mix(mix(mix(a, b, u.x), mix(c, d, u.x), u.y), mix(mix(e, g, u.x), mix(h, k, u.x), u.y), u.z);
+}
+fn fbm3(p: vec3f) -> f32 { return 0.5 * vnoise(p) + 0.3 * vnoise(p * 2.03 + 7.1) + 0.2 * vnoise(p * 4.1 + 3.3); }
+
+// ---------- studio light (camera relative, procedural) ----------
+fn keyW() -> vec3f { return normalize(-U.camR.xyz * 0.5 + U.camU.xyz * 0.85 - U.camF.xyz * 0.45); }
+fn fillW() -> vec3f { return normalize(U.camR.xyz * 0.9 + U.camU.xyz * 0.1 - U.camF.xyz * 0.55); }
+fn rimW() -> vec3f { return normalize(U.camU.xyz * 0.35 + U.camF.xyz * 0.9 - U.camR.xyz * 0.25); }
+fn softbox(d: vec3f, c: vec3f, rad: f32, soft: f32) -> f32 {
+  return smoothstep(cos(rad + soft), cos(max(rad - soft, 0.01)), dot(d, c));
+}
+fn envW(d: vec3f, rough: f32) -> vec3f {
+  let up = dot(d, U.camU.xyz);
+  var c = mix(vec3f(0.03, 0.031, 0.036), vec3f(0.2, 0.21, 0.235), smoothstep(-0.8, 0.9, up));
+  let s = 0.05 + rough * 0.9;
+  let k = 1.0 / (1.0 + rough * 5.0);
+  c += vec3f(8.0, 7.7, 7.2) * softbox(d, keyW(), 0.42, s) * k;
+  c += vec3f(2.6, 2.9, 3.2) * softbox(d, fillW(), 0.5, s) * k;
+  c += vec3f(5.0, 5.2, 5.6) * softbox(d, rimW(), 0.25, s) * k;
+  return c;
+}
+fn irradiance(n: vec3f, keyVis: f32, ao: f32) -> vec3f {
+  let up = dot(n, U.camU.xyz);
+  let amb = mix(vec3f(0.1, 0.1, 0.115), vec3f(0.27, 0.28, 0.31), 0.5 + 0.5 * up) * ao;
+  let key = vec3f(1.0, 0.97, 0.92) * (max(dot(n, keyW()), 0.0) * 3.6) * keyVis;
+  let fill = vec3f(0.85, 0.92, 1.0) * (max(dot(n, fillW()) * 0.8 + 0.2, 0.0) * 1.1) * mix(ao, 1.0, 0.3);
+  let rim = vec3f(1.0) * (max(dot(n, rimW()), 0.0) * 0.8) * ao;
+  return amb + key + fill + rim;
+}
+
+fn fresnelDiel(cosI: f32, eta: f32) -> f32 { // eta = n_incident / n_transmitted
+  let sinT2 = eta * eta * (1.0 - cosI * cosI);
+  if (sinT2 >= 1.0) { return 1.0; }
+  let cosT = sqrt(1.0 - sinT2);
+  let rs = (eta * cosI - cosT) / (eta * cosI + cosT);
+  let rp = (cosI - eta * cosT) / (cosI + eta * cosT);
+  return 0.5 * (rs * rs + rp * rp);
+}
+
+// ---------- grid access ----------
+fn dfS(p: vec3f) -> vec4f {
+  return textureSampleLevel(dfTex, dfSamp, (p + U.grid.x * 0.5) / U.grid.x, 0.0);
+}
+fn cellAt(ip: vec3i) -> u32 {
+  let n = i32(U.grid.x);
+  if (any(ip < vec3i(0)) || any(ip >= vec3i(n))) { return 8u; }
+  return cells[u32(ip.x + n * (ip.y + n * ip.z))];
+}
+fn cellIdx(ip: vec3i) -> u32 {
+  let n = i32(U.grid.x);
+  return u32(ip.x + n * (ip.y + n * ip.z));
+}
+
+fn microDisp(p: vec3f, ext: f32) -> f32 {
+  let amp = mix(0.12, 0.85 * U.misc2.y, ext);
+  let a = vnoise(p * 0.30); let b = vnoise(p * 0.85 + 13.0);
+  return amp * (a + 0.45 * b - 0.72);
+}
+
+fn fracDisp(p: vec3f) -> f32 {
+  let n = U.cut.xyz;
+  let pp = p - n * dot(p, n);
+  return U.cutP.z * ((vnoise(pp * 0.09) - 0.5) * 1.4 + (vnoise(pp * 0.4 + 5.0) - 0.5) * 0.6 + (vnoise(pp * 1.7 + 9.0) - 0.5) * 0.2);
+}
+// >= 0 inside the kept half space (the distance to the cut surface is |value| when it is near)
+fn clipFn(p: vec3f) -> f32 {
+  if (gSide == 0.0) { return 1e4; }
+  let dn = dot(p, U.cut.xyz) - U.cut.w;
+  var d = dn;
+  if (U.cutP.x < 1.5) {
+    let m = U.cutP.z * 1.3 + 0.5;
+    if (abs(dn) < m + 0.5) { d = dn - fracDisp(p); } else { d = dn - sign(dn) * m; }
+  }
+  return gSide * d;
+}
+// flat field for occlusion queries (distance to solids, with the cut half space removed)
+fn fieldFlat(p: vec3f) -> f32 {
+  let s = dfS(p).x;
+  if (gSide == 0.0) { return s; }
+  return max(s, -(gSide * (dot(p, U.cut.xyz) - U.cut.w)));
+}
+
+// ---------- materials ----------
+struct MatS { mat: u32, crystal: u32, born: f32 }
+fn gatherMat(p: vec3f) -> MatS {
+  let q = p + U.grid.x * 0.5 - 0.5;
+  let i0 = vec3i(floor(q));
+  let f = q - floor(q);
+  var acc = array<f32, 9>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  var bsum = 0.0; var bw = 0.0; var qw = 0.0; var cid = 0u;
+  for (var c = 0; c < 8; c++) {
+    let o = vec3i(c & 1, (c >> 1) & 1, (c >> 2) & 1);
+    let w = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1) * select(1.0 - f.z, f.z, o.z == 1);
+    let ip = i0 + o;
+    let cv = cellAt(ip);
+    let m = cv & 255u;
+    acc[m] += w;
+    if (m >= 2u && m <= 6u) {
+      let b = bornBuf[cellIdx(ip)];
+      if (b >= 0.0) { bsum += w * b; bw += w; }
+    }
+    if (m == 5u && w > qw) { qw = w; cid = cv >> 8u; }
+  }
+  var best = 0u; var bv = -1.0;
+  for (var m = 0u; m < 9u; m++) { if (acc[m] > bv) { bv = acc[m]; best = m; } }
+  var r: MatS;
+  r.mat = best; r.crystal = cid; r.born = select(-1.0, bsum / max(bw, 1e-4), bw > 1e-4);
+  return r;
+}
+
+struct TL { a: vec4f, b: vec4f }
+fn timelineAt(born: f32) -> TL {
+  let S = i32(U.grid.w);
+  let x = clamp(born / U.grid.z, 0.0, 1.0) * f32(S - 1);
+  let i0 = i32(floor(x)); let i1 = min(i0 + 1, S - 1); let f = x - floor(x);
+  var r: TL;
+  r.a = mix(textureLoad(timelineTex, vec2i(i0, 0), 0), textureLoad(timelineTex, vec2i(i1, 0), 0), f);
+  r.b = mix(textureLoad(timelineTex, vec2i(i0, 1), 0), textureLoad(timelineTex, vec2i(i1, 1), 0), f);
+  return r;
+}
+
+struct Med { alb: vec3f, ss: f32, sa: vec3f }   // albedo, scattering per cm, absorption per cm
+fn agateMedium(born: f32, mat: u32) -> Med {
+  let tl = timelineAt(born);
+  let milky = smoothstep(U.misc.x, U.misc.y, tl.a.y);
+  var m: Med;
+  var alb = mix(U.bandClear.rgb, U.bandMilky.rgb, milky);
+  let pig = tl.b.z;
+  let iron = mix(vec3f(0.72, 0.42, 0.1), vec3f(0.6, 0.11, 0.05), tl.b.y);
+  alb = mix(alb, iron, clamp(pig * 0.9, 0.0, 1.0));
+  alb *= 1.0 - 0.8 * clamp(tl.a.w / 25.0, 0.0, 1.0);
+  m.alb = alb;
+  m.ss = mix(1.6, 20.0, milky) * select(1.0, 1.4, mat == 4u) + pig * 8.0;
+  m.sa = vec3f(0.1) + pig * vec3f(0.5, 1.5, 3.2);
+  return m;
+}
+
+fn crystalSigma(cid: u32) -> vec3f {
+  let chem = bitcast<u32>(cr[cid * 16u + 12u]);
+  let fe = f32(chem & 255u) / 255.0; let al = f32((chem >> 8u) & 255u) / 255.0; let dose = f32(chem >> 24u) / 255.0;
+  return U.amethyst.rgb * (fe * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
+}
+
+// ---------- occlusion ----------
+fn ambientOcc(p: vec3f, n: vec3f) -> f32 {
+  var occ = 0.0; var wsum = 0.0;
+  for (var i = 0; i < 5; i++) {
+    let d = 1.0 + 3.2 * f32(i) * f32(i) * 0.5 + 2.0 * f32(i);
+    let phi = fieldFlat(p + n * d);
+    let w = 1.0 / (1.0 + 0.6 * f32(i));
+    occ += w * clamp((d - max(phi, 0.0)) / d, 0.0, 1.0);
+    wsum += w;
+  }
+  return clamp(1.0 - 1.15 * occ / wsum, 0.04, 1.0);
+}
+fn softShadow(p: vec3f, l: vec3f) -> f32 {
+  var res = 1.0; var t = 0.6;
+  for (var i = 0; i < 28; i++) {
+    let phi = fieldFlat(p + l * t);
+    if (phi < 0.02) { return 0.0; }
+    res = min(res, 7.0 * phi / t);
+    t += clamp(phi * 0.9, 0.4, 7.0);
+    if (t > 90.0) { break; }
+  }
+  return smoothstep(0.0, 1.0, res);
+}
+// how open the view is in direction d (0 blocked, 1 free)
+fn visDir(p: vec3f, d: vec3f) -> f32 {
+  var v = 1.0;
+  for (var i = 0; i < 4; i++) {
+    let t = 1.5 + 3.5 * f32(i * i) * 0.6 + 2.0 * f32(i);
+    let phi = fieldFlat(p + d * t);
+    v = min(v, clamp(phi / (0.45 * t), 0.0, 1.0));
+  }
+  return v;
+}
+
+// ---------- crystals ----------
+fn qzRayN(ro: vec3f, rd: vec3f, sizes: vec3f) -> vec4f {
+  var t0 = -1e30; var t1 = 1e30; var f0 = 0.0; var f1 = 0.0;
+  for (var i = 0u; i < QZ_FACES; i++) {
+    let n = QZ_N[i];
+    let d = qzSupport(QZ_FAMILY[i], sizes);
+    let dn = dot(n, rd);
+    let dist = d - dot(n, ro);
+    if (abs(dn) < 1e-8) { if (dist < 0.0) { return vec4f(1.0, -1.0, 0.0, 0.0); } continue; }
+    let t = dist / dn;
+    if (dn < 0.0) { if (t > t0) { t0 = t; f0 = f32(i); } } else { if (t < t1) { t1 = t; f1 = f32(i); } }
+  }
+  return vec4f(t0, t1, f0, f1);
+}
+fn crSeed(id: u32) -> vec3f { let b = id * 16u; return vec3f(cr[b], cr[b + 1u], cr[b + 2u]); }
+fn crQuat(id: u32) -> vec4f { let b = id * 16u; return vec4f(cr[b + 4u], cr[b + 5u], cr[b + 6u], cr[b + 7u]); }
+fn crSizes(id: u32) -> vec3f { let b = id * 16u; return vec3f(cr[b + 8u], cr[b + 9u], cr[b + 10u]); }
+
+struct CT { t: f32, n: vec3f, cid: u32 }
+// nearest crystal polyhedron entry along the ray, among the crystals owning cells next to p
+fn crystalTest(p: vec3f, rd: vec3f) -> CT {
+  var r: CT; r.t = 1e30; r.cid = 0u; r.n = vec3f(0.0);
+  let ic = vec3i(floor(p + U.grid.x * 0.5));
+  var ids = array<u32, 10>(0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
+  var cnt = 0;
+  for (var dz = -1; dz <= 1; dz++) { for (var dy = -1; dy <= 1; dy++) { for (var dx = -1; dx <= 1; dx++) {
+    let cv = cellAt(ic + vec3i(dx, dy, dz));
+    if ((cv & 255u) != 5u) { continue; }
+    let id = cv >> 8u;
+    if (id == 0u) { continue; }
+    var seen = false;
+    for (var k = 0; k < cnt; k++) { if (ids[k] == id) { seen = true; } }
+    if (!seen && cnt < 10) { ids[cnt] = id; cnt++; }
+  }}}
+  let pg = p + U.grid.x * 0.5;
+  for (var k = 0; k < cnt; k++) {
+    let id = ids[k];
+    let q = crQuat(id);
+    let ro = quatRotateInv(q, pg - crSeed(id));
+    let rdc = quatRotateInv(q, rd);
+    let h = qzRayN(ro, rdc, crSizes(id));
+    if (h.x < h.y && h.y > 0.0 && h.x > -2.5) {
+      let t = max(h.x, 0.0);
+      if (t < r.t) {
+        r.t = t; r.cid = id;
+        r.n = quatRotate(q, QZ_N[u32(h.z)]);
+      }
+    }
+  }
+  return r;
+}
+
+// ---------- marching ----------
+struct Hit { kind: u32, t: f32, p: vec3f, n: vec3f, cid: u32 }
+// kinds: 0 miss, 1 solid surface (rock, agate, cut face), 2 water surface, 3 crystal facet
+
+fn waterNormal(p: vec3f) -> vec3f {
+  let e = 1.0;
+  let g = vec3f(
+    dfS(p + vec3f(e, 0, 0)).z - dfS(p - vec3f(e, 0, 0)).z,
+    dfS(p + vec3f(0, e, 0)).z - dfS(p - vec3f(0, e, 0)).z,
+    dfS(p + vec3f(0, 0, e)).z - dfS(p - vec3f(0, 0, e)).z);
+  let l = length(g);
+  if (l < 1e-3) { return vec3f(0.0, 1.0, 0.0); }
+  return -g / l; // points toward the air
+}
+
+fn traceHalf(ro: vec3f, rd: vec3f, medium0: u32, tStart: f32) -> Hit {
+  var h: Hit; h.kind = 0u; h.t = 1e30; h.cid = 0u; h.n = vec3f(0.0); h.p = ro;
+  let hb = U.grid.x * 0.5 - 0.6;
+  let rdi = 1.0 / (rd + select(vec3f(0.0), vec3f(1e-9), abs(rd) < vec3f(1e-9)));
+  let ta = (vec3f(-hb) - ro) * rdi; let tb = (vec3f(hb) - ro) * rdi;
+  let tmn = min(ta, tb); let tmx = max(ta, tb);
+  let tEnter = max(max(tmn.x, max(tmn.y, tmn.z)), tStart);
+  let tExit = min(tmx.x, min(tmx.y, tmx.z));
+  if (tExit <= tEnter) { return h; }
+  var t = tEnter; var tPrev = t;
+  var wState = medium0;
+  var crystT = 1e30; var crystN = vec3f(0.0); var crystId = 0u;
+  var nextCheck = t;
+  for (var i = 0; i < 220; i++) {
+    if (t > tExit) { break; }
+    if (t >= crystT) {
+      h.kind = 3u; h.t = crystT; h.p = ro + rd * crystT; h.n = crystN; h.cid = crystId; return h;
+    }
+    let p = ro + rd * t;
+    let s = dfS(p);
+    if (gWater) {
+      let w = select(0u, 1u, s.z > 0.5);
+      if (w != wState) {
+        var a = tPrev; var b = t;
+        for (var k = 0; k < 7; k++) {
+          let m = 0.5 * (a + b);
+          let wm = select(0u, 1u, dfS(ro + rd * m).z > 0.5);
+          if (wm == wState) { a = m; } else { b = m; }
+        }
+        h.kind = 2u; h.t = b; h.p = ro + rd * b; h.n = waterNormal(h.p);
+        return h;
+      }
+    }
+    var phi = s.x;
+    if (phi < 2.5) { phi -= microDisp(p, s.y); }
+    if (phi < 1.5 && t >= nextCheck) {
+      let ct = crystalTest(p, rd);
+      if (ct.cid != 0u && ct.t + t < crystT) {
+        let hp = ro + rd * (t + ct.t);
+        if (clipFn(hp) > -0.25) { crystT = t + ct.t; crystN = ct.n; crystId = ct.cid; }
+      }
+      nextCheck = t + 0.7;
+    }
+    let c = clipFn(p);
+    let F = max(phi, -c);
+    if (F < 0.02 + 0.0007 * t) { h.kind = 1u; h.t = t; h.p = p; return h; }
+    tPrev = t;
+    t += max(F * 0.8, 0.012);
+    t = min(t, crystT);
+  }
+  return h;
+}
+
+fn phiDisp(p: vec3f) -> f32 {
+  let s = dfS(p);
+  return s.x - microDisp(p, s.y);
+}
+fn gradPhi(p: vec3f) -> vec3f {
+  let e = 0.45;
+  let k0 = vec3f(1.0, -1.0, -1.0); let k1 = vec3f(-1.0, -1.0, 1.0); let k2 = vec3f(-1.0, 1.0, -1.0); let k3 = vec3f(1.0, 1.0, 1.0);
+  return normalize(k0 * phiDisp(p + k0 * e) + k1 * phiDisp(p + k1 * e) + k2 * phiDisp(p + k2 * e) + k3 * phiDisp(p + k3 * e));
+}
+
+// ---------- shading ----------
+fn exteriorAlbedo(p: vec3f) -> vec3f {
+  let n1 = vnoise(p * 0.07);
+  let n2 = fbm3(p * 0.33);
+  var c = mix(U.extA.rgb, U.extB.rgb, smoothstep(0.3, 0.7, n1));
+  c *= 0.62 + 0.9 * n2;
+  let pit = smoothstep(0.58, 0.72, vnoise(p * 0.9 + 4.0));
+  c = mix(c, c * 0.3, pit * 0.8);
+  let rustM = smoothstep(0.55, 0.78, vnoise(p * 0.16 + 9.0));
+  c = mix(c, U.rust.rgb * (0.7 + 0.6 * n2), rustM * 0.55);
+  return c;
+}
+fn bumpNormal(p: vec3f, n: vec3f, amt: f32) -> vec3f {
+  let e = 0.35;
+  let g = vec3f(
+    fbm3((p + vec3f(e, 0, 0)) * 0.5) - fbm3((p - vec3f(e, 0, 0)) * 0.5),
+    fbm3((p + vec3f(0, e, 0)) * 0.5) - fbm3((p - vec3f(0, e, 0)) * 0.5),
+    fbm3((p + vec3f(0, 0, e)) * 0.5) - fbm3((p - vec3f(0, 0, e)) * 0.5));
+  let gt = g - n * dot(g, n);
+  return normalize(n - gt * amt);
+}
+
+struct Lit { E: vec3f, keyVis: f32, ao: f32 }
+fn lightAt(p: vec3f, n: vec3f, withShadow: bool) -> Lit {
+  var l: Lit;
+  let pn = p + n * 0.7;
+  l.ao = ambientOcc(pn, n);
+  l.keyVis = 1.0;
+  if (withShadow) { l.keyVis = softShadow(pn, toLocal(keyW())); }
+  l.E = irradiance(toWorld(n), l.keyVis, l.ao);
+  return l;
+}
+
+fn specularTerm(p: vec3f, n: vec3f, rd: vec3f, rough: f32, f0: f32, lit: Lit) -> vec3f {
+  let cosI = clamp(-dot(rd, n), 0.0, 1.0);
+  let F = f0 + (1.0 - f0) * pow(1.0 - cosI, 5.0);
+  let r = reflect(rd, n);
+  let vis = visDir(p + n * 0.7, r);
+  let occ = vis * mix(lit.ao, 1.0, 0.5 * lit.keyVis);
+  return envW(toWorld(r), rough) * F * occ;
+}
+
+fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32) -> vec3f {
+  let crack = U.cutP.x < 1.5;
+  var n = nOut;
+  var rough = 0.03;
+  if (crack) {
+    // conchoidal fracture: slope from the displacement field plus fine grain
+    let e = 0.5;
+    let g = vec3f(fracDisp(p + vec3f(e, 0, 0)) - fracDisp(p - vec3f(e, 0, 0)), fracDisp(p + vec3f(0, e, 0)) - fracDisp(p - vec3f(0, e, 0)), fracDisp(p + vec3f(0, 0, e)) - fracDisp(p - vec3f(0, 0, e)));
+    let gt = g - U.cut.xyz * dot(g, U.cut.xyz);
+    n = normalize(nOut - gSide * gt * 0.9);
+    n = bumpNormal(p * 1.7, n, 0.55);
+    rough = 0.35;
+  }
+  let sm = gatherMat(p - nOut * 0.3);
+  let lit = lightAt(p, n, true);
+  let E = lit.E / PI;
+  var col = vec3f(0.0);
+  var f0 = 0.04;
+  let cmCell = U.grid.y;
+  let dirIn = refract(rd, n, 1.0 / 1.53);
+  let din = select(normalize(dirIn), -n, dot(dirIn, dirIn) < 0.1);
+  if (sm.mat == 3u || sm.mat == 4u || sm.mat == 2u || sm.mat == 5u || sm.mat == 6u) {
+    var T = vec3f(1.0); var rad = vec3f(0.0);
+    let steps = 7;
+    let totalCm = select(U.misc.z, U.misc.z * 0.5, sm.mat == 2u);
+    let dtCm = totalCm / f32(steps);
+    let dtCells = dtCm / cmCell;
+    var alive = true;
+    for (var i = 0; i < steps; i++) {
+      if (!alive) { break; }
+      let q = p + din * (f32(i) + 0.5) * dtCells;
+      let m = gatherMat(q);
+      var med: Med;
+      if (m.mat == 3u || m.mat == 4u) {
+        med = agateMedium(m.born, m.mat);
+      } else if (m.mat == 2u) {
+        med.alb = U.cela.rgb; med.ss = 60.0; med.sa = vec3f(2.0);
+      } else if (m.mat == 5u || m.mat == 6u) {
+        med.alb = vec3f(0.9, 0.9, 0.92); med.ss = select(3.0, 12.0, crack);
+        med.sa = select(vec3f(0.05), crystalSigma(m.crystal), m.mat == 5u);
+      } else {
+        // host rock or void: opaque backing
+        let hostA = U.host.rgb * (0.6 + 0.8 * fbm3(q * 0.4));
+        rad += T * hostA * E * 0.9;
+        T = vec3f(0.0); alive = false;
+        continue;
+      }
+      let scat = 1.0 - exp(-med.ss * dtCm);
+      rad += T * med.alb * E * scat;
+      T *= exp(-(vec3f(med.ss) * 0.5 + med.sa) * dtCm);
+    }
+    rad += T * 0.35 * E;
+    col = rad;
+    f0 = select(0.045, 0.04, sm.mat == 5u);
+  } else {
+    // host rock (or anything else): a matte speckled rock
+    let sp = fbm3(p * 0.7);
+    let speck = smoothstep(0.55, 0.75, vnoise(p * 1.9 + 2.0));
+    var a = U.host.rgb * (0.55 + 0.9 * sp);
+    a = mix(a, a * 0.35, speck * 0.6);
+    col = a * E;
+    f0 = 0.03;
+    rough = select(0.7, 0.8, crack);
+  }
+  col += specularTerm(p, n, rd, rough, f0, lit) * select(1.0, 0.6, crack);
+  return col;
+}
+
+fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
+  let sm = gatherMat(p - n * 0.6);
+  let lit = lightAt(p, n, true);
+  var alb = vec3f(0.8);
+  var f0 = 0.04;
+  var rough = 0.25;
+  if (sm.mat == 3u || sm.mat == 4u) {
+    let med = agateMedium(sm.born, sm.mat);
+    alb = mix(med.alb, vec3f(0.85), 0.35 + 0.4 * smoothstep(0.0, 10.0, med.ss));
+  } else if (sm.mat == 5u) {
+    alb = mix(vec3f(0.75), exp(-crystalSigma(sm.crystal) * 0.3), 0.7);
+    rough = 0.1;
+  } else if (sm.mat == 2u) {
+    alb = U.cela.rgb;
+  } else if (sm.mat == 6u) {
+    alb = vec3f(0.88);
+  } else {
+    alb = U.host.rgb;
+  }
+  if (nMed > 1.1) { f0 = 0.002; }
+  var col = alb * lit.E / PI;
+  col += specularTerm(p, n, rd, rough, f0, lit);
+  return col;
+}
+
+fn shadeExterior(p: vec3f, nG: vec3f, rd: vec3f) -> vec3f {
+  let n = bumpNormal(p, nG, 0.7 * U.misc2.y);
+  let alb = exteriorAlbedo(p);
+  let lit = lightAt(p, n, true);
+  var col = alb * lit.E / PI;
+  col += specularTerm(p, n, rd, 0.7, 0.035, lit) * 0.5;
+  return col;
+}
+
+fn shadeSolid(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
+  let p = h.p;
+  let s = dfS(p);
+  let phi = s.x - microDisp(p, s.y);
+  let c = clipFn(p);
+  let isCut = gSide != 0.0 && (-c) >= phi - 0.1;
+  if (isCut) {
+    var nOut = -gSide * U.cut.xyz;
+    return shadeCutFace(p, nOut, rd, nMed);
+  }
+  var n = gradPhi(p);
+  if (dot(n, rd) > 0.0) { n = -n; }
+  if (s.y > 0.5) { return shadeExterior(p, n, rd); }
+  return shadeCavityWall(p, n, rd, nMed);
+}
+
+fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
+  let id = h.cid;
+  let seed = crSeed(id); let q = crQuat(id); let sizes = crSizes(id);
+  var nH = h.n;
+  if (dot(nH, rd) > 0.0) { nH = -nH; }
+  let sigma = crystalSigma(id);
+  let cmCell = U.grid.y;
+  let lit = lightAt(h.p, nH, true);
+  let cosI = clamp(-dot(rd, nH), 0.02, 1.0);
+
+  // reflection off the facet
+  let refl = reflect(rd, nH);
+  let vR = visDir(h.p + nH * 0.6, refl);
+  var glintD = normalize(rimW() * 0.7 + keyW() * 0.7 + (h33(vec3f(f32(id), 1.0, 2.0)) - 0.5) * 1.6);
+  let rw = toWorld(refl);
+  let glint = pow(max(dot(rw, glintD), 0.0), 700.0) * 60.0 * U.misc2.x;
+  let Fg = fresnelDiel(cosI, nMed / NQ.y);
+  var col = (envW(rw, 0.03) * vR + vec3f(glint) * vR) * Fg;
+
+  // light the wall behind the crystal gives to its interior
+  let cAxis = quatRotate(q, vec3f(0.0, 0.0, 1.0));
+  let wallE = irradiance(toWorld(cAxis), lit.keyVis, lit.ao) / PI;
+  let wallRad = vec3f(0.82, 0.8, 0.82) * wallE;
+  let neigh = wallRad * 0.5 * exp(-sigma * 0.25);
+
+  let pg = h.p + U.grid.x * 0.5;
+  var trans = vec3f(0.0);
+  for (var c = 0; c < 3; c++) {
+    let ior = NQ[c];
+    let Fc = fresnelDiel(cosI, nMed / ior);
+    let rt = refract(rd, nH, nMed / ior);
+    var dir = quatRotateInv(q, rt);
+    var pos = quatRotateInv(q, pg - seed);
+    var T = 1.0 - Fc;
+    var rad = 0.0;
+    for (var seg = 0; seg < 3; seg++) {
+      let r = qzRayN(pos + dir * 0.004, dir, sizes);
+      if (!(r.x < r.y) || r.y <= 0.0) { break; }
+      let path = r.y + 0.004;
+      T *= exp(-sigma[c] * path * cmCell);
+      let face = u32(r.w);
+      let nE = QZ_N[face];
+      let cosT = clamp(dot(dir, nE), 0.0, 1.0);
+      let Fi = fresnelDiel(cosT, ior / nMed);
+      let xpos = pos + dir * r.y;
+      if (Fi < 0.999) {
+        let outC = refract(dir, -nE, ior / nMed);
+        var far = wallRad;
+        if (face != 12u) {
+          let xw = quatRotate(q, xpos) + seed - U.grid.x * 0.5;
+          let ow = quatRotate(q, outC);
+          let v = visDir(xw, ow);
+          far = envW(toWorld(ow), 0.12) * v * 0.9 + neigh * (1.0 - v);
+        }
+        rad += T * (1.0 - Fi) * far[c];
+      }
+      T *= Fi;
+      if (T < 0.01) { break; }
+      dir = reflect(dir, nE);
+      pos = xpos;
+    }
+    trans[c] = rad;
+  }
+  return col + trans;
+}
+
+fn background(rdW: vec3f) -> vec3f {
+  let up = dot(rdW, U.camU.xyz);
+  return U.bg.rgb * (1.0 + 0.8 * smoothstep(-0.5, 0.8, up));
+}
+
+fn shadeHit(h0: Hit, rd: vec3f, nMed: f32) -> vec3f {
+  if (h0.kind == 1u) { return shadeSolid(h0, rd, nMed); }
+  if (h0.kind == 3u) { return shadeCrystal(h0, rd, nMed); }
+  if (h0.kind == 2u) {
+    // water surface: Fresnel reflection plus the refracted view under water
+    var n = h0.n;
+    if (dot(n, rd) > 0.0) { n = -n; }
+    let cosI = clamp(-dot(rd, n), 0.02, 1.0);
+    let F = fresnelDiel(cosI, 1.0 / N_WATER);
+    let r = reflect(rd, n);
+    var col = envW(toWorld(r), 0.02) * F * visDir(h0.p + n * 0.6, r);
+    let rt = refract(rd, n, 1.0 / N_WATER);
+    let h2 = traceHalf(h0.p + rt * 0.08, rt, 1u, 0.0);
+    if (h2.kind == 1u) { col += (1.0 - F) * shadeSolid(h2, rt, N_WATER); }
+    else if (h2.kind == 3u) { col += (1.0 - F) * shadeCrystal(h2, rt, N_WATER); }
+    else if (h2.kind == 2u) { col += (1.0 - F) * 0.2 * envW(toWorld(reflect(rt, -h2.n)), 0.3); }
+    return col;
+  }
+  return vec3f(0.0);
+}
+
+struct VOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
+@vertex fn vs(@builtin(vertex_index) i: u32) -> VOut {
+  var o: VOut;
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+  o.pos = vec4f(p * 2.0 - 1.0, 0.0, 1.0);
+  o.uv = vec2f(p.x, 1.0 - p.y);
+  return o;
+}
+
+fn setFrame(which: u32) {
+  if (which == 0u) { gRt0 = vec3f(1, 0, 0); gRt1 = vec3f(0, 1, 0); gRt2 = vec3f(0, 0, 1); gSide = 0.0; }
+  else if (which == 1u) { gRt0 = U.rtA0.xyz; gRt1 = U.rtA1.xyz; gRt2 = U.rtA2.xyz; gSide = 1.0; }
+  else { gRt0 = U.rtB0.xyz; gRt1 = U.rtB1.xyz; gRt2 = U.rtB2.xyz; gSide = -1.0; }
+}
+
+@fragment fn fs(in: VOut) -> @location(0) vec4f {
+  let ndc = vec2f(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
+  let rdW = normalize(U.camF.xyz + U.camR.xyz * ndc.x * U.proj.x + U.camU.xyz * ndc.y * U.proj.y);
+  let roW = U.camPos.xyz;
+  var col = background(rdW);
+  gWater = U.cutP.w > 0.5;
+  if (U.cutP.x < 0.5) {
+    setFrame(0u);
+    let h = traceHalf(roW, rdW, 0u, 0.0);
+    if (h.kind != 0u) { col = shadeHit(h, rdW, 1.0); }
+  } else {
+    let hp = U.hinge.xyz;
+    setFrame(1u);
+    let roA = vec3f(dot(gRt0, roW - hp), dot(gRt1, roW - hp), dot(gRt2, roW - hp)) + hp;
+    let rdA = toLocal(rdW);
+    let hA = traceHalf(roA, rdA, 0u, 0.0);
+    setFrame(2u);
+    let roB = vec3f(dot(gRt0, roW - hp), dot(gRt1, roW - hp), dot(gRt2, roW - hp)) + hp;
+    let rdB = toLocal(rdW);
+    let hB = traceHalf(roB, rdB, 0u, 0.0);
+    if (hA.kind != 0u && (hB.kind == 0u || hA.t <= hB.t)) {
+      setFrame(1u);
+      col = shadeHit(hA, rdA, 1.0);
+    } else if (hB.kind != 0u) {
+      col = shadeHit(hB, rdB, 1.0);
+    }
+  }
+  return vec4f(col, 1.0);
+}
+`;
+}
+
+/** Tone mapping and output: AgX (as in three.js, after Filament and Blender), sRGB encode, tiny dither. */
+export const PRESENT_WGSL = /* wgsl */ `
+@group(0) @binding(0) var scene: texture_2d<f32>;
+@group(0) @binding(1) var samp: sampler;
+@group(0) @binding(2) var<uniform> P: vec4f; // exposure, vignette, unused, unused
+
+struct VOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
+@vertex fn vs(@builtin(vertex_index) i: u32) -> VOut {
+  var o: VOut;
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+  o.pos = vec4f(p * 2.0 - 1.0, 0.0, 1.0);
+  o.uv = vec2f(p.x, 1.0 - p.y);
+  return o;
+}
+
+fn agxContrast(x: vec3f) -> vec3f {
+  let x2 = x * x; let x4 = x2 * x2;
+  return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+}
+fn agx(c0: vec3f) -> vec3f {
+  let toRec2020 = mat3x3f(vec3f(0.6274, 0.0691, 0.0164), vec3f(0.3293, 0.9195, 0.0880), vec3f(0.0433, 0.0113, 0.8956));
+  let fromRec2020 = mat3x3f(vec3f(1.6605, -0.1246, -0.0182), vec3f(-0.5876, 1.1329, -0.1006), vec3f(-0.0728, -0.0083, 1.1187));
+  let inset = mat3x3f(vec3f(0.856627153315983, 0.0951212405381588, 0.0482516061458583), vec3f(0.137318972929847, 0.761241990602591, 0.101439036467562), vec3f(0.11189821299995, 0.0767994186031903, 0.811302368396859));
+  let outset = mat3x3f(vec3f(1.1271005818144368, -0.1413297634984383, -0.14132976349843826), vec3f(-0.11060664309660323, 1.157823702216272, -0.11060664309660294), vec3f(-0.016493938717834573, -0.016493938717834257, 1.2519364065950405));
+  let minEv = -12.47393; let maxEv = 4.026069;
+  var c = inset * (toRec2020 * c0);
+  c = log2(max(c, vec3f(1e-10)));
+  c = clamp((c - minEv) / (maxEv - minEv), vec3f(0.0), vec3f(1.0));
+  c = agxContrast(c);
+  c = outset * c;
+  c = pow(max(c, vec3f(0.0)), vec3f(2.2));
+  c = fromRec2020 * c;
+  return clamp(c, vec3f(0.0), vec3f(1.0));
+}
+fn srgb(c: vec3f) -> vec3f {
+  return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, 12.92 * c, c <= vec3f(0.0031308));
+}
+@fragment fn fs(in: VOut) -> @location(0) vec4f {
+  var c = textureSampleLevel(scene, samp, in.uv, 0.0).rgb * P.x;
+  let d = in.uv - 0.5;
+  c *= 1.0 - P.y * dot(d, d) * 1.6;
+  c = srgb(agx(c));
+  let n = fract(sin(dot(in.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5;
+  return vec4f(c + n / 255.0, 1.0);
+}
+`;

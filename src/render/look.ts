@@ -1,0 +1,75 @@
+// Render-side look parameters (colours, absorption, thresholds). These are the "look loop" knobs of docs/design.md:
+// they never touch simulation state. Colours are linear RGB.
+export type RGB = [number, number, number];
+
+export interface Look {
+  /** Exterior rind colours (two tones that vary over the surface). */
+  exteriorA: RGB;
+  exteriorB: RGB;
+  /** Rust coloured iron stain on the rind. */
+  rust: RGB;
+  celadonite: RGB;
+  host: RGB;
+  /** Amethyst absorption per cm at full Fe*dose (docs/research/rendering.md 1.2, estimates), and a gain on top. */
+  amethystSigma: RGB;
+  amethystGain: number;
+  smokySigma: RGB;
+  smokyGain: number;
+  /** Agate band colours: clear chalcedony and milky white. */
+  bandClear: RGB;
+  bandMilky: RGB;
+  /** Timeline silica (ppm) that maps to a clear band and to a fully milky band. */
+  silicaClear: number;
+  silicaMilky: number;
+  /** Depth in cm of the short absorption march into the agate on a cut face. */
+  agateDepthCm: number;
+  exposure: number;
+  /** Strength of the extra glints on crystal facets. */
+  sparkle: number;
+  background: RGB;
+  /** Exterior bump and knob strength, 0 .. 1. */
+  exteriorRough: number;
+}
+
+export const LOOKS: Record<string, Look> = {
+  parana: {
+    exteriorA: [0.2, 0.135, 0.085],
+    exteriorB: [0.3, 0.27, 0.19],
+    rust: [0.42, 0.2, 0.08],
+    celadonite: [0.12, 0.26, 0.17],
+    host: [0.2, 0.135, 0.09],
+    amethystSigma: [0.55, 2.4, 0.75],
+    amethystGain: 1.6,
+    smokySigma: [0.7, 1.0, 1.4],
+    smokyGain: 1.0,
+    bandClear: [0.55, 0.64, 0.8],
+    bandMilky: [0.93, 0.93, 0.94],
+    silicaClear: 240,
+    silicaMilky: 520,
+    agateDepthCm: 0.55,
+    exposure: 1.0,
+    sparkle: 1.0,
+    background: [0.012, 0.012, 0.014],
+    exteriorRough: 0.8,
+  },
+  morocco: {
+    exteriorA: [0.5, 0.33, 0.2],
+    exteriorB: [0.62, 0.5, 0.36],
+    rust: [0.5, 0.2, 0.08],
+    celadonite: [0.16, 0.28, 0.15],
+    host: [0.55, 0.34, 0.25],
+    amethystSigma: [0.55, 2.4, 0.75],
+    amethystGain: 1.0,
+    smokySigma: [0.7, 1.0, 1.4],
+    smokyGain: 1.0,
+    bandClear: [0.6, 0.66, 0.78],
+    bandMilky: [0.95, 0.93, 0.9],
+    silicaClear: 240,
+    silicaMilky: 520,
+    agateDepthCm: 0.5,
+    exposure: 1.0,
+    sparkle: 1.4,
+    background: [0.012, 0.012, 0.014],
+    exteriorRough: 0.8,
+  },
+};
