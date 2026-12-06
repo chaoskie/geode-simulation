@@ -73,6 +73,7 @@ interface Spec {
   clearFraction: number;
   tiltDeg: number;
   waterLevel: number; // fraction of cavity y half-extent, -1 bottom .. 1 top
+  lateFePpm: number; // iron in the fluid during the late quartz stage (violet above about 20 ppm, like the parana preset)
 }
 
 const SPECS: Record<TestVariant, Spec> = {
@@ -102,6 +103,7 @@ const SPECS: Record<TestVariant, Spec> = {
     clearFraction: 0.05,
     tiltDeg: 22,
     waterLevel: -0.3,
+    lateFePpm: 34,
   },
   // Moroccan-style banded agate: nearly filled with bands, a small drusy hollow.
   morocco: {
@@ -129,6 +131,7 @@ const SPECS: Record<TestVariant, Spec> = {
     clearFraction: 0.5,
     tiltDeg: 30,
     waterLevel: -0.2,
+    lateFePpm: 3,
   },
 };
 
@@ -229,7 +232,7 @@ function buildTimeline(spec: Spec, rng: () => number): Float32Array {
     } else {
       stage = 3;
       const u = (t - a1) / (1 - a1);
-      silica = 90 - 40 * u; fe = u < 0.25 ? 4 : 4 + 30 * Math.min(1, (u - 0.25) / 0.15); al = 10; redox = 0.8; T = 60 - 25 * u;
+      silica = 90 - 40 * u; fe = u < 0.25 ? 4 : 4 + (spec.lateFePpm - 4) * Math.min(1, (u - 0.25) / 0.15); al = 10; redox = 0.8; T = 60 - 25 * u;
     }
     const o0 = i * 4, o1 = (S + i) * 4;
     data[o0] = T; data[o0 + 1] = silica; data[o0 + 2] = fe; data[o0 + 3] = mnv;

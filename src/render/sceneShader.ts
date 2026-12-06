@@ -41,6 +41,7 @@ var<private> gRt1: vec3f;
 var<private> gRt2: vec3f;
 var<private> gSide: f32;       // +1 half A, -1 half B, 0 whole geode
 var<private> gWater: bool;
+var<private> gBornBlur: f32;    // born-time half width the agate bands are averaged over (anti-aliasing of fine bands)
 
 fn toLocal(d: vec3f) -> vec3f { return vec3f(dot(gRt0, d), dot(gRt1, d), dot(gRt2, d)); }
 fn toWorld(d: vec3f) -> vec3f { return gRt0 * d.x + gRt1 * d.y + gRt2 * d.z; }
@@ -218,9 +219,20 @@ fn timelineAt(born: f32) -> TL {
   return r;
 }
 
+// timeline averaged over a small born interval when the bands are finer than a pixel
+fn timelineFiltered(born: f32) -> TL {
+  let d = gBornBlur;
+  if (d <= 0.0) { return timelineAt(born); }
+  let a = timelineAt(born - d); let b = timelineAt(born); let c = timelineAt(born + d);
+  var r: TL;
+  r.a = 0.25 * a.a + 0.5 * b.a + 0.25 * c.a;
+  r.b = 0.25 * a.b + 0.5 * b.b + 0.25 * c.b;
+  return r;
+}
+
 struct Med { alb: vec3f, ss: f32, sa: vec3f }   // albedo, scattering per cm, absorption per cm
 fn agateMedium(born: f32, mat: u32) -> Med {
-  let tl = timelineAt(born);
+  let tl = timelineFiltered(born);
   let milky = smoothstep(U.misc.x, U.misc.y, tl.a.y);
   var m: Med;
   var alb = mix(U.bandClear.rgb, U.bandMilky.rgb, milky);
@@ -494,7 +506,7 @@ fn specularTerm(p: vec3f, n: vec3f, rd: vec3f, rough: f32, f0: f32, lit: Lit) ->
   return envW(toWorld(r), rough) * F * occ;
 }
 
-fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32) -> vec3f {
+fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_t: f32) -> vec3f {
   let crack = U.cutP.x < 1.5;
   var n = nOut;
   var rough = 0.03;
@@ -522,6 +534,14 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32) ->
     let win = crystalTransmit(p - n * 0.05, n, rd, nMed, cutCrystal, lit, sg);
     return body + win + specularTerm(p, n, rd, rough, 0.045, lit) * select(1.0, 0.6, crack);
   }
+  // band anti-aliasing: how much born time one pixel covers on this face
+  let t1 = normalize(cross(n, select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(n.y) < 0.9)));
+  let t2 = cross(n, t1);
+  let e = 0.7;
+  let b1 = gatherMat(p + t1 * e).born - gatherMat(p - t1 * e).born;
+  let b2 = gatherMat(p + t2 * e).born - gatherMat(p - t2 * e).born;
+  let footprint = h_t * 2.0 * U.proj.y / U.proj.w;
+  gBornBlur = select(0.0, 0.5 * footprint * max(abs(b1), abs(b2)) / (2.0 * e), sm.mat == 3u || sm.mat == 4u);
   let dirIn = refract(rd, n, 1.0 / 1.53);
   let din = select(normalize(dirIn), -n, dot(dirIn, dirIn) < 0.1);
   if (sm.mat == 3u || sm.mat == 4u || sm.mat == 2u || sm.mat == 5u || sm.mat == 6u) {
@@ -614,7 +634,7 @@ fn shadeSolid(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   let isCut = gSide != 0.0 && (-c) >= phi - 0.1;
   if (isCut) {
     var nOut = -gSide * U.cut.xyz;
-    return shadeCutFace(p, nOut, rd, nMed, h.cid);
+    return shadeCutFace(p, nOut, rd, nMed, h.cid, h.t);
   }
   var n = gradPhi(p);
   if (dot(n, rd) > 0.0) { n = -n; }
@@ -742,6 +762,7 @@ fn setFrame(which: u32) {
   let roW = U.camPos.xyz;
   var col = vec3f(0.0);
   var alpha = 0.0;
+  gBornBlur = 0.0;
   gWater = U.cutP.w > 0.5;
   if (U.cutP.x < 0.5) {
     setFrame(0u);
