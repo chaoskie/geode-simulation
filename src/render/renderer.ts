@@ -52,6 +52,7 @@ export class Renderer {
   /** Silica (ppm) that maps to a clear and to a milky agate band, measured from the timeline of the current state. */
   private silicaRange: [number, number] | null = null;
   private statsPipeline: GPUComputePipeline | null = null;
+  private statsDone: Promise<void> = Promise.resolve();
   /** How many times the distance field was rebuilt. */
   dfBuilds = 0;
 
@@ -150,40 +151,69 @@ export class Renderer {
   }
 
   /**
-   * The silica values in a timeline depend on the preset, so band opacity is normalised to the 20th..92nd percentile of
-   * the silica in the timeline (read back once per structure change; the Look thresholds are used until it arrives).
+   * The silica values in a timeline depend on the preset, so band opacity is normalised to the silica the agate itself
+   * recorded: a histogram of timeline silica at the born time of every chalcedony and opal cell, mapped from its 10th to
+   * its 90th percentile. Normalising over the whole timeline let the quartz and calcite stages (low silica) push every
+   * agate band to milky. Read back once per structure change; the Look thresholds are used until it arrives.
    */
-  private async analyzeTimeline(state: SimGpuState) {
+  private analyzeTimeline(state: SimGpuState) {
+    this.statsDone = this.runBandStats(state);
+  }
+  private async runBandStats(state: SimGpuState) {
     const { device } = this.gpu;
+    const BINS = 512, MAXPPM = 1024;
     if (!this.statsPipeline) {
-      const module = device.createShaderModule({ label: 'timeline stats', code: /* wgsl */ `
+      const module = device.createShaderModule({ label: 'agate band stats', code: /* wgsl */ `
         @group(0) @binding(0) var tl: texture_2d<f32>;
-        @group(0) @binding(1) var<storage, read_write> out: array<f32>;
+        @group(0) @binding(1) var<storage, read> cells: array<u32>;
+        @group(0) @binding(2) var<storage, read> born: array<f32>;
+        @group(0) @binding(3) var<storage, read_write> hist: array<atomic<u32>>;
+        @group(0) @binding(4) var<uniform> P: vec4f; // total years, cell count, unused, unused
         @compute @workgroup_size(256) fn main(@builtin(global_invocation_id) g: vec3u) {
-          if (g.x < 4096u) { out[g.x] = textureLoad(tl, vec2i(i32(g.x), 0), 0).y; }
+          let i = g.x + g.y * 65535u * 256u;
+          if (i >= u32(P.y)) { return; }
+          let m = cells[i] & 255u;
+          if (m != 3u && m != 4u) { return; }
+          let b = born[i];
+          if (b < 0.0) { return; }
+          let S = i32(textureDimensions(tl).x);
+          let x = clamp(b / P.x, 0.0, 1.0) * f32(S - 1);
+          let si = textureLoad(tl, vec2i(i32(round(x)), 0), 0).y;
+          let k = u32(clamp(si / ${MAXPPM}.0 * ${BINS}.0, 0.0, ${BINS - 1}.0));
+          atomicAdd(&hist[k], 1u);
         }` });
       this.statsPipeline = device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'main' } });
     }
-    const out = device.createBuffer({ size: 4096 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
-    const rb = device.createBuffer({ size: 4096 * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const n = state.grid.n ** 3;
+    const hist = device.createBuffer({ size: BINS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const rb = device.createBuffer({ size: BINS * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const params = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(params, 0, new Float32Array([state.totalYears, n, 0, 0]));
     const bg = device.createBindGroup({ layout: this.statsPipeline.getBindGroupLayout(0), entries: [
       { binding: 0, resource: state.timeline.createView() },
-      { binding: 1, resource: { buffer: out } },
+      { binding: 1, resource: { buffer: state.cell } },
+      { binding: 2, resource: { buffer: state.born } },
+      { binding: 3, resource: { buffer: hist } },
+      { binding: 4, resource: { buffer: params } },
     ] });
+    const groups = Math.ceil(n / 256);
     const enc = device.createCommandEncoder();
     const pass = enc.beginComputePass();
     pass.setPipeline(this.statsPipeline);
     pass.setBindGroup(0, bg);
-    pass.dispatchWorkgroups(16);
+    pass.dispatchWorkgroups(Math.min(groups, 65535), Math.ceil(groups / 65535));
     pass.end();
-    enc.copyBufferToBuffer(out, 0, rb, 0, 4096 * 4);
+    enc.copyBufferToBuffer(hist, 0, rb, 0, BINS * 4);
     device.queue.submit([enc.finish()]);
     await rb.mapAsync(GPUMapMode.READ);
-    const vals = Array.from(new Float32Array(rb.getMappedRange().slice(0))).filter((v) => v > 0.5 && Number.isFinite(v)).sort((a, b) => a - b);
-    rb.unmap(); rb.destroy(); out.destroy();
-    if (state !== this.state || vals.length < 16) return;
-    const lo = vals[Math.floor(vals.length * 0.2)], hi = vals[Math.floor(vals.length * 0.92)];
-    this.silicaRange = hi - lo > 1 ? [lo + 0.15 * (hi - lo), lo + 0.85 * (hi - lo)] : null;
+    const h = Array.from(new Uint32Array(rb.getMappedRange().slice(0)));
+    rb.unmap(); rb.destroy(); hist.destroy(); params.destroy();
+    if (state !== this.state) return;
+    const total = h.reduce((a, b) => a + b, 0);
+    if (total < 64) { this.silicaRange = null; this.requestFrame(); return; }
+    const pct = (q: number) => { let acc = 0; for (let k = 0; k < BINS; k++) { acc += h[k]; if (acc >= q * total) return (k + 0.5) * MAXPPM / BINS; } return MAXPPM; };
+    const lo = pct(0.1), hi = pct(0.9);
+    this.silicaRange = hi - lo > 1 ? [lo, hi] : null;
     this.requestFrame();
   }
 
@@ -303,7 +333,7 @@ export class Renderer {
   }
 
   /** Resolves when the GPU finished everything submitted so far. */
-  async idle() { await this.gpu.device.queue.onSubmittedWorkDone(); }
+  async idle() { await this.statsDone; await this.gpu.device.queue.onSubmittedWorkDone(); }
 
   /** Renders `frames` frames back to back, waiting for the GPU after each, and reports wall-clock ms per frame. */
   async benchmark(frames = 30, warmup = 4): Promise<FrameStats> {
