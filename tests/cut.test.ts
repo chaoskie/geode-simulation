@@ -41,6 +41,55 @@ describe('halves transform', () => {
   });
 });
 
+describe('halves A and B (issue 26)', () => {
+  // deterministic spread of unit normals over the sphere, including negative x and z and the poles
+  const normals: V3[] = [];
+  for (let i = 0; i < 400; i++) {
+    const z = 1 - 2 * ((i + 0.5) / 400), r = Math.sqrt(1 - z * z), a = i * 2.399963;
+    normals.push([r * Math.cos(a), r * Math.sin(a), z]);
+  }
+  normals.push([1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]);
+  const offsets = [-1.7, 0, 0.9];
+
+  it('half A stays on the positive side of the normal and half B on the negative side when opened', () => {
+    for (const n of normals) for (const offset of offsets) {
+      const h = halvesTransform({ normal: n, offset }, 1, 4, 0.12, [0, 0, 1]);
+      const cA = applyHalf(h, 'A', add3(scale3(n, offset), scale3(n, 2)));
+      const cB = applyHalf(h, 'B', add3(scale3(n, offset), scale3(n, -2)));
+      expect(dot(sub(cA, h.hinge), n)).toBeGreaterThan(0.1);
+      expect(dot(sub(cB, h.hinge), n)).toBeLessThan(-0.1);
+    }
+  });
+  it('flipping the plane (normal and offset negated) swaps the labels but puts each physical half at the same place', () => {
+    for (const n of normals) for (const offset of offsets) {
+      const h = halvesTransform({ normal: n, offset }, 0.8, 4, 0.12, [0, 0, 1]);
+      const f = halvesTransform({ normal: scale3(n, -1), offset: -offset }, 0.8, 4, 0.12, [0, 0, 1]);
+      for (const p of [[1.3, -0.4, 2.2], [-2, 1, 0.5]] as V3[]) {
+        const onA = dot(n, p) > offset;
+        close(applyHalf(h, onA ? 'A' : 'B', p), applyHalf(f, onA ? 'B' : 'A', p));
+      }
+    }
+  });
+  it('turns both cut faces to the viewer on the up side, for every normal', () => {
+    for (const n of normals) {
+      const h = halvesTransform({ normal: n, offset: 0.3 }, 1, 4, 0.12, [0, 0, 1]);
+      close(mulMat(h.rotA, scale3(n, -1)), h.facing);
+      close(mulMat(h.rotB, n), h.facing);
+      expect(dot(h.facing, [0, 0, 1])).toBeGreaterThan(-1e-9);
+    }
+  });
+  it('is the identity for every normal when closed', () => {
+    for (const n of normals) {
+      const h = halvesTransform({ normal: n, offset: 0.2 }, 0, 4, 0.12, [0, 0, 1]);
+      close(applyHalf(h, 'A', [1, 2, 3]), [1, 2, 3]);
+      close(applyHalf(h, 'B', [1, 2, 3]), [1, 2, 3]);
+    }
+  });
+});
+
+const add3 = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const scale3 = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
+
 describe('camera', () => {
   it('orbit basis is orthonormal and looks at the target', () => {
     const b = orbitBasis({ yaw: 0.3, pitch: 0.4, distance: 20, target: [1, 2, 3], fovDeg: 40 });

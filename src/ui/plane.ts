@@ -2,7 +2,8 @@
 // Lengths are cm from the centre of the grid box, +Y is up (see render/cut.ts and render/camera.ts).
 
 import { orbitBasis, type CameraBasis, type OrbitCamera } from '../render/camera';
-import { add, cross, dot, halvesTransform, mulMat, norm, rotationAbout, scale, type CutPlane, type V3 } from '../render/cut';
+import { add, cross, dot, halvesTransform, mulMat, norm, rotationAbout, scale, transpose, type CutPlane, type Mat3, type V3 } from '../render/cut';
+import { IDENTITY, mulMat3 } from '../render/water';
 
 /** The renderer places the spine of a cut geode for a nodule radius of this fraction of the box (see Renderer.writeUniforms). */
 export const RENDERER_NODULE_FRACTION = 0.42;
@@ -143,6 +144,37 @@ export function lerpCamera(a: CameraGoal, b: CameraGoal, t: number): CameraGoal 
 export function xrayPlane(o: Pick<OrbitCamera, 'yaw' | 'pitch'>): CutPlane {
   return { normal: cameraDirection(o), offset: 0 };
 }
+
+/**
+ * The x-ray plane in the frame of a tilted geode (`tilt` is its model to world rotation): the window still faces the camera
+ * in the world, so its normal in the model is the transpose of the tilt applied to the camera direction.
+ */
+export function xrayPlaneTilted(o: Pick<OrbitCamera, 'yaw' | 'pitch'>, tilt: Mat3): CutPlane {
+  return { normal: norm(mulMat(transpose(tilt), cameraDirection(o))), offset: 0 };
+}
+
+/** Gram-Schmidt on the rows, so a long drag does not let the tilt matrix drift away from a rotation. */
+export function orthonormalize(m: Mat3): Mat3 {
+  const r0 = norm([m[0], m[1], m[2]]);
+  const r1 = norm(add([m[3], m[4], m[5]], scale(r0, -dot(r0, [m[3], m[4], m[5]]))));
+  const r2 = cross(r0, r1);
+  return [...r0, ...r1, ...r2];
+}
+
+/**
+ * Tilt of the geode by a pointer drag of (dx, dy) pixels, composed on the current tilt `tilt` (model to world). Gravity stays
+ * world down, so only the two horizontal axes of the camera turn it: a right drag rolls the top toward the right of the
+ * screen, a down drag nods the top toward the viewer. Turning about the vertical changes nothing for the water.
+ */
+export function tiltByDrag(tilt: Mat3, cam: Pick<OrbitCamera, 'yaw'>, dx: number, dy: number, radiansPerPixel = 0.008): Mat3 {
+  const fwd: V3 = [-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)]; // horizontal view direction, away from the viewer
+  const right: V3 = [Math.cos(cam.yaw), 0, -Math.sin(cam.yaw)];
+  let r = mulMat3(rotationAbout(fwd, dx * radiansPerPixel), tilt);
+  r = mulMat3(rotationAbout(right, dy * radiansPerPixel), r);
+  return orthonormalize(r);
+}
+
+export { IDENTITY as NO_TILT };
 
 /** Largest offset that keeps the plane inside the nodule (cm), from the preset's nodule radii. */
 export function planeReach(noduleRadiiCm: V3): number {

@@ -7,11 +7,15 @@
 //   r.render();
 import type { Gpu } from '../gpu';
 import type { SimGpuState } from '../sim/layout';
+import { readBuffer } from '../sim/simulation';
 import { OrbitController, defaultOrbit, orbitBasis, orbitFromView, viewBasis, type OrbitCamera, type ViewCamera } from './camera';
-import { halvesTransform, norm, type CutPlane, type CutStyle } from './cut';
+import { halvesTransform, norm, type CutPlane, type CutStyle, type Mat3 } from './cut';
 import { DistanceField } from './distanceField';
 import { LOOKS, type Look } from './look';
 import { PRESENT_WGSL, UNIFORM_VEC4S, sceneWgsl } from './sceneShader';
+import {
+  IDENTITY, bubbleFractionOf, buildCavityCloud, drainStep, holdSeconds, openingBand, spillHeight, tiltMatrix, wholeWaterLevel, type CavityCloud,
+} from './water';
 
 /** Timeline silica (ppm) of a clear and of a fully milky band when the cell histogram has too little agate to measure them (these were the look knobs silicaClear and silicaMilky). */
 const DEFAULT_SILICA_RANGE: [number, number] = [240, 520];
@@ -47,7 +51,19 @@ export class Renderer {
 
   private orbit: OrbitCamera = defaultOrbit();
   private viewOverride: ViewCamera | null = null;
-  private cut: { plane: CutPlane; style: CutStyle; open: number; keep?: 'A' | 'B'; water: boolean } | null = null;
+  private cut: { plane: CutPlane; style: CutStyle; open: number; keep?: 'A' | 'B'; water: boolean; drain: boolean } | null = null;
+  // enhydro water: tilt of the whole geode, the cavity point cloud read back from the cells, the drain of a cut geode
+  private tiltM: Mat3 = IDENTITY;
+  private bubbleOverride: number | null = null;
+  private cloud: { version: number; cell: GPUBuffer; data: CavityCloud } | null = null;
+  private cloudLoading: Promise<CavityCloud | null> | null = null;
+  private drain: {
+    key: string; clock: number; hold: number; start: number | null;
+    levelA: number; levelB: number; bandA: Float32Array; bandB: Float32Array;
+  } | null = null;
+  /** When true the frame loop does not advance the drain with real time; the caller steps it with stepWater(dt). */
+  manualWaterClock = false;
+  private lastLoopMs = 0;
   private look: Look = LOOKS.parana;
   /** Fraction of the canvas resolution the marcher renders at (upsampled when presenting). */
   scale = 1;
@@ -154,6 +170,7 @@ export class Renderer {
         { binding: 6, resource: this.sampler },
       ],
     });
+    if (this.isTilted() || this.cut?.drain) void this.prepareWater();
     this.requestFrame();
   }
 
@@ -226,14 +243,135 @@ export class Renderer {
 
   /**
    * Cut along a plane (cm from the grid centre) or pass null for the whole geode. `open` 0..1 opens the halves like a book.
-   * `keep` draws only half A (dot(normal, p) > offset) or half B, for a cut-away view; `water` keeps the water pool in the
-   * cut geode (by default a cut geode has spilled it).
+   * `keep` draws only half A (dot(normal, p) > offset) or half B, for a cut-away view. `water`: false (default) a cut geode has
+   * spilled its water; true keeps the water pool as in the uncut geode (a cut-away window, water follows the tilt); 'drain'
+   * lets the water run out over a few seconds and keeps what a half can hold (see water.ts). The drain starts when the
+   * plane or style changes, not when `open` does, so a caller can animate `open` with the same plane.
    */
-  setCut(plane: CutPlane | null, style: CutStyle = 'saw', open = 0, opts: { keep?: 'A' | 'B'; water?: boolean } = {}) {
-    this.cut = plane ? { plane: { normal: norm(plane.normal), offset: plane.offset }, style, open: Math.max(0, Math.min(1, open)), keep: opts.keep, water: !!opts.water } : null;
+  setCut(plane: CutPlane | null, style: CutStyle = 'saw', open = 0, opts: { keep?: 'A' | 'B'; water?: boolean | 'drain' } = {}) {
+    this.cut = plane ? {
+      plane: { normal: norm(plane.normal), offset: plane.offset }, style, open: Math.max(0, Math.min(1, open)), keep: opts.keep,
+      water: !!opts.water, drain: opts.water === 'drain',
+    } : null;
+    if (!this.cut?.drain) this.drain = null;
+    else {
+      const n = this.cut.plane.normal;
+      const key = [style, this.cut.plane.offset, ...n].map((v) => (typeof v === 'number' ? v.toFixed(5) : v)).join(',');
+      if (this.drain?.key !== key) this.drain = { key, clock: 0, hold: holdSeconds(style), start: null, levelA: NaN, levelB: NaN, bandA: new Float32Array(0), bandB: new Float32Array(0) };
+      void this.prepareWater();
+    }
     this.requestFrame();
   }
   getCut() { return this.cut; }
+
+  /**
+   * Tilts the whole geode about the grid centre (radians): `angleX` about +X (a positive angle nods the top toward the viewer
+   * at yaw 0), then `angleZ` about +Z. Gravity stays world -Y, so the water surface stays level and the vapour bubble
+   * moves to the highest point of the cavity. The rock is opaque: the bubble is visible in a cut-away (`setCut` with `keep`
+   * and `water: true`) or in an opened half. Call `prepareWater()` first so the surface can be placed (the hooks do).
+   */
+  setTilt(angleX: number, angleZ = 0) { this.setTiltMatrix(tiltMatrix(angleX, angleZ)); }
+  /** The same with any rotation (model to world, row-major), for a drag that composes turns. */
+  setTiltMatrix(m: Mat3) {
+    this.tiltM = [...m] as Mat3;
+    void this.prepareWater();
+    this.requestFrame();
+  }
+  /** Model to world rotation of the tilt, row-major (identity when upright). */
+  tiltMatrix(): Mat3 { return [...this.tiltM] as Mat3; }
+  private isTilted() { return this.tiltM.some((v, i) => Math.abs(v - IDENTITY[i]) > 1e-9); }
+
+  /** Overrides the bubble volume fraction (for example `enhydroBubbleFraction(trapC)`); null goes back to the Fluid and Gas counts of the cells. */
+  setBubbleFraction(f: number | null) { this.bubbleOverride = f; this.drain = this.drain ? { ...this.drain, start: null } : null; this.requestFrame(); }
+
+  /** Reads the cells back once per structure change and keeps the cavity as a point cloud; null without a state. */
+  prepareWater(): Promise<CavityCloud | null> {
+    const st = this.state;
+    if (!st) return Promise.resolve(null);
+    if (this.cloud && this.cloud.version === st.version && this.cloud.cell === st.cell) return Promise.resolve(this.cloud.data);
+    if (this.cloudLoading) return this.cloudLoading;
+    const n = st.grid.n;
+    this.cloudLoading = readBuffer(this.gpu.device, st.cell, n * n * n * 4).then((raw) => {
+      const data = buildCavityCloud(new Uint32Array(raw), n, st.grid.sizeCm);
+      if (st === this.state) { this.cloud = { version: st.version, cell: st.cell, data }; this.requestFrame(); }
+      return data;
+    }).finally(() => { this.cloudLoading = null; });
+    return this.cloudLoading;
+  }
+
+  /** What the water model sees: the bubble volume share, the level of the upright and of the tilted geode (cm along world up). */
+  waterInfo() {
+    const c = this.freshCloud();
+    if (!c) return null;
+    const bubble = bubbleFractionOf(c, this.bubbleOverride);
+    return {
+      bubbleFraction: bubble, waterFraction: 1 - bubble, cavityCells: c.fluidCells + c.gasCells,
+      levelUpright: wholeWaterLevel(c, IDENTITY, bubble), levelTilted: wholeWaterLevel(c, this.tiltMatrix(), bubble),
+      drain: this.drain ? { clock: this.drain.clock, levelA: this.drain.levelA, levelB: this.drain.levelB } : null,
+    };
+  }
+
+  private freshCloud(): CavityCloud | null {
+    const k = this.cloud, st = this.state;
+    return k && st && k.version === st.version && k.cell === st.cell ? k.data : null;
+  }
+
+  private halves() {
+    return halvesTransform(this.cut!.plane, this.cut!.open, 0.42 * this.state!.grid.sizeCm, 0.12, [0, 0, 1]);
+  }
+
+  /** Levels (cm along world up) of the whole geode and of the two halves; null when the baked cell water is to be drawn. */
+  private waterLevels(): { whole: number; a: number; b: number } | null {
+    const c = this.freshCloud();
+    if (!c || c.fluidCells + c.gasCells === 0) return null;
+    const tilted = this.isTilted();
+    if (!tilted && this.bubbleOverride === null && !this.cut?.drain) return null;
+    const whole = wholeWaterLevel(c, this.tiltMatrix(), bubbleFractionOf(c, this.bubbleOverride));
+    if (!this.cut?.drain || !this.drain) return { whole, a: whole, b: whole };
+    this.initDrain(whole);
+    return { whole, a: this.drain.levelA, b: this.drain.levelB };
+  }
+
+  private initDrain(whole: number) {
+    const d = this.drain!, c = this.freshCloud()!, pl = this.cut!.plane;
+    if (d.start !== null) return;
+    d.start = whole; d.levelA = whole; d.levelB = whole;
+    d.bandA = openingBand(c, pl.normal, pl.offset, 'A');
+    d.bandB = openingBand(c, pl.normal, pl.offset, 'B');
+  }
+
+  private drainTargets(): { a: number; b: number } {
+    const d = this.drain!;
+    const h = this.halves();
+    const t = this.tiltMatrix();
+    return { a: Math.min(d.start!, spillHeight(d.bandA, h.rotA, h.hinge, t)), b: Math.min(d.start!, spillHeight(d.bandB, h.rotB, h.hinge, t)) };
+  }
+
+  /** Advances the drain clock of a cut geode by `dt` seconds (the frame loop does this with real time unless `manualWaterClock`). */
+  stepWater(dt: number) {
+    const d = this.drain;
+    const c = this.freshCloud();
+    if (!d || !this.cut?.drain || !c) return;
+    this.initDrain(wholeWaterLevel(c, this.tiltMatrix(), bubbleFractionOf(c, this.bubbleOverride)));
+    const before = d.clock;
+    d.clock += dt;
+    const eff = Math.max(0, d.clock - Math.max(d.hold, before)); // time past the hold in this step
+    if (eff > 0) {
+      const tg = this.drainTargets();
+      d.levelA = drainStep(d.levelA, tg.a, eff);
+      d.levelB = drainStep(d.levelB, tg.b, eff);
+    }
+    this.requestFrame();
+  }
+
+  /** True while the water of a cut geode is still moving (the loop keeps drawing frames). */
+  private waterBusy(): boolean {
+    const d = this.drain;
+    if (!d || !this.cut?.drain || !this.freshCloud() || d.start === null) return !!d && !!this.cut?.drain;
+    if (d.clock < d.hold) return true;
+    const tg = this.drainTargets();
+    return d.levelA - tg.a > 1e-3 || d.levelB - tg.b > 1e-3;
+  }
 
   /** An orbit (any subset of its fields) or a look-at view. */
   setCamera(c: Partial<OrbitCamera> | ViewCamera) {
@@ -259,6 +397,10 @@ export class Renderer {
   requestFrame() { this.dirty = true; }
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
+    const now = performance.now();
+    const dt = this.lastLoopMs ? Math.min(0.1, (now - this.lastLoopMs) / 1000) : 0;
+    this.lastLoopMs = now;
+    if (this.drain && !this.manualWaterClock) { this.stepWater(dt); if (this.waterBusy()) this.dirty = true; }
     if (!this.dirty) return;
     this.dirty = false;
     this.render();
@@ -437,14 +579,14 @@ export class Renderer {
       fracAmp = this.cut.style === 'crack' ? 0.2 / cm : 0;
       const n = this.cut.plane.normal;
       v4(6, n[0], n[1], n[2], this.cut.plane.offset / cm);
-      const hv = halvesTransform(this.cut.plane, open, 0.42 * st.grid.sizeCm, 0.12, [0, 0, 1]);
+      const hv = this.halves();
       hinge = [hv.hinge[0] / cm, hv.hinge[1] / cm, hv.hinge[2] / cm];
       const rows = (m: number[]) => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]]; // rows of R^T = columns of R
       rtA = rows(hv.rotA); rtB = rows(hv.rotB);
     } else {
       v4(6, 0, 1, 0, 0);
     }
-    v4(7, style, open, fracAmp, !this.cut || this.cut.water ? 1 : 0);
+    v4(7, style, open, fracAmp, !this.cut || this.cut.water || this.cut.drain ? 1 : 0);
     v4(8, hinge[0], hinge[1], hinge[2], this.cut?.keep === 'A' ? 1 : this.cut?.keep === 'B' ? 2 : 0);
     for (let r = 0; r < 3; r++) v4(9 + r, rtA[r * 3], rtA[r * 3 + 1], rtA[r * 3 + 2]);
     for (let r = 0; r < 3; r++) v4(12 + r, rtB[r * 3], rtB[r * 3 + 1], rtB[r * 3 + 2]);
@@ -463,5 +605,9 @@ export class Renderer {
     v4(26, ...L.background);
     v4(27, ...L.calciteSigma, L.calciteIor);
     v4(28, L.calciteMilk, L.amethystFeLo, L.amethystFeHi, 0);
+    const wl = this.waterLevels();
+    v4(29, wl ? 1 : 0, (wl?.whole ?? 0) / cm, (wl?.a ?? 0) / cm, (wl?.b ?? 0) / cm);
+    const tm = this.tiltMatrix(); // the shader wants the rows of its transpose (world to model)
+    v4(30, tm[0], tm[3], tm[6]); v4(31, tm[1], tm[4], tm[7]); v4(32, tm[2], tm[5], tm[8]);
   }
 }

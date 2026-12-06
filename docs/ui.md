@@ -25,7 +25,8 @@ boot -> start -> loading -> growing -> grown -> opening -> opened -> closing -> 
 - **Dials** (left panel): temperature offset, silica supply, iron, fluid pulses, cavity size, crystal seed density. Changing one shows a "regrow" badge and applies when you click Regrow, which grows the geode again from the start.
 - **Workshop** (right drawer): every parameter of `src/sim/params.ts`, grouped by category, with unit, range, the default for this preset, a reset, an "uncertain" mark and the source key as a small citation. A parameter that needs a regrow shows "regrow"; `yearsPerSecond` applies at once; `heatTreatmentC` is stored but not drawn yet. Two edits of the preset itself sit on top: the number of fluid pulses (a multiplier on each pulsed stage) and the cavity size (a multiplier on the cavity radii).
 - **Grown**: a faint dashed outline shows the cut plane. The slider moves it along its normal. Dragging on the geode turns it (switch "Drag" to "Moves the camera" to orbit instead; Alt plus arrow keys also turn the plane). "Face the camera" resets it.
-- **Opening**: "Crack it open" (rough, matte) or "Saw and polish" (flat, glossy). The halves open like a book over 1.8 s with an eased camera move to the halves view; then the user can orbit. "Close it again" reverses it, "New geode" returns to the start screen.
+- **Tilt (enhydros only)**: when the finished geode holds trapped water, a third drag mode "Tilts the geode" appears. The rock is opaque, so the geode is then shown as a cut-away window facing the camera; dragging tilts it (right drag rolls the top toward the right, down drag nods it toward you, Alt plus arrow keys do the same) and the bubble moves to the top of the cavity while the water stays level. "Level it" (the link that says "Face the camera" in the other modes) rights it. Cutting rights it first. Details in `renderer.md`, "Enhydro water".
+- **Opening**: "Crack it open" (rough, matte) or "Saw and polish" (flat, glossy). The halves open like a book over 1.8 s with an eased camera move to the halves view; then the user can orbit. "Close it again" reverses it, "New geode" returns to the start screen. On an enhydro the water does not vanish at once: a saw holds the water line for a moment, then it falls over a few seconds, and a half keeps only what it can hold (a bowl lying cut face up keeps its water to the rim). The halves keep their own sides when they open: half A, the side the plane normal points into, stays on that side.
 - **Info card**: after a cut, zone by zone (host rock, rim, agate bands, crystals, calcite, hollow or water pocket, time), generated from `Simulation.metrics()`.
 - **Loading** and **fatal** screens: the fatal one covers missing WebGPU, a lost device and a failed simulation start.
 
@@ -35,13 +36,13 @@ boot -> start -> loading -> growing -> grown -> opening -> opened -> closing -> 
 |---|---|
 | `model.ts` | The UI state machine: `reduce(model, event)`, pure. Phases, play and x-ray flags, workshop, info. |
 | `tweaks.ts` | Dials, workshop groups, `buildPreset` (pulses and cavity edit a copy of the preset), pending-change tracking. Pure. |
-| `plane.ts` | Plane geometry, trackball rotation, outline projection, camera goals (`exteriorGoal`, `halvesGoal`) that frame the geode in the free part of the canvas. Pure. |
+| `plane.ts` | Plane geometry, trackball rotation, the tilt drag (`tiltByDrag`, `xrayPlaneTilted`), outline projection, camera goals (`exteriorGoal`, `halvesGoal`) that frame the geode in the free part of the canvas. Pure. |
 | `describe.ts`, `presetInfo.ts`, `format.ts` | Text: zone descriptions from metrics, preset cards, number formatting. |
 | `screens.ts`, `hud.ts`, `workshop.ts`, `style.css`, `dom.ts` | Views and styling. They own no state. |
 | `controller.ts` | Glue: owns the model, the tweaks and the simulation, steps it per frame, animates the cut, draws the plane outline. |
 | `engine.ts` | The interface `main.ts` implements for the controller (`loadSim`, `showBackdrop`, `sim`). |
 
-The pure modules are covered by `tests/ui.*.test.ts`. `node scripts/ui-check.mjs [--sizes 1440x900,390x844] [--preset id] [--flow regrow,keys,close,plane,crack,newgeode]` drives the real interface headless and writes screenshots to `hillclimb/runs/ui/`.
+The pure modules are covered by `tests/ui.*.test.ts`. `node scripts/ui-check.mjs [--sizes 1440x900,390x844] [--preset id] [--flow regrow,keys,close,plane,tilt,crack,newgeode]` drives the real interface headless and writes screenshots to `hillclimb/runs/ui/`.
 
 ## Layout
 

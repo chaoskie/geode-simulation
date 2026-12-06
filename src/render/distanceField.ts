@@ -5,6 +5,7 @@
 //      negative in solid cells, zero half way between a solid and a void cell centre.
 //   g  1 when the nearest surface faces the outside air (exterior), 0 when it faces the cavity.
 //   b  1 when the cell (or, for solid cells, the nearest void cell) is water (Fluid), else 0.
+//   a  1 when that cell is cavity void (Fluid or Gas), else 0: the space tilted or draining water may occupy.
 //
 // Solid = materials 1..6 (host, celadonite, chalcedony, opal-CT, quartz, calcite). Void = fluid, gas, outside.
 
@@ -71,12 +72,13 @@ fn finalize(@builtin(global_invocation_id) g: vec3u) {
   if (g.x >= P.n || g.y >= P.n || g.z >= P.n) { return; }
   let c = cells[idx(g)];
   let me = vec3f(g);
-  var phi = 1000.0; var ext = 0.0; var water = 0.0;
+  var phi = 1000.0; var ext = 0.0; var water = 0.0; var cav = 0.0;
   if (!isSolid(c)) {
     let s = seedC[idx(g)]; // mode 0 result
     if (s != NONE) { phi = length(unpack(s) - me) - 0.5; }
     ext = select(0.0, 1.0, (c & 255u) == 8u);
     water = select(0.0, 1.0, (c & 255u) == 0u);
+    cav = select(0.0, 1.0, (c & 255u) == 0u || (c & 255u) == 7u);
   } else {
     let s = seedD[idx(g)]; // mode 1 result
     if (s != NONE) {
@@ -84,15 +86,16 @@ fn finalize(@builtin(global_invocation_id) g: vec3u) {
       let vc = cells[idx(vec3u(unpack(s)))] & 255u;
       ext = select(0.0, 1.0, vc == 8u);
       water = select(0.0, 1.0, vc == 0u);
+      cav = select(0.0, 1.0, vc == 0u || vc == 7u);
     } else { phi = -1000.0; }
   }
-  textureStore(df, g, vec4f(phi, ext, water, 0.0));
+  textureStore(df, g, vec4f(phi, ext, water, cav));
 }
 `;
 
 // Binary occupancy gives a stair-stepped zero level (the distance of a staircase is a sawtooth). A binomial blur of the
 // signed distance, a few cells wide, turns the stairs into a smooth surface; the exterior and the cavity wall then need
-// no further smoothing. The g and b channels (exterior, water) pass through unblurred.
+// no further smoothing. The g, b and a channels (exterior, water, cavity void: Fluid or Gas) pass through unblurred.
 const BLUR_WGSL = /* wgsl */ `
 @compute @workgroup_size(4, 4, 4)
 fn blur(@builtin(global_invocation_id) g: vec3u) {
@@ -107,7 +110,7 @@ fn blur(@builtin(global_invocation_id) g: vec3u) {
     acc += w[k + 2] * textureLoad(src, q, 0).r;
   }
   let c = textureLoad(src, vec3i(g), 0);
-  textureStore(df, g, vec4f(acc / 16.0, c.g, c.b, 0.0));
+  textureStore(df, g, vec4f(acc / 16.0, c.g, c.b, c.a));
 }
 `;
 

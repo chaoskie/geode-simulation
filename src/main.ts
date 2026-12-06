@@ -154,7 +154,7 @@ async function boot() {
       renderer.setCamera({ yaw: 0, pitch: 0.12, distance: 1.9 * sizeCm(), target, fovDeg: 35 });
     }
   };
-  const crack = (plane: CutPlane | null = DEFAULT_PLANE, style: CutStyle = 'crack', open = 1, opts: { keep?: 'A' | 'B'; water?: boolean } = {}) => {
+  const crack = (plane: CutPlane | null = DEFAULT_PLANE, style: CutStyle = 'crack', open = 1, opts: { keep?: 'A' | 'B'; water?: boolean | 'drain' } = {}) => {
     app.cutPlane = plane; app.cutStyle = style; app.open = open;
     renderer.setCut(plane, style, open, opts);
   };
@@ -248,7 +248,24 @@ async function boot() {
       /** Steps the simulation to the end of its timeline (a test volume is already there). */
       runToEnd,
       /** Opens the geode along `plane` (default: through the centre, normal +X); null closes it. opts.open 0..1, opts.keep 'A'|'B' for a cut-away. */
-      crack(plane?: CutPlane | null, style: CutStyle = 'crack', opts: { open?: number; keep?: 'A' | 'B'; water?: boolean } = {}) { crack(plane === undefined ? DEFAULT_PLANE : plane, style, opts.open ?? 1, opts); },
+      crack(plane?: CutPlane | null, style: CutStyle = 'crack', opts: { open?: number; keep?: 'A' | 'B'; water?: boolean | 'drain' } = {}) { crack(plane === undefined ? DEFAULT_PLANE : plane, style, opts.open ?? 1, opts); },
+      /**
+       * Tilts the whole geode about its centre, angles in radians (angleX about +X, nodding the top toward the viewer at yaw 0;
+       * angleZ about +Z), gravity staying world down: an enhydro's water stays level and the bubble moves to the top. The
+       * rock is opaque, so look at it in a cut-away: `crack(plane, 'saw', { open: 0, keep: 'B', water: true })`. tilt(0, 0) rights it.
+       */
+      async tilt(angleX = 0, angleZ = 0) { await renderer.prepareWater(); renderer.setTilt(angleX, angleZ); await renderer.idle(); },
+      /**
+       * Steps the water drain of a cut geode (crack/saw with `water: 'drain'`) by `seconds`. The first call stops the drain
+       * following real time, so captures are reproducible: crack(...), stepWater(0.5), screenshot(), stepWater(1) ...
+       */
+      async stepWater(seconds: number) { renderer.manualWaterClock = true; await renderer.prepareWater(); renderer.stepWater(seconds); await renderer.idle(); },
+      /** Overrides the bubble volume fraction (e.g. 0.01) or null for what the cells say; returns the water numbers (levels in cm along up). */
+      async waterInfo(bubbleFraction?: number | null) {
+        if (bubbleFraction !== undefined) renderer.setBubbleFraction(bubbleFraction);
+        await renderer.prepareWater();
+        return renderer.waterInfo();
+      },
       setCamera: setView,
       async renderNow() { renderer.render(); await renderer.idle(); },
       setScale(s: number) { renderer.scale = s; },
