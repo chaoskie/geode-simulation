@@ -347,6 +347,7 @@ Salinity and pH: no data. Late-magmatic/meteoric mixing suggests low salinity **
 - Stages 3 to 5 of the table only: stages 1, 2 and 6 are pre-history or weathering and are not simulated. The cavity is the crack generator's result at t = 0 (4 to 5 pointed star, [Staples1965]).
 - Host nodule radius 7.5 cm, within the baseball size of [OreBin1965]; shell thickness is the sim choice of the table.
 - Temperatures: chalcedony 152 °C (Saxony 150 to 190 °C, [Gotze2023]; the low end, because the sim's gravity threshold needs S_am above 1.5), quartz 145 to 130 °C (150 °C or lower). The opal rim is at 118 °C, not above 150 °C: the sim caps silica at 1000 ppm and opal-CT needs S_am above 2. This departs from [Gotze2023] and is a limit of the parameter ranges, not a finding.
+- Round 2 (issue 38): wedge cavity with a polygonal core (ref-26), Mn track for the dark wall band, little pigment so the bands are blue-grey and white, wider pulse bands. The opal-CT and gravity S_am minimums were audited: no source gives an S_am number, so they stay (docs/sim-model.md, "Thunderegg preset").
 - Order opal, chalcedony, quartz, with Fe oxyhydroxide traces and Liesegang-like bands [Staples1965]. Horizontal water-level bands: strong gravity layering (a sim choice, the mechanism is the settling of silica sol [Gotze2020]).
 - Not taken: moss and plume inclusions, the spherulitic length-slow shell, cinnabar red, the host alteration to illite-smectite.
 - Durations are sim choices: at these temperatures the supply limits the fill, so the stages last 0.3 to 23 kyr in the sim.

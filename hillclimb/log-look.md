@@ -338,6 +338,17 @@ New look `thunderegg` (red-brown host, blue-grey and white bands) and the views 
 
 What reads as a thunderegg: the star outline in a red-brown host, banded blue-grey and white agate following the star walls, a drusy centre. What does not: the star points are narrow where ref-26 has wide angular wedges; the horizontal bands of ref-30 show only as faint contour lines in the bottom lobes; no matrix islands inside the core; the saw cut keeps a pale rind of the wall. Images: `hillclimb/runs/look/th4/thunderegg-face.png` and `thunderegg-saw.png` (gitignored).
 
+### Round 2 (issue 38)
+
+Wedge cavity (polygonal core, fewer wider arms), Mn dark wall band, pigment 0.1, pulse period 4000 yr, oscillator 0.8 per kyr, `bandClear` `[0.14, 0.19, 0.28]`. Seed 1, `--tag th5`:
+
+| step | face / ref-26 | saw / ref-30 | note |
+|---|---|---|---|
+| round 1 (`before`) | 0.276 | 0.454 | thin star, pale flat tan agate |
+| wedge cavity, longer pulses, Mn wall band, pigment 0.1 (`th5`) | 0.264 | 0.434 | broad angular core, blue-grey and white bands, dark band along the wall |
+
+The image distance barely moves (the black background and the photo's hand dominate it); the images are the evidence. Still missing: the white band before the drusy centre, flat water-level bands (ref-30, model change in docs/sim-model.md), the pale rind on the saw cut. Images: `hillclimb/runs/look/before` and `hillclimb/runs/look/th5` (gitignored).
+
 ## Cycles match 4: calcite as exact crystals in the Cycles builder
 
 `tools/blender/build_geode.py` now builds calcite crystals (kind 1 rhombohedron, kind 2 scalenohedron with the truncating cap) as their exact polyhedra from the faces of `crystalShape.ts`, clipped by the cut and the wall like quartz, with a Glass BSDF at `calciteIor`, absorption `calciteSigma` and a grey volume scatter of `calciteMilk * 0.5` per cm, all read from the export's look. Their cells leave the body volume (the white scattering model, albedo 0.94, only remains for calcite cells that no crystal claims). Same exports, CPU, 1280x720, 128 spp, `--dispersion none`.

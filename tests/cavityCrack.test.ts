@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cavityIsEnclosed, countLobes, crackDirections, crackLobes, crackRadiusProfile, generateCavity, makeCrackField, type CavitySpec } from '../src/sim/cavity';
 import { PRESETS } from '../src/sim/presets';
-import { septarianCavity, thundereggCavity } from './cavityFixtures';
+import { septarianCavity, thundereggCavity, thundereggWedgeCavity } from './cavityFixtures';
 
 function fnv(c: Uint32Array): string {
   let h = 0x811c9dc5;
@@ -144,5 +144,53 @@ describe('lobe count (S5 metric)', { timeout: 60_000 }, () => {
     const p = crackRadiusProfile(field, 6, { angles: 90 });
     expect(p.length).toBe(90);
     for (const r of p) expect(r).toBeGreaterThanOrEqual(2.3);
+  });
+});
+
+describe('wedge cavity (coreFaceCm, openFrac)', { timeout: 60_000 }, () => {
+  const wedge = thundereggWedgeCavity.cavity.crack!;
+  it('keeps distinct wedges: 3.5 to 6 lobes on seeds 1 to 4', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const n = crackLobes(thundereggWedgeCavity, seed);
+      expect(n, `seed ${seed}`).toBeGreaterThanOrEqual(3.5);
+      expect(n, `seed ${seed}`).toBeLessThanOrEqual(6);
+    }
+  });
+  it('the default values change nothing', () => {
+    const base = thundereggCavity.cavity.crack!;
+    const a = makeCrackField(base, 6, 3);
+    const b = makeCrackField({ ...base, coreFaceCm: 0, openFrac: 1 }, 6, 3);
+    for (let i = 0; i < 400; i++) {
+      const p = [Math.sin(i * 1.3) * 6, Math.cos(i * 2.1) * 6, Math.sin(i * 0.7) * 6] as const;
+      expect(a.inside(...p)).toBe(b.inside(...p));
+    }
+  });
+  it('the face core is a polyhedron: its radius varies with direction, a sphere is constant', () => {
+    const only = { ...wedge, widthCm: 0.01, coreRadiusCm: 0.01, jitter: 0 };
+    const radii = (c: typeof only) => {
+      const f = makeCrackField(c, 6.3, 1);
+      const out: number[] = [];
+      for (let k = 0; k < 120; k++) {
+        const a = (k / 120) * Math.PI * 2;
+        let r = 0;
+        while (r < 6 && f.inside(Math.cos(a) * r, Math.sin(a) * r, 0)) r += 0.02;
+        out.push(r);
+      }
+      return out;
+    };
+    const poly = radii({ ...only, coreFaceCm: 2.6 });
+    const ratio = Math.max(...poly) / Math.min(...poly);
+    expect(ratio).toBeGreaterThan(1.15);
+    const sphere = radii({ ...only, coreFaceCm: 0, coreRadiusCm: 2.6 });
+    expect(Math.max(...sphere) / Math.min(...sphere)).toBeLessThan(1.03);
+  });
+  it('a lower openFrac closes some boundaries: fewer cavity cells', () => {
+    const count = (c: typeof wedge) => {
+      const f = makeCrackField(c, 6.3, 2);
+      let k = 0;
+      for (let z = -6; z <= 6; z += 0.25) for (let y = -6; y <= 6; y += 0.25) for (let x = -6; x <= 6; x += 0.25) if (f.inside(x, y, z)) k++;
+      return k;
+    };
+    expect(count({ ...wedge, openFrac: 0.5 })).toBeLessThan(count({ ...wedge, openFrac: 1 }));
   });
 });

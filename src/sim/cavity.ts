@@ -21,6 +21,13 @@ export interface CrackSpec {
   reachFrac: number;
   /** Radius of the central void. */
   coreRadiusCm: number;
+  /**
+   * Polygonal core: the central void is the cell set where max_i dot(n_i, p) < coreFaceCm, a polyhedron bounded by the partition planes
+   * (a polygon in a cut), instead of a sphere. Added to coreRadiusCm (either one makes a cell core). Default off.
+   */
+  coreFaceCm?: number;
+  /** Share of the sector boundaries that open (chosen per sector pair from the seed). Fewer, wider arms. Default 1: all open. */
+  openFrac?: number;
   /** Angular jitter of the partition directions as a fraction of their spacing (default 0.2 dodecahedron, 0.35 random). */
   jitter?: number;
   /** Partial concentric cracks (septarian). radiusFrac is r_k / radiiCm[0]. */
@@ -186,6 +193,10 @@ export function makeCrackField(crack: CrackSpec, scaleCm: number, seed: number):
   const shells = crack.shells ?? [];
   const coverage = crack.shellCoverage ?? 0.6;
   const shellEnd = 0.8 * scaleCm;
+  const faceR = crack.coreFaceCm ?? 0;
+  const openFrac = crack.openFrac ?? 1;
+  const openSeed = seed ^ 0x2b7e1516;
+  const pairOpen = (i: number, j: number) => openFrac >= 1 || hash3i(Math.min(i, j), Math.max(i, j), 29, openSeed) < openFrac;
   const gapAt = (x: number, y: number, z: number) => {
     let best = -Infinity, si = 0;
     for (let i = 0; i < m; i++) {
@@ -204,7 +215,22 @@ export function makeCrackField(crack: CrackSpec, scaleCm: number, seed: number):
   const inside = (x: number, y: number, z: number, noise = 0) => {
     const r = Math.hypot(x, y, z);
     if (r < r0 * (1 + noise)) return true;
-    const { sector, gap } = gapAt(x, y, z);
+    const { sector, gap: gap0 } = gapAt(x, y, z);
+    let gap = gap0;
+    if (openFrac < 1) {
+      gap = Infinity;
+      for (let j = 0; j < m; j++) {
+        if (j === sector || !pairOpen(sector, j)) continue;
+        const o = (sector * m + j) * 3;
+        const g = bis[o] * x + bis[o + 1] * y + bis[o + 2] * z;
+        if (g < gap) gap = g;
+      }
+    }
+    if (faceR > 0) {
+      let d = -Infinity;
+      for (let i = 0; i < m; i++) d = Math.max(d, dirs[i][0] * x + dirs[i][1] * y + dirs[i][2] * z);
+      if (d < faceR * (1 + noise)) return true;
+    }
     if (r < rc && gap < w0 * Math.pow(1 - r / rc, k) * (1 + noise)) return true;
     for (let s = 0; s < shells.length; s++) {
       const rk = shells[s].radiusFrac * scaleCm;
@@ -280,7 +306,7 @@ export function crackLobes(spec: CavitySpec, seed: number, opts: LobeOptions = {
   const c = spec.cavity.crack;
   if (!c) throw new Error('crackLobes: spec has no crack cavity');
   const field = makeCrackField(c, spec.cavity.radiiCm[0], seed);
-  return countLobes(crackRadiusProfile(field, spec.cavity.radiiCm[0], opts), c.coreRadiusCm, opts);
+  return countLobes(crackRadiusProfile(field, spec.cavity.radiiCm[0], opts), Math.max(c.coreRadiusCm, c.coreFaceCm ?? 0), opts);
 }
 
 export function generateCavity(spec: CavitySpec, n: number, seed: number): CavityGrid {

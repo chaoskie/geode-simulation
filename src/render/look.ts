@@ -151,7 +151,7 @@ export const LOOKS: Record<string, Look> = {
     amethystFeHi: 0.17,
     smokySigma: [0.7, 1.0, 1.4],
     smokyGain: 1.0,
-    bandClear: [0.26, 0.33, 0.5],
+    bandClear: [0.14, 0.19, 0.28],
     bandMilky: [0.92, 0.92, 0.93],
     agateDepthCm: 0.4,
     agateGain: 1,
