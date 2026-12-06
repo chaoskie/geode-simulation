@@ -56,7 +56,7 @@ export const LOOKS: Record<string, Look> = {
     agateDepthCm: 0.55,
     exposure: 1.0,
     saturation: 1.12,
-    sparkle: 1.0,
+    sparkle: 1.8,
     crystalMilk: 0.3,
     background: [0.0015, 0.0015, 0.002],
     exteriorRough: 0.8,
