@@ -16,7 +16,28 @@ describe('looks', () => {
   });
 });
 
+describe('calcite look', () => {
+  it('keeps the calcite knobs inside their documented bounds', () => {
+    for (const [name, look] of Object.entries(LOOKS)) {
+      expect(look.calciteIor, name).toBeGreaterThanOrEqual(1.486);
+      expect(look.calciteIor, name).toBeLessThanOrEqual(1.658);
+      expect(look.calciteMilk, name).toBeGreaterThanOrEqual(0);
+      expect(look.calciteMilk, name).toBeLessThanOrEqual(0.6);
+      for (const c of look.calciteSigma) { expect(c, name).toBeGreaterThanOrEqual(0); expect(c, name).toBeLessThanOrEqual(0.5); }
+      // honey: blue is absorbed most
+      expect(look.calciteSigma[2], name).toBeGreaterThan(look.calciteSigma[0]);
+    }
+  });
+});
+
 describe('scene shader', () => {
+  it('switches the crystal shape by kind and has no quartz-only ray call left', () => {
+    const src = sceneWgsl();
+    expect(src).not.toContain('qzRayN');
+    expect(src).toContain('crystalRayN(kind, ro, rdc, sz)');
+    expect(src).toContain('crystalFaceNormal(kind,');
+    expect(src).not.toContain('QZ_N[u32(h.z)]');
+  });
   it('declares as many uniform vec4s as the renderer uploads', () => {
     const src = sceneWgsl();
     const start = src.indexOf('struct Uniforms {');

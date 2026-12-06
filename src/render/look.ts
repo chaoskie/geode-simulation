@@ -33,6 +33,15 @@ export interface Look {
    * Coloured amethyst zones keep a third of it: the sugary colourless quartz is milky, the amethyst tips are clear.
    */
   crystalMilk: number;
+  /**
+   * Calcite crystals (exact rhombohedra and scalenohedra). Absorption per cm of a pale honey crystal (blue absorbed most),
+   * estimate, each channel 0 .. 0.5 (weak: the crystal stays near colourless).
+   */
+  calciteSigma: RGB;
+  /** Mean refractive index used for refraction, 1.486 (n_e) .. 1.658 (n_o); default (2 n_o + n_e) / 3 = 1.60. */
+  calciteIor: number;
+  /** Cleavage and inclusion scatter of calcite (slightly milky body), same scale as crystalMilk, 0 .. 0.6, estimate. */
+  calciteMilk: number;
   background: RGB;
   /** Exterior bump and knob strength, 0 .. 1. */
   exteriorRough: number;
@@ -58,6 +67,9 @@ export const LOOKS: Record<string, Look> = {
     saturation: 1.12,
     sparkle: 1.8,
     crystalMilk: 0.3,
+    calciteSigma: [0.03, 0.09, 0.28],
+    calciteIor: 1.6,
+    calciteMilk: 0.4,
     background: [0.0015, 0.0015, 0.002],
     exteriorRough: 0.8,
   },
@@ -82,6 +94,9 @@ export const LOOKS: Record<string, Look> = {
     saturation: 1.12,
     sparkle: 1.8,
     crystalMilk: 0.3,
+    calciteSigma: [0.03, 0.09, 0.28],
+    calciteIor: 1.6,
+    calciteMilk: 0.4,
     background: [0.0015, 0.0015, 0.002],
     exteriorRough: 0.8,
   },
@@ -104,6 +119,9 @@ export const LOOKS: Record<string, Look> = {
     saturation: 1.12,
     sparkle: 1.4,
     crystalMilk: 0.3,
+    calciteSigma: [0.03, 0.09, 0.28],
+    calciteIor: 1.6,
+    calciteMilk: 0.4,
     background: [0.0015, 0.0015, 0.002],
     exteriorRough: 0.8,
   },
