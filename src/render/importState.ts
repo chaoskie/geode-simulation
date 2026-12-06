@@ -1,7 +1,7 @@
 // Loads an exported state (scripts/export-geode.mjs, `window.__geode.exportState()`) back into the renderer: the inverse
 // of exportState(). It lets a frame be rendered from exactly the geode a Cycles reference was built from, even after the
 // simulation changed. The files are in hillclimb/runs/export/<preset>-seed<k>/ (gitignored), see docs/blender-reference.md.
-import { CHEM_FE_MAX_PPM, CRYSTAL_BYTES, CRYSTAL_WORDS, Material, TIMELINE_SAMPLES, cellCrystal, cellMaterial, packFeRecord, type GridSpec, type SimGpuState } from '../sim/layout';
+import { CHEM_FE_MAX_PPM, CRYSTAL_BYTES, CRYSTAL_WORDS, Material, TIMELINE_ROWS, TIMELINE_ROWS_V1, TIMELINE_SAMPLES, cellCrystal, cellMaterial, packFeRecord, type GridSpec, type SimGpuState } from '../sim/layout';
 import { LOOKS, type Look } from './look';
 import type { CutPlane, CutStyle, Halves } from './cut';
 
@@ -14,6 +14,8 @@ export interface ExportManifest {
   totalYears: number;
   crystalCount: number;
   timelineSamples: number;
+  /** Rows of the timeline array: 3 since issue 43 (pressure, depth, steam fraction, carbonate drive), absent or 2 in older exports. */
+  timelineRows?: number;
   arrays: { cell: string; born: string; crystals: string; timeline: string };
   cut: { plane: CutPlane; style: CutStyle; open: number; water?: boolean } | null;
   /** Book-opening transforms the frame was rendered with (absent in hand-made manifests). */
@@ -31,15 +33,27 @@ export interface ExportArrays {
   timeline: ArrayBuffer;
 }
 
+/** Rows of the timeline array of an export: the manifest's `timelineRows`, 2 when it has none. */
+export const exportTimelineRows = (m: ExportManifest): number => m.timelineRows ?? TIMELINE_ROWS_V1;
+
+/** The export's timeline as TIMELINE_ROWS rows: rows it lacks (old 2-row exports have no row 2) are zero, which reads as no pressure data and no boiling. */
+export function timelineToCurrentRows(buf: ArrayBuffer, rows: number): Float32Array {
+  const out = new Float32Array(TIMELINE_SAMPLES * 4 * TIMELINE_ROWS);
+  out.set(new Float32Array(buf, 0, TIMELINE_SAMPLES * 4 * Math.min(rows, TIMELINE_ROWS)));
+  return out;
+}
+
 /** Throws a clear error when the files do not fit the manifest (wrong grid, truncated file, other timeline length). */
 export function checkExport(m: ExportManifest, a: ExportArrays): void {
   if (m.format !== 'geode-export/1') throw new Error(`unknown export format ${m.format}`);
+  const rows = exportTimelineRows(m);
+  if (rows !== TIMELINE_ROWS_V1 && rows !== TIMELINE_ROWS) throw new Error(`export timeline has ${rows} rows, the renderer reads ${TIMELINE_ROWS_V1} or ${TIMELINE_ROWS}`);
   const cells = m.grid.n ** 3;
   const want: Record<keyof ExportArrays, number> = {
     cell: cells * 4,
     born: cells * 4,
     crystals: (m.crystalCount + 1) * CRYSTAL_BYTES,
-    timeline: m.timelineSamples * 2 * 16,
+    timeline: m.timelineSamples * exportTimelineRows(m) * 16,
   };
   for (const k of Object.keys(want) as (keyof ExportArrays)[]) {
     if (a[k].byteLength !== want[k]) throw new Error(`export ${k}: ${a[k].byteLength} bytes, expected ${want[k]}`);
@@ -72,11 +86,11 @@ export function uploadExport(device: GPUDevice, m: ExportManifest, a: ExportArra
   };
   const timeline = device.createTexture({
     label: 'import timeline',
-    size: [TIMELINE_SAMPLES, 2],
+    size: [TIMELINE_SAMPLES, TIMELINE_ROWS],
     format: 'rgba32float',
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
   });
-  device.queue.writeTexture({ texture: timeline }, a.timeline, { bytesPerRow: TIMELINE_SAMPLES * 16 }, [TIMELINE_SAMPLES, 2]);
+  device.queue.writeTexture({ texture: timeline }, timelineToCurrentRows(a.timeline, exportTimelineRows(m)), { bytesPerRow: TIMELINE_SAMPLES * 16 }, [TIMELINE_SAMPLES, TIMELINE_ROWS]);
   return {
     grid: m.grid,
     cell: mk(a.cell, 'import cell'),

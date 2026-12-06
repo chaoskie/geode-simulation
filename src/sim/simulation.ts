@@ -5,7 +5,7 @@ import { cellsPerStep } from './calibration';
 import { generateCavity, type CavityGrid } from './cavity';
 import { arrheniusFactor, amorphousSilicaSolubilityPpm, enhydroBubbleFraction, quartzSolubilityAtPressurePpm } from './chemistry';
 import {
-  CHEM_AL_MAX_PPM, CHEM_FE_MAX_PPM, CHEM_MN_MAX_PPM, CRYSTAL_BYTES, MATERIALS, MAX_CRYSTALS, MAX_MATERIALS, Material, TIMELINE_SAMPLES,
+  CHEM_AL_MAX_PPM, CHEM_FE_MAX_PPM, CHEM_MN_MAX_PPM, CRYSTAL_BYTES, MATERIALS, MAX_CRYSTALS, MAX_MATERIALS, Material, TIMELINE_ROWS, TIMELINE_SAMPLES,
   isCrystalMat, isLayerMat, isVoidMat, isWaterMat,
   type GridSpec, type SimGpuState,
 } from './layout';
@@ -246,7 +246,7 @@ export class Simulation {
     };
     this.uniform = device.createBuffer({ label: 'uniform', size: UNIFORM_SLOT * UNIFORM_SLOTS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.timeline = device.createTexture({
-      label: 'timeline', size: [TIMELINE_SAMPLES, 2], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      label: 'timeline', size: [TIMELINE_SAMPLES, TIMELINE_ROWS], format: 'rgba32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
 
     // initial state
@@ -400,13 +400,14 @@ export class Simulation {
     const end = Math.min(TIMELINE_SAMPLES, upTo);
     const w = end - this.nextTimelineCol;
     if (w <= 0) return;
-    const data = new Float32Array(w * 8);
+    const data = new Float32Array(w * 4 * TIMELINE_ROWS);
     for (let c = 0; c < w; c++) {
       const col = timelineColumn(this.preset, this.params, this.nextTimelineCol + c);
       data.set(col.row0, c * 4);
       data.set(col.row1, (w + c) * 4);
+      data.set(col.row2, (2 * w + c) * 4);
     }
-    this.device.queue.writeTexture({ texture: this.timeline, origin: [this.nextTimelineCol, 0] }, data, { bytesPerRow: w * 16, rowsPerImage: 2 }, { width: w, height: 2 });
+    this.device.queue.writeTexture({ texture: this.timeline, origin: [this.nextTimelineCol, 0] }, data, { bytesPerRow: w * 16, rowsPerImage: TIMELINE_ROWS }, { width: w, height: TIMELINE_ROWS });
     this.nextTimelineCol = end;
   }
 

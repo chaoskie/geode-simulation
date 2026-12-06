@@ -69,3 +69,63 @@ export const liquidVolumeCm3PerG = (tC: number, pBar: number): number => liquidV
 export const WATER_MIN_C = 0;
 export const WATER_MAX_C = 350;
 export const WATER_MAX_BAR = 1000;
+
+/**
+ * Saturation temperature in K for a pressure in MPa, the backward equation (31) of the release (Region 4, same Table 34
+ * coefficients as the saturation pressure): beta = p^(1/4), E = beta^2 + n3 beta + n6, F = n1 beta^2 + n4 beta + n7,
+ * G = n2 beta^2 + n5 beta + n8, D = 2 G / (-F - sqrt(F^2 - 4 E G)), T = (n10 + D - sqrt((n10 + D)^2 - 4 (n9 + n10 D))) / 2.
+ * Valid for 611.213 Pa <= p <= 22.064 MPa; the release's test values are in tests/boiling.test.ts. The equation
+ * was written from the release's form, so its inverse relation to `saturationPressureMPa` is also tested.
+ */
+export function saturationTemperatureK(pMPa: number): number {
+  const beta = Math.sqrt(Math.sqrt(pMPa));
+  const e = beta * beta + N4[2] * beta + N4[5];
+  const f = N4[0] * beta * beta + N4[3] * beta + N4[6];
+  const g = N4[1] * beta * beta + N4[4] * beta + N4[7];
+  const d = (2 * g) / (-f - Math.sqrt(f * f - 4 * e * g));
+  return (N4[9] + d - Math.sqrt((N4[9] + d) ** 2 - 4 * (N4[8] + N4[9] * d))) / 2;
+}
+
+/** Boiling point in degrees Celsius at pBar bar. */
+export const boilingPointC = (pBar: number): number => saturationTemperatureK(pBar / 10) - KELVIN;
+
+/**
+ * Specific enthalpy of liquid water in kJ/kg, region 1, eq. (7) and Table 4: h = R T tau gamma_tau with
+ * gamma_tau = sum n_i (7.1 - pi)^I_i J_i (tau - 1.222)^(J_i - 1), same coefficients as the volume (Table 2).
+ * Same validity as `liquidVolumeM3PerKg`: psat(T) <= p, so callers pass at least the saturation pressure.
+ */
+export function liquidEnthalpyKJPerKg(tK: number, pMPa: number): number {
+  const pi = pMPa / 16.53, tau = 1386 / tK;
+  let gt = 0;
+  for (let i = 0; i < 34; i++) gt += R1_N[i] * (7.1 - pi) ** R1_I[i] * R1_J[i] * (tau - 1.222) ** (R1_J[i] - 1);
+  return R_KJ_PER_KG_K * tK * tau * gt;
+}
+
+const T_CRIT_K = 647.096;
+/** Latent heat of vaporization of water at 100 °C in kJ/kg (steam tables, 2256.4). Anchor of the Watson form below. */
+const HFG_100C = 2256.4;
+
+/**
+ * Latent heat of vaporization in kJ/kg at tK, a SIMPLE FORM and not from the release: Watson's correlation
+ * hfg = hfg(100 °C) ((Tc - T) / (Tc - 373.15 K))^0.38. The release's region 2 enthalpy (which would give hg - hf exactly)
+ * was not extracted for this project, and Watson's exponent 0.38 is from memory, not an opened source. Its error
+ * against steam-table values is a few percent from 100 to 300 °C (about 2 % at 200 °C), see tests/boiling.test.ts.
+ */
+export function latentHeatKJPerKg(tK: number): number {
+  return HFG_100C * ((T_CRIT_K - tK) / (T_CRIT_K - 373.15)) ** 0.38;
+}
+
+/**
+ * Adiabatic flash: mass fraction of steam when liquid at tResK and pressure pResBar (at least its saturation pressure)
+ * drops to pBar and boils at the boiling point there, h0 = hL(Tb) + x hfg(Tb). Zero when the liquid does not boil
+ * at pBar (its saturation pressure is not above pBar). Clamped to 0..0.95.
+ */
+export function steamFraction(tResC: number, pResBar: number, pBar: number): number {
+  const tRes = Math.min(WATER_MAX_C, Math.max(WATER_MIN_C, tResC));
+  const psatRes = saturationPressureBar(tRes);
+  if (!(pBar < psatRes)) return 0;
+  const tb = saturationTemperatureK(Math.max(pBar, 0.00612) / 10);
+  const h0 = liquidEnthalpyKJPerKg(tRes + KELVIN, Math.max(pResBar, psatRes) / 10);
+  const hb = liquidEnthalpyKJPerKg(tb, pBar / 10);
+  return Math.min(0.95, Math.max(0, (h0 - hb) / latentHeatKJPerKg(tb)));
+}

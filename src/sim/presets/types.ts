@@ -65,6 +65,16 @@ export interface Oscillator {
   src: string;
 }
 
+export interface Boiling {
+  /**
+   * Calcite drive added per unit steam fraction (default 0: boiling does not touch calcite). PROXY, UNSOURCED: CO2 is lost to the
+   * steam and drives calcite (Simmons and Christenson 1994, not obtained), but there is no CO2 track and no partition law behind this
+   * number. It scales the visible calcite flush only.
+   */
+  calciteGain?: number;
+  src: string;
+}
+
 export interface Stage {
   name: string;
   durationYears: number;
@@ -92,6 +102,13 @@ export interface Stage {
    * Source: Hendry2006 (sparry calcite fills the crack on the fringe), presets.md section 8.
    */
   calciteSubstrate?: CalciteSubstrate;
+  /**
+   * Boiling (issue 43, docs/sim-model.md). When set, the stage's fluid pressure is not raised to Psat(T): where the
+   * hydrostatic pressure is below the saturation pressure of the stage temperature the fluid boils, T is held at the boiling
+   * point for that pressure, the steam fraction comes from an enthalpy balance and the silica of the liquid rises by 1 / (1 - x).
+   * Needs a `depthM` track (pressure comes from depth).
+   */
+  boiling?: Boiling;
   pulse?: Pulse;
   /** Fine self-organised oscillation on top of the pulses (see Oscillator). */
   oscillator?: Oscillator;
@@ -153,6 +170,11 @@ export function validatePreset(p: Preset): string[] {
     for (const [, v] of s.depthM?.pts ?? []) if (v < 0 || v > 15000) bad.push(`${where}.depthM: ${v} outside 0..15000 m`);
     for (const [, v] of s.silicaPpm.pts) if (v < 0 || v > 1000) bad.push(`${where}.silicaPpm: ${v} outside 0..1000`);
     for (const t of ['redox', 'pigment'] as const) for (const [, v] of s[t].pts) if (v < 0 || v > 1) bad.push(`${where}.${t}: ${v} outside 0..1`);
+    if (s.boiling) {
+      if (!s.depthM) bad.push(`${where}: boiling needs a depthM track`);
+      if (!s.boiling.src) bad.push(`${where}: boiling has no source`);
+      if (!(s.boiling.calciteGain === undefined || s.boiling.calciteGain >= 0)) bad.push(`${where}: boiling calciteGain must be >= 0`);
+    }
     if (s.pulse) {
       const q = s.pulse;
       if (!(q.periodYears > 0) || !(q.duty > 0 && q.duty < 1) || !(q.low >= 0 && q.low <= 1)) bad.push(`${where}: invalid pulse`);

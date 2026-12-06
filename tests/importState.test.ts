@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { migrateIronRecord, checkExport, lookFromExport, baseLookFor, type ExportArrays, type ExportManifest } from '../src/render/importState';
+import { migrateIronRecord, checkExport, timelineToCurrentRows, exportTimelineRows, lookFromExport, baseLookFor, type ExportArrays, type ExportManifest } from '../src/render/importState';
 import { generateTestVolume } from '../src/render/testVolume';
-import { CRYSTAL_BYTES, CRYSTAL_WORDS, CHEM_FE_MAX_PPM, Material, TIMELINE_SAMPLES, packFeRecord, unpackFeRecord, CELL_CRYSTAL_SHIFT } from '../src/sim/layout';
+import { CRYSTAL_BYTES, CRYSTAL_WORDS, CHEM_FE_MAX_PPM, Material, TIMELINE_ROWS, TIMELINE_SAMPLES, packFeRecord, unpackFeRecord, CELL_CRYSTAL_SHIFT } from '../src/sim/layout';
 import { LOOKS } from '../src/render/look';
 
 // An export built the way exportState() writes it (raw little-endian arrays plus a manifest), from a small test volume.
@@ -41,6 +41,22 @@ describe('importState', () => {
     expect(() => checkExport(manifest, { ...arrays, crystals: arrays.crystals.slice(CRYSTAL_BYTES) })).toThrow(/crystals/);
     expect(() => checkExport({ ...manifest, format: 'x' }, arrays)).toThrow(/format/);
     expect(() => checkExport({ ...manifest, timelineSamples: 100 }, arrays)).toThrow();
+  });
+  it('still imports an old 2-row timeline, padding row 2 with zeros, and accepts a 3-row export', () => {
+    const { manifest, arrays } = fakeExport();
+    expect(exportTimelineRows(manifest)).toBe(2);
+    expect(arrays.timeline.byteLength).toBe(TIMELINE_SAMPLES * 2 * 16);
+    expect(() => checkExport(manifest, arrays)).not.toThrow();
+    const padded = timelineToCurrentRows(arrays.timeline, 2);
+    expect(padded.length).toBe(TIMELINE_SAMPLES * 4 * TIMELINE_ROWS);
+    expect(padded.subarray(0, TIMELINE_SAMPLES * 8)).toEqual(new Float32Array(arrays.timeline));
+    expect(padded.subarray(TIMELINE_SAMPLES * 8).every((v) => v === 0)).toBe(true);
+    const three = new Float32Array(TIMELINE_SAMPLES * 12).map((_, i) => i + 1);
+    const m3 = { ...manifest, timelineRows: 3 };
+    expect(() => checkExport(m3, { ...arrays, timeline: three.buffer })).not.toThrow();
+    expect(timelineToCurrentRows(three.buffer, 3)).toEqual(three);
+    expect(() => checkExport(m3, arrays)).toThrow(/timeline/);
+    expect(() => checkExport({ ...manifest, timelineRows: 4 }, arrays)).toThrow(/rows/);
   });
   it('lays the exported look over the current one and drops knobs that no longer exist', () => {
     const { manifest } = fakeExport();

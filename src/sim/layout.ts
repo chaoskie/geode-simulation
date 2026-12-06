@@ -98,12 +98,17 @@ export const CRYSTAL_BYTES = CRYSTAL_WORDS * 4;
 export const MAX_CRYSTALS = 65536;
 
 /**
- * timeline texture: TIMELINE_SAMPLES x 2 rgba32float, rows:
+ * timeline texture: TIMELINE_SAMPLES x TIMELINE_ROWS rgba32float, rows:
  *  row 0: T (°C), silica in fluid (ppm), Fe (ppm), Mn (ppm)
  *  row 1: Al (ppm), redox (0 reducing .. 1 oxidizing), Fe-oxide pigment (0..1), stage index
+ *  row 2: fluid pressure (bar), burial depth (m), steam fraction (0 when the stage does not boil), carbonate (calcite) drive
+ *         (added in issue 43; the renderer reads rows 0 and 1 only, exports made before it have 2 rows)
  * Column i covers simulated time i / TIMELINE_SAMPLES * totalYears.
  */
 export const TIMELINE_SAMPLES = 4096;
+export const TIMELINE_ROWS = 3;
+/** Rows of exports and test volumes made before row 2 existed. */
+export const TIMELINE_ROWS_V1 = 2;
 
 /** Grid geometry shared by sim and renderer. */
 export interface GridSpec {
@@ -120,7 +125,7 @@ export interface SimGpuState {
   born: GPUBuffer; // f32 per cell, -1 if never solid
   crystals: GPUBuffer; // MAX_CRYSTALS * CRYSTAL_BYTES
   crystalCount: GPUBuffer; // u32 atomic counter
-  timeline: GPUTexture; // TIMELINE_SAMPLES x 2, rgba32float
+  timeline: GPUTexture; // TIMELINE_SAMPLES x 2 or 3 rows, rgba32float (imports and test volumes of the first kind have 2)
   /** Simulated years covered by the timeline, for mapping born -> timeline column. */
   totalYears: number;
   /** Bumped every time the solid structure changes, so the renderer knows to rebuild its distance field. */
