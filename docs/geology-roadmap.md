@@ -75,7 +75,7 @@ Model hooks: `Stage.depthM?` track (then `temperatureC` optional); `Composition`
 - Shader compile time grows with inlined code; keep everything in table loops.
 - High-temperature kinetics hit the 0.5 cell per step cap unless `yearsPerStep` drops to 5 to 20; the supply limit does not scale with T.
 - Nucleation densities are per cell, calibrated at n = 128; a smaller box needs preset overrides, or an opt-in per-area normalisation.
-- The amorphous silica change moves Parana (hot pulse 86 °C): re-check with the science loop.
+- The amorphous silica change (issue 34) moved the Moroccan agate (stages at 90 and 80 °C), not Parana (its 86 °C pulse is quartz only).
 - Lattice constants, axis settings, calcite rate laws and celestine and barite solubility trends are from memory until the research step (#33) verifies them.
 
 ## Decisions taken as defaults (open to the maintainer, issue #51)
