@@ -27,7 +27,7 @@ describe('existing cavity shapes are unchanged', () => {
   };
   it('every preset grid hashes as before', () => {
     const got: Record<string, string> = {};
-    for (const p of Object.values(PRESETS)) for (const s of [1, 2]) got[`${p.id}@${s}`] = fnv(generateCavity(p.cavity, 64, s).cell);
+    for (const p of Object.values(PRESETS).filter((q) => q.cavity.cavity.shape !== 'crack')) for (const s of [1, 2]) got[`${p.id}@${s}`] = fnv(generateCavity(p.cavity, 64, s).cell);
     expect(got).toEqual(base);
   });
 });

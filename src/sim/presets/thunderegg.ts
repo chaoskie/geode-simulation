@@ -1,0 +1,83 @@
+// Thunderegg (rhyolite lithophysa, Oregon and Saxony type): a star-shaped crack cavity on a dodecahedral partition in a rhyolite
+// nodule, filled in three stages: opal rim, banded chalcedony with water-level bands, quartz in the void that is left.
+// Values follow docs/research/presets.md section 4 (Staples1965, Gotze2023). "sim choice" = no source gives a number.
+//
+// The spherulite growth and the opening of the cavity (stages 1 and 2 of the section 4 table, above the glass transition)
+// are pre-history: the crack generator writes their result at t = 0 (docs/sim-model.md, "Crack cavity").
+//
+// Hot kinetics: the Arrhenius rate at 120 to 150 °C is 60 to 400 times the 25 °C rate, so the preset runs at the smallest
+// step the parameter range allows (20 yr) and its stages last decades to centuries, not millennia. The durations are
+// therefore short on a geological clock: they only set how far each stage fills at that rate (sim choices).
+
+import { flat, ramp, stage, type Preset } from './types';
+
+const DUR = 'presets.md section 4 (relative duration, sim choice)';
+
+export const thunderegg: Preset = {
+  id: 'thunderegg',
+  label: 'Thunderegg',
+  description: 'Rhyolite nodule with a star-shaped crack cavity: opal rim, banded blue-grey and white chalcedony with horizontal water-level bands, quartz druse in the centre.',
+  provisional: false,
+  end: 'drain',
+  params: {
+    yearsPerStep: 20, // the hot rate (see the header) needs the smallest step, the range minimum
+    // gravity layering: strong, and it must act at S_am of about 1.6 (the silica cap of 1000 ppm at 150 °C): threshold at the range
+    // minimum, a narrow ramp. Water-level bands need the sol to settle (Gotze2020, sim choice)
+    gravityLayering: 0.9, gravityThreshold: 1.5, gravityRamp: 0.1,
+    // opal-CT needs S_am above this; at 120 °C and 1000 ppm S_am is 2.08, so the threshold sits at the range minimum
+    opalThreshold: 2,
+    // supply: the hot rate outruns the wall recharge, so silica supply limits the fill; the range maximum is used (sim choice)
+    rechargePerKyr: 5,
+    sealThicknessCm: 8, // a thick rhyolite shell: the wall stays permeable (sim choice)
+  },
+  cavity: {
+    boxCm: 20,
+    // host nodule 7.5 cm radius (presets.md section 4: baseball size, 7 to 8 cm); the cavity numbers are the thundereggCavity
+    // fixture of tests/cavityFixtures.ts: width 2.8, taper 1.2, reach 0.95, core 2.4 cm, tuned to ref-26 and ref-30
+    nodule: { radiiCm: [7.5, 7.5, 7.5], bumpAmp: 0.03, bumpFreq: 2 },
+    cavity: {
+      shape: 'crack',
+      radiiCm: [6.3, 6.3, 6.3],
+      noiseAmp: 0.04,
+      noiseFreq: 4,
+      crack: { partition: 'dodecahedron', widthCm: 2.9, taperExp: 1.2, reachFrac: 0.95, coreRadiusCm: 2.4, jitter: 0.3, ribAmp: 0.5, ribW: 0.7 },
+    },
+  },
+  stages: [
+    stage({
+      name: 'opal rim',
+      durationYears: 300,
+      durationSrc: DUR,
+      phases: ['opal'],
+      // Staples1965 and Gotze2023 put the rim above 150 °C, but opal-CT needs S_am above the opalThreshold range minimum of 2 and
+      // at 150 °C and below the 1000 ppm cap S_am is at most 1.6: the rim is a cooler pulse (sim choice, docs/sim-model.md)
+      temperatureC: flat(118, 'Gotze2023 (above 150 °C) not reachable, sim choice (S_am above 2 needs T below 128 °C)'),
+      silicaPpm: flat(1000, 'sim choice (cap)'),
+      fePpm: flat(20, 'Staples1965 (Fe oxyhydroxide traces)'),
+      pigment: flat(0.15, 'Staples1965 (Fe oxyhydroxide traces)'),
+      redox: flat(0.6, 'sim choice'),
+    }),
+    stage({
+      name: 'banded chalcedony',
+      durationYears: 23_000,
+      durationSrc: DUR,
+      phases: ['chalcedony'],
+      temperatureC: flat(152, 'Gotze2023 (about 150-190 °C), Gotze2016 (snippet); low end so that S_am stays above the gravity threshold'),
+      silicaPpm: flat(1000, 'sim choice (cap)'),
+      fePpm: flat(40, 'Staples1965 (Fe gives moss, red and yellow)'),
+      pigment: flat(0.35, 'Staples1965'),
+      redox: flat(0.5, 'sim choice'),
+      pulse: { periodYears: 2_000, duty: 0.55, low: 0.1, edge: 0.15, jitter: 0.5, ampJitter: 0.4, pigmentOnPulse: true, src: 'Staples1965 (Liesegang rings and bands), sim choice' },
+      oscillator: { ratePerKyr: 2, threshold: 0.95, reset: 0.7, jitter: 0.25, src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator), sim choice rate' },
+    }),
+    stage({
+      name: 'quartz centre',
+      durationYears: 1_500,
+      durationSrc: DUR,
+      phases: ['quartz'],
+      temperatureC: ramp(145, 130, 'Gotze2023 (150 °C or lower), sim choice'),
+      silicaPpm: flat(380, 'sim choice (above quartz, below amorphous solubility)'),
+      redox: flat(0.5, 'sim choice'),
+    }),
+  ],
+};

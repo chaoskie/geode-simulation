@@ -56,6 +56,10 @@ const TARGETS = {
     ['face', FACE, 'ref-16.png', [0.02, 0.0, 0.96, 0.98], 1],
   ],
 };
+TARGETS.thunderegg = [
+  ['face', FACE, 'ref-26.png', null, 1],
+  ['saw', FACE, 'ref-30.png', [0.08, 0.0, 0.55, 1.0], 1],
+];
 const presets = opt('preset', Object.keys(TARGETS).join(',')).split(',');
 
 async function up(url) { try { return (await fetch(url)).ok; } catch { return false; } }

@@ -499,3 +499,9 @@ Science score per seed (`--eval --seeds 1,2,3,4`, before / after): parana-amethy
 ### Review of issue 34 (genius)
 
 Moroccan seeds 3 and 4 score 0.0141 after the hot amorphous silica law (was 0): `celadoniteCm` reads 0.164 against the photo estimate [0.05, 0.15] (weight 0.5); the literature target [0.1, 0.2] is met. Shortening the 90 °C celadonite stage by 10 % changed nothing: the skin is 1.5 cells thick in both cases (cell 0.109 cm at n = 128), so the miss is half a cell of grid resolution. Accepted as is; no target was widened and no stage was retuned.
+
+### Thunderegg preset (issue 38)
+
+New preset, new targets (`coreLobes` [3.5, 6], `voidShare` [0, 0.15], `agateShare` [0.5, 1], `opalCm` [0.05, 0.5], `stageShare.0/1/2`). Hand-tuned, not climbed: the durations were set against the fill and the quartz share. Steps tried (seed 1, n = 128): chalcedony 2.6 kyr with the default recharge filled 15 % of the cavity, because the silica supply (recharge 0.4 per kyr, depletion per cell) and not the hot rate limits the fill; `rechargePerKyr` 5 and 14 to 24 kyr of chalcedony fill it. A cavity width of 3.4 to 4.2 cm filled completely and gave 2.7 to 3.0 lobes, so the fixture width of about 2.9 cm was kept (4.0 lobes). Chalcedony 14 kyr left a quartz share of 0.46, 19 kyr 0.40 to 0.46, 23 kyr 0.35 to 0.43, so the `stageShare.2` target is [0.1, 0.45] (photo:ref-26, the druse is about a third of the radius).
+
+Score per seed (`--eval --seeds 1,2,3,4`): thunderegg 0.0000 on all four seeds with the final ranges (seed 1 to 4 lobes 4, 4.33, 4.33, 5; void 0, 0.08, 0, 0; agate share 0.57, 0.56, 0.56, 0.57). The other presets are unchanged: hashes parana aac311b0, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d; thunderegg e9cd93bd (seed 1, n = 128, 1.8 s).

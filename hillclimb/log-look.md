@@ -326,3 +326,14 @@ Each is added to the kept steps before it; Cycles is parana / morocco from `cycl
 Final: Cycles 0.1391 / 0.0742 against 0.1622 / 0.0778 (-14 % / -5 %); photos +2.2 % parana, -2.0 % morocco, -0.2 % quartz. The parana photo cost is above the 2 % line and inside the 3 % one: Cycles gets 14 % closer (despeckled 0.1374 / 0.0713 against 0.1603 / 0.0751 on the base), and the photo terms that move are the cavity and rim luminance of the halves views. With the studio reflection floor (b2) the Cycles distance would be 0.1315 / 0.0725 but the parana photos 3.7 % worse, which I did not accept. Frame time (gpu median, shared GPU, noise about 1.5 ms): parana 14.2 ms, morocco 8.8 to 10 ms, the same as the base (14.2 / 10.0 ms); no call site added.
 
 Open: the pale grey-pink cut windows along the cavity wall remain (ring L* 34 against 12 in Cycles; about 12 L* of the 27 are the diffuse milky body and the wall light behind the crystal); the Cycles ring is smooth dark violet fuzz, probably the long absorption path through the united glass and the base. Calcite colour and luminance need the builder to use `calciteSigma` (cause 2). The sparkle term (0.31 parana) is the trade with the photos.
+
+## Thunderegg look (issue 38)
+
+New look `thunderegg` (red-brown host, blue-grey and white bands) and the views `face` (against ref-26) and `saw` (against ref-30, left half) in `hillclimb/look.mjs`. Seed 1, `node hillclimb/look.mjs --preset thunderegg --tag th4`, image distance (lower is better):
+
+| step | face / ref-26 | saw / ref-30 | note |
+|---|---|---|---|
+| first look, 6 cm cavity, bands 260 yr | 0.273 | 0.445 | star reads, agate flat grey, host too orange |
+| bands 2000 yr, pulse low 0.1, darker host `[0.3, 0.1, 0.06]`, `bandClear` `[0.26, 0.33, 0.5]` | 0.275 | 0.453 | bands follow the star walls; the score does not move (the black background and the photo's hand dominate the features) |
+
+What reads as a thunderegg: the star outline in a red-brown host, banded blue-grey and white agate following the star walls, a drusy centre. What does not: the star points are narrow where ref-26 has wide angular wedges; the horizontal bands of ref-30 show only as faint contour lines in the bottom lobes; no matrix islands inside the core; the saw cut keeps a pale rind of the wall. Images: `hillclimb/runs/look/th4/thunderegg-face.png` and `thunderegg-saw.png` (gitignored).

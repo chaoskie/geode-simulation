@@ -342,6 +342,15 @@ Salinity and pH: no data. Late-magmatic/meteoric mixing suggests low salinity **
   - a quartz druse if the centre is open [Staples1965].
 - Not verified: band widths and the exact colours of the Saxon material.
 
+### What the sim preset takes (`src/sim/presets/thunderegg.ts`, issue 38)
+
+- Stages 3 to 5 of the table only: stages 1, 2 and 6 are pre-history or weathering and are not simulated. The cavity is the crack generator's result at t = 0 (4 to 5 pointed star, [Staples1965]).
+- Host nodule radius 7.5 cm, within the baseball size of [OreBin1965]; shell thickness is the sim choice of the table.
+- Temperatures: chalcedony 152 °C (Saxony 150 to 190 °C, [Gotze2023]; the low end, because the sim's gravity threshold needs S_am above 1.5), quartz 145 to 130 °C (150 °C or lower). The opal rim is at 118 °C, not above 150 °C: the sim caps silica at 1000 ppm and opal-CT needs S_am above 2. This departs from [Gotze2023] and is a limit of the parameter ranges, not a finding.
+- Order opal, chalcedony, quartz, with Fe oxyhydroxide traces and Liesegang-like bands [Staples1965]. Horizontal water-level bands: strong gravity layering (a sim choice, the mechanism is the settling of silica sol [Gotze2020]).
+- Not taken: moss and plume inclusions, the spherulitic length-slow shell, cinnabar red, the host alteration to illite-smectite.
+- Durations are sim choices: at these temperatures the supply limits the fill, so the stages last 0.3 to 23 kyr in the sim.
+
 ### Machine table
 
 | parameter | value / range | unit | sim default | source |
