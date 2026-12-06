@@ -66,3 +66,20 @@ export interface SimGpuState {
   /** Bumped every time the solid structure changes, so the renderer knows to rebuild its distance field. */
   version: number;
 }
+
+// ---- Additive notes from the simulation core (do not change the contract above) ----
+
+/** The grid's up direction: +Y (gravity is -Y). Cell (x, y, z) has its centre at ((x + 0.5) / n - 0.5) * sizeCm on each axis. */
+export const GRID_UP = [0, 1, 0] as const;
+
+/**
+ * Crystal seed positions (crystals words 0..2) use cell units with cell centres at integer + 0.5, so the seed of a crystal
+ * that started in cell (x, y, z) is (x + 0.5, y + 0.5, z + 0.5). Orientation, sizes and shape are in crystalShape.ts.
+ * Words 14 (mean frontier driving force in ppm, f32) and 15 (frontier cell count, u32) are written by the simulation.
+ * The crystalCount buffer holds the number of crystals in word 0 (ids 1..count); words 1 and 2 are simulation internal.
+ */
+
+/** Crystal chemistry word (crystals word 12): bytes Fe, Al, Mn, dose, each scaled 0..255 against these maxima (ppm; dose is 0..1). */
+export const CHEM_FE_MAX_PPM = 125;
+export const CHEM_AL_MAX_PPM = 3400;
+export const CHEM_MN_MAX_PPM = 100;

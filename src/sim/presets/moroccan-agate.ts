@@ -1,0 +1,76 @@
+// Moroccan banded agate (Sidi Rahal type): pink opal-CT rim, hematite and goethite bands, blue-grey chalcedony to the
+// centre with a small quartz druse. Values follow docs/research/presets.md section 2. "sim choice" = no source gives a number.
+
+import { flat, ramp, stage, type Preset } from './types';
+
+const DUR = 'presets.md section 2 (relative duration, sim choice)';
+
+export const moroccanAgate: Preset = {
+  id: 'moroccan-agate',
+  label: 'Moroccan banded agate',
+  description: 'Pink opal-CT rim, red Fe-oxide bands from supply pulses, blue-grey chalcedony filling most of a lens-shaped cavity.',
+  provisional: false,
+  end: 'auto',
+  // opal-CT at 80 °C needs a lower S_am threshold than the default 3 because silica is capped near 1000 ppm (sim choice)
+  params: { sealThicknessCm: 6, opalThreshold: 2.4 },
+  cavity: {
+    boxCm: 14,
+    nodule: { radiiCm: [6.2, 4.6, 6.2], bumpAmp: 0.07, bumpFreq: 2 },
+    // lens-shaped monocentric body, aspect 1.6 (DumanskaSlowik2013; presets.md sim choice)
+    cavity: { shape: 'lens', radiiCm: [4.6, 2.9, 4.6], noiseAmp: 0.04, noiseFreq: 3 },
+  },
+  stages: [
+    stage({
+      name: 'celadonite skin',
+      durationYears: 4_000,
+      durationSrc: DUR,
+      phases: ['celadonite'],
+      temperatureC: flat(90, 'Powolny2024 (below 120 °C)'),
+      silicaPpm: flat(520, 'sim choice'),
+      redox: flat(0.5, 'sim choice'),
+    }),
+    stage({
+      name: 'opal-CT rim',
+      durationYears: 9_000,
+      durationSrc: DUR,
+      phases: ['opal'],
+      temperatureC: flat(80, 'presets.md section 2 (sim choice 80 °C)'),
+      silicaPpm: flat(900, 'Gunnarsson2000, sim choice'),
+      mnPpm: flat(40, 'sim choice'),
+      pigment: flat(0.25, 'DumanskaSlowik2013 (pink rim)'),
+      redox: flat(0.5, 'sim choice'),
+    }),
+    stage({
+      name: 'red and yellow bands',
+      durationYears: 90_000,
+      durationSrc: DUR,
+      phases: ['chalcedony'],
+      temperatureC: flat(74, 'Powolny2024 (Raman thermometer 74 °C)'),
+      silicaPpm: flat(430, 'Gunnarsson2000, sim choice'),
+      fePpm: flat(60, 'DumanskaSlowik2013'),
+      pigment: flat(0.9, 'DumanskaSlowik2013, Powolny2024 (hematite red, goethite yellow)'),
+      redox: flat(0.9, 'sim choice'),
+      pulse: { periodYears: 12_000, duty: 0.5, low: 0.55, edge: 0.12, pigmentOnPulse: true, src: 'DumanskaSlowik2013 (band packets 1 to 10 mm), sim choice' },
+    }),
+    stage({
+      name: 'blue-grey interior',
+      durationYears: 200_000,
+      durationSrc: DUR,
+      phases: ['chalcedony', 'quartz'],
+      temperatureC: ramp(66, 56, 'presets.md section 2 (sim choice 60 °C)'),
+      // chalcedony grades into quartz as the supply weakens: a small drusy quartz centre (Powolny2024)
+      silicaPpm: { pts: [[0, 420], [0.7, 340], [0.85, 200], [1, 110]], src: 'Powolny2024, sim choice' },
+      redox: flat(0.5, 'sim choice'),
+      pulse: { periodYears: 30_000, duty: 0.7, low: 0.6, edge: 0.15, src: 'DumanskaSlowik2013, sim choice' },
+    }),
+    stage({
+      name: 'calcite',
+      durationYears: 30_000,
+      durationSrc: DUR,
+      phases: ['calcite'],
+      temperatureC: ramp(45, 35, 'presets.md section 2 (late, low)'),
+      silicaPpm: flat(20, 'sim choice'),
+      calcite: flat(0.7, 'DumanskaSlowik2013 (calcite in voids)'),
+    }),
+  ],
+};
