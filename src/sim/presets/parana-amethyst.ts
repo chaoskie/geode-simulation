@@ -15,10 +15,10 @@ export const paranaAmethyst: Preset = {
   provisional: false,
   end: 'drain',
   cavity: {
-    boxCm: 16,
-    nodule: { radiiCm: [7.4, 7.0, 7.0], bumpAmp: 0.05, bumpFreq: 2.5 },
+    boxCm: 14,
+    nodule: { radiiCm: [6.4, 6.0, 6.0], bumpAmp: 0.05, bumpFreq: 2.5 },
     // cap shape with a flattened base and a domed top (Gilg2003, ArduinRode2025)
-    cavity: { shape: 'ellipsoid', radiiCm: [4.8, 4.4, 4.4], centreCm: [0, 0.3, 0], floorLevel: -0.55, noiseAmp: 0.03, noiseFreq: 3 },
+    cavity: { shape: 'ellipsoid', radiiCm: [5.4, 5.0, 5.0], centreCm: [0, 0.2, 0], floorLevel: -0.7, noiseAmp: 0.03, noiseFreq: 3 },
   },
   stages: [
     stage({
