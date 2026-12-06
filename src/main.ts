@@ -14,7 +14,7 @@ function fatal(msg: string) {
 }
 
 const q = new URLSearchParams(location.search);
-type ViewName = 'exterior' | 'cut-face' | 'halves';
+type ViewName = 'exterior' | 'cut-face' | 'halves' | 'closeup';
 const PRESET_TO_TEST: Record<string, TestVariant> = { 'parana-amethyst': 'parana', 'moroccan-agate': 'morocco', parana: 'parana', morocco: 'morocco' };
 const DEFAULT_PLANE: CutPlane = { normal: [1, 0, 0], offset: 0 };
 
@@ -62,7 +62,10 @@ async function boot() {
     }
     const h = halvesTransform(plane, app.cutPlane ? app.open : 1, 0.42 * sizeCm(), 0.12, [0, 0, 1]);
     if (name === 'halves') {
-      renderer.setCamera({ yaw: 0, pitch: 0.12, distance: 3.5 * sizeCm(), target: h.hinge, fovDeg: 35 });
+      renderer.setCamera({ yaw: 0, pitch: 0.12, distance: 2.6 * sizeCm(), target: h.hinge, fovDeg: 35 });
+    } else if (name === 'closeup') {
+      const target = applyHalf(h, 'A', [h.normal[0] * h.offset, h.normal[1] * h.offset, h.normal[2] * h.offset] as V3);
+      renderer.setCamera({ yaw: 0.1, pitch: 0.12, distance: 0.8 * sizeCm(), target: [target[0], target[1] - 0.04 * sizeCm(), target[2]], fovDeg: 35 });
     } else {
       const target = applyHalf(h, 'A', [h.normal[0] * h.offset, h.normal[1] * h.offset, h.normal[2] * h.offset] as V3);
       renderer.setCamera({ yaw: 0, pitch: 0.12, distance: 1.9 * sizeCm(), target, fovDeg: 35 });

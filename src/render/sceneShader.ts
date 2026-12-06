@@ -113,10 +113,17 @@ fn cellIdx(ip: vec3i) -> u32 {
   return u32(ip.x + n * (ip.y + n * ip.z));
 }
 
+// smooth rounded knobs: a domain warped egg carton (no cell boundaries, so no cliffs), in 0..1
+fn knobs(p: vec3f) -> f32 {
+  let w = p * 3.0 + 2.4 * vec3f(vnoise(p * 0.9), vnoise(p * 0.9 + 11.0), vnoise(p * 0.9 + 23.0));
+  return smoothstep(-0.35, 0.75, sin(w.x) * sin(w.y) * sin(w.z));
+}
+// displacement of the nominal surface in cells: rounded knobs on the rind, a gentle grain on the cavity wall
 fn microDisp(p: vec3f, ext: f32) -> f32 {
-  let amp = mix(0.12, 0.85 * U.misc2.y, ext);
-  let a = vnoise(p * 0.30); let b = vnoise(p * 0.85 + 13.0);
-  return amp * (a + 0.45 * b - 0.72);
+  if (ext > 0.5) {
+    return U.misc2.y * (0.95 * (knobs(p * 0.14) - 0.45) + 0.4 * (knobs(p * 0.33 + 7.0) - 0.4));
+  }
+  return 0.12 * (vnoise(p * 0.5) - 0.5);
 }
 
 fn fracDisp(p: vec3f) -> f32 {
@@ -170,6 +177,36 @@ fn gatherMat(p: vec3f) -> MatS {
   return r;
 }
 
+// Same as gatherMat with cubic B-spline weights over 4x4x4 cells: smooth material boundaries (no stair steps).
+fn gatherMatSmooth(p: vec3f) -> MatS {
+  let q = p + U.grid.x * 0.5 - 0.5;
+  let i0 = vec3i(floor(q)) - vec3i(1);
+  let t = q - floor(q);
+  let t2 = t * t; let t3 = t2 * t;
+  let wx = array<f32, 4>((1.0 - t.x) * (1.0 - t.x) * (1.0 - t.x) / 6.0, (3.0 * t3.x - 6.0 * t2.x + 4.0) / 6.0, (-3.0 * t3.x + 3.0 * t2.x + 3.0 * t.x + 1.0) / 6.0, t3.x / 6.0);
+  let wy = array<f32, 4>((1.0 - t.y) * (1.0 - t.y) * (1.0 - t.y) / 6.0, (3.0 * t3.y - 6.0 * t2.y + 4.0) / 6.0, (-3.0 * t3.y + 3.0 * t2.y + 3.0 * t.y + 1.0) / 6.0, t3.y / 6.0);
+  let wz = array<f32, 4>((1.0 - t.z) * (1.0 - t.z) * (1.0 - t.z) / 6.0, (3.0 * t3.z - 6.0 * t2.z + 4.0) / 6.0, (-3.0 * t3.z + 3.0 * t2.z + 3.0 * t.z + 1.0) / 6.0, t3.z / 6.0);
+  var acc = array<f32, 9>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  var bsum = 0.0; var bw = 0.0; var qw = 0.0; var cid = 0u;
+  for (var z = 0; z < 4; z++) { for (var y = 0; y < 4; y++) { for (var x = 0; x < 4; x++) {
+    let w = wx[x] * wy[y] * wz[z];
+    let ip = i0 + vec3i(x, y, z);
+    let cv = cellAt(ip);
+    let m = cv & 255u;
+    acc[m] += w;
+    if (m >= 2u && m <= 6u) {
+      let b = bornBuf[cellIdx(ip)];
+      if (b >= 0.0) { bsum += w * b; bw += w; }
+    }
+    if (m == 5u && w > qw) { qw = w; cid = cv >> 8u; }
+  }}}
+  var best = 0u; var bv = -1.0;
+  for (var m = 0u; m < 9u; m++) { if (acc[m] > bv) { bv = acc[m]; best = m; } }
+  var r: MatS;
+  r.mat = best; r.crystal = cid; r.born = select(-1.0, bsum / max(bw, 1e-4), bw > 1e-4);
+  return r;
+}
+
 struct TL { a: vec4f, b: vec4f }
 fn timelineAt(born: f32) -> TL {
   let S = i32(U.grid.w);
@@ -188,12 +225,16 @@ fn agateMedium(born: f32, mat: u32) -> Med {
   var m: Med;
   var alb = mix(U.bandClear.rgb, U.bandMilky.rgb, milky);
   let pig = tl.b.z;
-  let iron = mix(vec3f(0.72, 0.42, 0.1), vec3f(0.6, 0.11, 0.05), tl.b.y);
-  alb = mix(alb, iron, clamp(pig * 0.9, 0.0, 1.0));
-  alb *= 1.0 - 0.8 * clamp(tl.a.w / 25.0, 0.0, 1.0);
+  // iron pigment colour follows the redox state of the fluid: reduced olive, intermediate yellow-brown, oxidised red
+  let rx = tl.b.y;
+  var iron = mix(vec3f(0.24, 0.3, 0.1), vec3f(0.78, 0.46, 0.08), smoothstep(0.2, 0.5, rx));
+  iron = mix(iron, vec3f(0.62, 0.09, 0.04), smoothstep(0.55, 0.85, rx));
+  alb = mix(alb, iron, clamp(pig * 1.3, 0.0, 1.0));
+  let dark = clamp(tl.a.w / 25.0, 0.0, 1.0);
+  alb *= 1.0 - 0.85 * dark;
   m.alb = alb;
-  m.ss = mix(1.6, 20.0, milky) * select(1.0, 1.4, mat == 4u) + pig * 8.0;
-  m.sa = vec3f(0.1) + pig * vec3f(0.5, 1.5, 3.2);
+  m.ss = mix(1.6, 20.0, milky) * select(1.0, 1.4, mat == 4u) * (1.0 - 0.6 * clamp(pig, 0.0, 1.0)) + pig * 3.0 + dark * 8.0;
+  m.sa = vec3f(0.08) + pig * (vec3f(1.0) - iron) * 5.0 + dark * vec3f(4.0);
   return m;
 }
 
@@ -255,10 +296,10 @@ fn crSeed(id: u32) -> vec3f { let b = id * 16u; return vec3f(cr[b], cr[b + 1u], 
 fn crQuat(id: u32) -> vec4f { let b = id * 16u; return vec4f(cr[b + 4u], cr[b + 5u], cr[b + 6u], cr[b + 7u]); }
 fn crSizes(id: u32) -> vec3f { let b = id * 16u; return vec3f(cr[b + 8u], cr[b + 9u], cr[b + 10u]); }
 
-struct CT { t: f32, n: vec3f, cid: u32 }
+struct CT { t: f32, n: vec3f, cid: u32, cnt: i32, inside: bool }
 // nearest crystal polyhedron entry along the ray, among the crystals owning cells next to p
 fn crystalTest(p: vec3f, rd: vec3f) -> CT {
-  var r: CT; r.t = 1e30; r.cid = 0u; r.n = vec3f(0.0);
+  var r: CT; r.t = 1e30; r.cid = 0u; r.n = vec3f(0.0); r.cnt = 0; r.inside = false;
   let ic = vec3i(floor(p + U.grid.x * 0.5));
   var ids = array<u32, 10>(0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
   var cnt = 0;
@@ -271,6 +312,7 @@ fn crystalTest(p: vec3f, rd: vec3f) -> CT {
     for (var k = 0; k < cnt; k++) { if (ids[k] == id) { seen = true; } }
     if (!seen && cnt < 10) { ids[cnt] = id; cnt++; }
   }}}
+  r.cnt = cnt;
   let pg = p + U.grid.x * 0.5;
   for (var k = 0; k < cnt; k++) {
     let id = ids[k];
@@ -278,10 +320,10 @@ fn crystalTest(p: vec3f, rd: vec3f) -> CT {
     let ro = quatRotateInv(q, pg - crSeed(id));
     let rdc = quatRotateInv(q, rd);
     let h = qzRayN(ro, rdc, crSizes(id));
-    if (h.x < h.y && h.y > 0.0 && h.x > -2.5) {
-      let t = max(h.x, 0.0);
-      if (t < r.t) {
-        r.t = t; r.cid = id;
+    if (h.x < h.y && h.y > 0.0) {
+      if (h.x <= 0.0) { r.inside = true; }
+      if (h.x > -2.5 && h.x < r.t) {
+        r.t = h.x; r.cid = id;   // raw entry distance, negative when the ray starts inside
         r.n = quatRotate(q, QZ_N[u32(h.z)]);
       }
     }
@@ -341,7 +383,7 @@ fn traceHalf(ro: vec3f, rd: vec3f, medium0: u32, tStart: f32) -> Hit {
     if (phi < 2.5) { phi -= microDisp(p, s.y); }
     if (phi < 1.5 && t >= nextCheck) {
       let ct = crystalTest(p, rd);
-      if (ct.cid != 0u && ct.t + t < crystT) {
+      if (ct.cid != 0u && ct.t > 0.0 && ct.t + t < crystT) {
         let hp = ro + rd * (t + ct.t);
         if (clipFn(hp) > -0.25) { crystT = t + ct.t; crystN = ct.n; crystId = ct.cid; }
       }
@@ -349,7 +391,28 @@ fn traceHalf(ro: vec3f, rd: vec3f, medium0: u32, tStart: f32) -> Hit {
     }
     let c = clipFn(p);
     let F = max(phi, -c);
-    if (F < 0.02 + 0.0007 * t) { h.kind = 1u; h.t = t; h.p = p; return h; }
+    if (F < 0.02 + 0.0007 * t) {
+      // a surface made of crystal cells: the exact polyhedra have the last word
+      let ct = crystalTest(p, rd);
+      if (ct.cnt > 0) {
+        let atCut = gSide != 0.0 && (-c) >= phi - 0.1;
+        if (atCut) {
+          // the saw or fracture plane runs through a crystal: that is a cut face. Beside the polyhedra it is empty.
+          if (ct.inside) { h.kind = 1u; h.t = t; h.p = p; return h; }
+          t += 0.45; nextCheck = t; crystT = 1e30;
+          continue;
+        }
+        var tc = crystT; var nc = crystN; var ic = crystId;
+        let tcand = t + max(ct.t, 0.0);
+        if (ct.cid != 0u && tcand < tc && clipFn(ro + rd * (t + ct.t)) > -0.25) { tc = tcand; nc = ct.n; ic = ct.cid; }
+        if (tc < t + 3.0) {
+          h.kind = 3u; h.t = tc; h.p = ro + rd * tc; h.n = nc; h.cid = ic; return h;
+        }
+        t += 0.45; nextCheck = t; crystT = 1e30;
+        continue;
+      }
+      h.kind = 1u; h.t = t; h.p = p; return h;
+    }
     tPrev = t;
     t += max(F * 0.8, 0.012);
     t = min(t, crystT);
@@ -369,14 +432,16 @@ fn gradPhi(p: vec3f) -> vec3f {
 
 // ---------- shading ----------
 fn exteriorAlbedo(p: vec3f) -> vec3f {
-  let n1 = vnoise(p * 0.07);
-  let n2 = fbm3(p * 0.33);
-  var c = mix(U.extA.rgb, U.extB.rgb, smoothstep(0.3, 0.7, n1));
-  c *= 0.62 + 0.9 * n2;
-  let pit = smoothstep(0.58, 0.72, vnoise(p * 0.9 + 4.0));
-  c = mix(c, c * 0.3, pit * 0.8);
-  let rustM = smoothstep(0.55, 0.78, vnoise(p * 0.16 + 9.0));
-  c = mix(c, U.rust.rgb * (0.7 + 0.6 * n2), rustM * 0.55);
+  let n1 = vnoise(p * 0.045);
+  let kn = knobs(p * 0.14);
+  var c = mix(U.extA.rgb, U.extB.rgb, smoothstep(0.25, 0.75, n1));
+  c *= mix(0.55, 1.12, kn);                       // dirt settles between the knobs
+  let pit = smoothstep(0.8, 0.97, knobs(p * 0.7 + 3.0) * (1.0 - kn * 0.5));
+  c = mix(c, c * 0.35, pit * 0.7);                // small dark pits
+  let rustM = smoothstep(0.5, 0.8, vnoise(p * 0.07 + 9.0));
+  c = mix(c, U.rust.rgb, rustM * 0.3 * (0.4 + kn));
+  let chalk = smoothstep(0.62, 0.85, vnoise(p * 0.09 + 21.0));
+  c = mix(c, vec3f(0.62, 0.58, 0.5), chalk * 0.35 * kn);
   return c;
 }
 fn bumpNormal(p: vec3f, n: vec3f, amt: f32) -> vec3f {
@@ -392,7 +457,7 @@ fn bumpNormal(p: vec3f, n: vec3f, amt: f32) -> vec3f {
 struct Lit { E: vec3f, keyVis: f32, ao: f32 }
 fn lightAt(p: vec3f, n: vec3f, withShadow: bool) -> Lit {
   var l: Lit;
-  let pn = p + n * 0.7;
+  let pn = p + n * 1.3;
   l.ao = ambientOcc(pn, n);
   l.keyVis = 1.0;
   if (withShadow) { l.keyVis = softShadow(pn, toLocal(keyW())); }
@@ -422,12 +487,20 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32) -> vec3f {
     n = bumpNormal(p * 1.7, n, 0.55);
     rough = 0.35;
   }
-  let sm = gatherMat(p - nOut * 0.3);
+  let sm = gatherMatSmooth(p - nOut * 0.3);
   let lit = lightAt(p, n, true);
   let E = lit.E / PI;
   var col = vec3f(0.0);
   var f0 = 0.04;
   let cmCell = U.grid.y;
+  if (sm.mat == 5u && sm.crystal != 0u) {
+    // the cut runs through a crystal: a flat window into it
+    let cosI = clamp(-dot(rd, n), 0.02, 1.0);
+    let Fw = fresnelDiel(cosI, nMed / NQ.y);
+    let body = exp(-crystalSigma(sm.crystal) * 0.45) * 0.12 * lit.E / PI;
+    let win = crystalTransmit(p - n * 0.05, n, rd, nMed, sm.crystal, lit);
+    return body + win + specularTerm(p, n, rd, rough, 0.045, lit) * select(1.0, 0.6, crack);
+  }
   let dirIn = refract(rd, n, 1.0 / 1.53);
   let din = select(normalize(dirIn), -n, dot(dirIn, dirIn) < 0.1);
   if (sm.mat == 3u || sm.mat == 4u || sm.mat == 2u || sm.mat == 5u || sm.mat == 6u) {
@@ -440,15 +513,16 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32) -> vec3f {
     for (var i = 0; i < steps; i++) {
       if (!alive) { break; }
       let q = p + din * (f32(i) + 0.5) * dtCells;
-      let m = gatherMat(q);
+      let m = gatherMatSmooth(q);
       var med: Med;
       if (m.mat == 3u || m.mat == 4u) {
         med = agateMedium(m.born, m.mat);
       } else if (m.mat == 2u) {
         med.alb = U.cela.rgb; med.ss = 60.0; med.sa = vec3f(2.0);
       } else if (m.mat == 5u || m.mat == 6u) {
-        med.alb = vec3f(0.9, 0.9, 0.92); med.ss = select(3.0, 12.0, crack);
-        med.sa = select(vec3f(0.05), crystalSigma(m.crystal), m.mat == 5u);
+        let sg = select(vec3f(0.02), crystalSigma(m.crystal), m.mat == 5u);
+        med.alb = vec3f(0.95) * exp(-sg * 0.7); med.ss = select(4.0, 14.0, crack);
+        med.sa = sg;
       } else {
         // host rock or void: opaque backing
         let hostA = U.host.rgb * (0.6 + 0.8 * fbm3(q * 0.4));
@@ -460,13 +534,13 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32) -> vec3f {
       rad += T * med.alb * E * scat;
       T *= exp(-(vec3f(med.ss) * 0.5 + med.sa) * dtCm);
     }
-    rad += T * 0.35 * E;
+    rad += T * 0.1 * U.bandClear.rgb * E;
     col = rad;
     f0 = select(0.045, 0.04, sm.mat == 5u);
   } else {
     // host rock (or anything else): a matte speckled rock
     let sp = fbm3(p * 0.7);
-    let speck = smoothstep(0.55, 0.75, vnoise(p * 1.9 + 2.0));
+    let speck = smoothstep(0.55, 0.8, vnoise(p * 0.5 + 2.0));
     var a = U.host.rgb * (0.55 + 0.9 * sp);
     a = mix(a, a * 0.35, speck * 0.6);
     col = a * E;
@@ -478,7 +552,7 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32) -> vec3f {
 }
 
 fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
-  let sm = gatherMat(p - n * 0.6);
+  let sm = gatherMatSmooth(p - n * 0.6);
   let lit = lightAt(p, n, true);
   var alb = vec3f(0.8);
   var f0 = 0.04;
@@ -503,7 +577,7 @@ fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
 }
 
 fn shadeExterior(p: vec3f, nG: vec3f, rd: vec3f) -> vec3f {
-  let n = bumpNormal(p, nG, 0.7 * U.misc2.y);
+  let n = bumpNormal(p, nG, 0.3 * U.misc2.y);
   let alb = exteriorAlbedo(p);
   let lit = lightAt(p, n, true);
   var col = alb * lit.E / PI;
@@ -527,32 +601,19 @@ fn shadeSolid(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   return shadeCavityWall(p, n, rd, nMed);
 }
 
-fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
-  let id = h.cid;
+// Light that enters a crystal through a flat facet (or a cut plane) at local point p whose normal nH faces the viewer:
+// per-channel refraction, Beer-Lambert absorption, up to two internal bounces with total internal reflection.
+fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit) -> vec3f {
   let seed = crSeed(id); let q = crQuat(id); let sizes = crSizes(id);
-  var nH = h.n;
-  if (dot(nH, rd) > 0.0) { nH = -nH; }
   let sigma = crystalSigma(id);
   let cmCell = U.grid.y;
-  let lit = lightAt(h.p, nH, true);
   let cosI = clamp(-dot(rd, nH), 0.02, 1.0);
-
-  // reflection off the facet
-  let refl = reflect(rd, nH);
-  let vR = visDir(h.p + nH * 0.6, refl);
-  var glintD = normalize(rimW() * 0.7 + keyW() * 0.7 + (h33(vec3f(f32(id), 1.0, 2.0)) - 0.5) * 1.6);
-  let rw = toWorld(refl);
-  let glint = pow(max(dot(rw, glintD), 0.0), 700.0) * 60.0 * U.misc2.x;
-  let Fg = fresnelDiel(cosI, nMed / NQ.y);
-  var col = (envW(rw, 0.03) * vR + vec3f(glint) * vR) * Fg;
-
   // light the wall behind the crystal gives to its interior
   let cAxis = quatRotate(q, vec3f(0.0, 0.0, 1.0));
-  let wallE = irradiance(toWorld(cAxis), lit.keyVis, lit.ao) / PI;
+  let wallE = irradiance(toWorld(cAxis), max(lit.keyVis, 0.4), max(lit.ao, 0.5)) / PI;
   let wallRad = vec3f(0.82, 0.8, 0.82) * wallE;
   let neigh = wallRad * 0.5 * exp(-sigma * 0.25);
-
-  let pg = h.p + U.grid.x * 0.5;
+  let pg = p + U.grid.x * 0.5;
   var trans = vec3f(0.0);
   for (var c = 0; c < 3; c++) {
     let ior = NQ[c];
@@ -590,12 +651,33 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
     }
     trans[c] = rad;
   }
-  return col + trans;
+  return trans;
+}
+
+fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
+  let id = h.cid;
+  var nH = h.n;
+  if (dot(nH, rd) > 0.0) { nH = -nH; }
+  let sigma = crystalSigma(id);
+  let lit = lightAt(h.p, nH, true);
+  let cosI = clamp(-dot(rd, nH), 0.02, 1.0);
+
+  // reflection off the facet
+  let refl = reflect(rd, nH);
+  let vR = mix(visDir(h.p + nH * 0.6, refl), 1.0, 0.35);
+  let glintD = normalize(rimW() * 0.5 + keyW() * 0.7 + (h33(vec3f(f32(id), nH.x * 7.0, nH.z * 5.0)) - 0.5) * 1.9);
+  let rw = toWorld(refl);
+  let glint = pow(max(dot(rw, glintD), 0.0), 260.0) * 30.0 * U.misc2.x;
+  let Fg = fresnelDiel(cosI, nMed / NQ.y);
+  var col = (envW(rw, 0.03) * vR + vec3f(glint) * vR) * Fg;
+  // light scattered by flaws inside the crystal (milky body), tinted by the crystal's own absorption
+  col += exp(-sigma * 0.45) * 0.3 * irradiance(toWorld(nH), max(lit.keyVis, 0.3), max(lit.ao, 0.35)) / PI;
+  return col + crystalTransmit(h.p, nH, rd, nMed, id, lit);
 }
 
 fn background(rdW: vec3f) -> vec3f {
   let up = dot(rdW, U.camU.xyz);
-  return U.bg.rgb * (1.0 + 0.8 * smoothstep(-0.5, 0.8, up));
+  return U.bg.rgb * (1.0 + 0.6 * smoothstep(-0.5, 0.8, up));
 }
 
 fn shadeHit(h0: Hit, rd: vec3f, nMed: f32) -> vec3f {
@@ -638,12 +720,13 @@ fn setFrame(which: u32) {
   let ndc = vec2f(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
   let rdW = normalize(U.camF.xyz + U.camR.xyz * ndc.x * U.proj.x + U.camU.xyz * ndc.y * U.proj.y);
   let roW = U.camPos.xyz;
-  var col = background(rdW);
+  var col = vec3f(0.0);
+  var alpha = 0.0;
   gWater = U.cutP.w > 0.5;
   if (U.cutP.x < 0.5) {
     setFrame(0u);
     let h = traceHalf(roW, rdW, 0u, 0.0);
-    if (h.kind != 0u) { col = shadeHit(h, rdW, 1.0); }
+    if (h.kind != 0u) { col = shadeHit(h, rdW, 1.0); alpha = 1.0; }
   } else {
     let hp = U.hinge.xyz;
     setFrame(1u);
@@ -656,12 +739,13 @@ fn setFrame(which: u32) {
     let hB = traceHalf(roB, rdB, 0u, 0.0);
     if (hA.kind != 0u && (hB.kind == 0u || hA.t <= hB.t)) {
       setFrame(1u);
-      col = shadeHit(hA, rdA, 1.0);
+      col = shadeHit(hA, rdA, 1.0); alpha = 1.0;
     } else if (hB.kind != 0u) {
-      col = shadeHit(hB, rdB, 1.0);
+      col = shadeHit(hB, rdB, 1.0); alpha = 1.0;
     }
   }
-  return vec4f(col, 1.0);
+  if (alpha < 0.5) { col = background(rdW); }
+  return vec4f(col, alpha);
 }
 `;
 }
@@ -704,10 +788,15 @@ fn srgb(c: vec3f) -> vec3f {
   return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, 12.92 * c, c <= vec3f(0.0031308));
 }
 @fragment fn fs(in: VOut) -> @location(0) vec4f {
-  var c = textureSampleLevel(scene, samp, in.uv, 0.0).rgb * P.x;
+  let t = textureSampleLevel(scene, samp, in.uv, 0.0);
   let d = in.uv - 0.5;
-  c *= 1.0 - P.y * dot(d, d) * 1.6;
-  c = srgb(agx(c));
+  let vig = 1.0 - P.y * dot(d, d) * 1.6;
+  // geode pixels are tone mapped, background pixels (alpha 0) carry the display colour directly
+  let a = smoothstep(0.0, 1.0, t.a);
+  var lin = t.rgb / max(t.a, 1e-3) * P.x * vig;
+  let luma = dot(lin, vec3f(0.2126, 0.7152, 0.0722));
+  lin = max(mix(vec3f(luma), lin, P.z), vec3f(0.0));
+  var c = mix(srgb(t.rgb * vig), srgb(agx(lin)), a);
   let n = fract(sin(dot(in.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5;
   return vec4f(c + n / 255.0, 1.0);
 }

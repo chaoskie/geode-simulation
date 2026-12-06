@@ -24,6 +24,8 @@ export interface Look {
   /** Depth in cm of the short absorption march into the agate on a cut face. */
   agateDepthCm: number;
   exposure: number;
+  /** Saturation applied before tone mapping (AgX desaturates), 1 = unchanged. */
+  saturation: number;
   /** Strength of the extra glints on crystal facets. */
   sparkle: number;
   background: RGB;
@@ -36,20 +38,21 @@ export const LOOKS: Record<string, Look> = {
     exteriorA: [0.2, 0.135, 0.085],
     exteriorB: [0.3, 0.27, 0.19],
     rust: [0.42, 0.2, 0.08],
-    celadonite: [0.12, 0.26, 0.17],
+    celadonite: [0.07, 0.2, 0.11],
     host: [0.2, 0.135, 0.09],
-    amethystSigma: [0.55, 2.4, 0.75],
+    amethystSigma: [1.4, 2.6, 0.45],
     amethystGain: 1.6,
     smokySigma: [0.7, 1.0, 1.4],
     smokyGain: 1.0,
-    bandClear: [0.55, 0.64, 0.8],
+    bandClear: [0.4, 0.5, 0.72],
     bandMilky: [0.93, 0.93, 0.94],
     silicaClear: 240,
     silicaMilky: 520,
     agateDepthCm: 0.55,
     exposure: 1.0,
+    saturation: 1.12,
     sparkle: 1.0,
-    background: [0.012, 0.012, 0.014],
+    background: [0.0015, 0.0015, 0.002],
     exteriorRough: 0.8,
   },
   morocco: {
@@ -58,7 +61,7 @@ export const LOOKS: Record<string, Look> = {
     rust: [0.5, 0.2, 0.08],
     celadonite: [0.16, 0.28, 0.15],
     host: [0.55, 0.34, 0.25],
-    amethystSigma: [0.55, 2.4, 0.75],
+    amethystSigma: [1.4, 2.6, 0.45],
     amethystGain: 1.0,
     smokySigma: [0.7, 1.0, 1.4],
     smokyGain: 1.0,
@@ -68,8 +71,9 @@ export const LOOKS: Record<string, Look> = {
     silicaMilky: 520,
     agateDepthCm: 0.5,
     exposure: 1.0,
+    saturation: 1.12,
     sparkle: 1.4,
-    background: [0.012, 0.012, 0.014],
+    background: [0.0015, 0.0015, 0.002],
     exteriorRough: 0.8,
   },
 };

@@ -17,6 +17,7 @@ struct Params { n: u32, step: u32, mode: u32, pad: u32 }
 @group(0) @binding(4) var<storage, read> seedC: array<u32>;
 @group(0) @binding(5) var<storage, read> seedD: array<u32>;
 @group(0) @binding(6) var df: texture_storage_3d<rgba16float, write>;
+@group(0) @binding(7) var src: texture_3d<f32>;
 
 const NONE = 0xffffffffu;
 
@@ -89,13 +90,39 @@ fn finalize(@builtin(global_invocation_id) g: vec3u) {
 }
 `;
 
+// Binary occupancy gives a stair-stepped zero level (the distance of a staircase is a sawtooth). A binomial blur of the
+// signed distance, a few cells wide, turns the stairs into a smooth surface; the exterior and the cavity wall then need
+// no further smoothing. The g and b channels (exterior, water) pass through unblurred.
+const BLUR_WGSL = /* wgsl */ `
+@compute @workgroup_size(4, 4, 4)
+fn blur(@builtin(global_invocation_id) g: vec3u) {
+  if (g.x >= P.n || g.y >= P.n || g.z >= P.n) { return; }
+  var axis = vec3i(0);
+  if (P.step == 0u) { axis.x = 1; } else if (P.step == 1u) { axis.y = 1; } else { axis.z = 1; }
+  let n = i32(P.n);
+  let w = array<f32, 5>(1.0, 4.0, 6.0, 4.0, 1.0);
+  var acc = 0.0;
+  for (var k = -2; k <= 2; k++) {
+    let q = clamp(vec3i(g) + axis * k, vec3i(0), vec3i(n - 1));
+    acc += w[k + 2] * textureLoad(src, q, 0).r;
+  }
+  let c = textureLoad(src, vec3i(g), 0);
+  textureStore(df, g, vec4f(acc / 16.0, c.g, c.b, 0.0));
+}
+`;
+
+/** Rounds of the 5-tap binomial blur on the signed distance (each is about one cell of sigma). */
+const BLUR_ROUNDS = 2;
+
 export class DistanceField {
   readonly texture: GPUTexture;
   readonly view: GPUTextureView;
+  private scratch: GPUTexture;
+  private scratchView: GPUTextureView;
   private seeds: GPUBuffer[] = [];
   private module: GPUShaderModule;
   private bgl: GPUBindGroupLayout;
-  private pipes: Record<'init' | 'jump' | 'finalize', GPUComputePipeline>;
+  private pipes: Record<'init' | 'jump' | 'finalize' | 'blur', GPUComputePipeline>;
 
   constructor(private device: GPUDevice, readonly n: number) {
     if (n > 1023) throw new Error('grid too large for packed jump flooding seeds');
@@ -107,8 +134,16 @@ export class DistanceField {
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
     });
     this.view = this.texture.createView();
+    this.scratch = device.createTexture({
+      label: 'distance field scratch',
+      dimension: '3d',
+      size: [n, n, n],
+      format: 'rgba16float',
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+    });
+    this.scratchView = this.scratch.createView();
     for (let i = 0; i < 4; i++) this.seeds.push(device.createBuffer({ label: 'jfa seeds ' + i, size: n * n * n * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
-    this.module = device.createShaderModule({ label: 'jump flooding', code: WGSL });
+    this.module = device.createShaderModule({ label: 'jump flooding', code: WGSL + BLUR_WGSL });
     const s = GPUShaderStage.COMPUTE;
     this.bgl = device.createBindGroupLayout({
       entries: [
@@ -119,11 +154,12 @@ export class DistanceField {
         { binding: 4, visibility: s, buffer: { type: 'read-only-storage' } },
         { binding: 5, visibility: s, buffer: { type: 'read-only-storage' } },
         { binding: 6, visibility: s, storageTexture: { access: 'write-only', format: 'rgba16float', viewDimension: '3d' } },
+        { binding: 7, visibility: s, texture: { sampleType: 'unfilterable-float', viewDimension: '3d' } },
       ],
     });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.bgl] });
     const mk = (entryPoint: string) => device.createComputePipeline({ layout, compute: { module: this.module, entryPoint } });
-    this.pipes = { init: mk('init'), jump: mk('jump'), finalize: mk('finalize') };
+    this.pipes = { init: mk('init'), jump: mk('jump'), finalize: mk('finalize'), blur: mk('blur') };
   }
 
   /** Encodes and submits the whole rebuild. */
@@ -133,7 +169,7 @@ export class DistanceField {
     const temp: GPUBuffer[] = [];
     const groups = Math.ceil(n / 4);
     const [A, B, C, D] = this.seeds;
-    const run = (pipe: GPUComputePipeline, step: number, mode: number) => {
+    const run = (pipe: GPUComputePipeline, step: number, mode: number, dst: GPUTextureView = this.view, src: GPUTextureView = this.scratchView) => {
       const u = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
       new Uint32Array(u.getMappedRange()).set([n, step, mode, 0]);
       u.unmap();
@@ -147,7 +183,8 @@ export class DistanceField {
           { binding: 3, resource: { buffer: B } },
           { binding: 4, resource: { buffer: C } },
           { binding: 5, resource: { buffer: D } },
-          { binding: 6, resource: this.view },
+          { binding: 6, resource: dst },
+          { binding: 7, resource: src },
         ],
       });
       const pass = enc.beginComputePass();
@@ -171,13 +208,22 @@ export class DistanceField {
         enc.copyBufferToBuffer(write, 0, read, 0, n * n * n * 4);
       }
     }
-    run(this.pipes.finalize, 0, 0);
+    run(this.pipes.finalize, 0, 0, this.view, this.scratchView);
+    // two rounds of the binomial blur along x, y, z; the result ends in this.view
+    let from = this.view, to = this.scratchView;
+    for (let round = 0; round < BLUR_ROUNDS; round++) {
+      for (let axis = 0; axis < 3; axis++) {
+        run(this.pipes.blur, axis, 0, to, from);
+        [from, to] = [to, from];
+      }
+    }
     device.queue.submit([enc.finish()]);
     device.queue.onSubmittedWorkDone().then(() => temp.forEach((b) => b.destroy()));
   }
 
   destroy() {
     this.texture.destroy();
+    this.scratch.destroy();
     this.seeds.forEach((b) => b.destroy());
   }
 }

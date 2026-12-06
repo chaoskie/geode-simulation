@@ -206,7 +206,7 @@ export class Renderer {
     }
     this.writeUniforms(sw, sh);
     device.queue.writeBuffer(this.uniforms, 0, this.ubo.buffer as ArrayBuffer, 0, this.ubo.byteLength);
-    device.queue.writeBuffer(this.presentUniforms, 0, new Float32Array([this.look.exposure, 0.35, 0, 0]));
+    device.queue.writeBuffer(this.presentUniforms, 0, new Float32Array([this.look.exposure, 0.35, this.look.saturation, 0]));
     const enc = device.createCommandEncoder();
     const p1 = enc.beginRenderPass({ colorAttachments: [{ view: this.sceneTex.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
     p1.setPipeline(this.scenePipeline);

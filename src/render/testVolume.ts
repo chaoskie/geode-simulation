@@ -59,6 +59,8 @@ interface Spec {
   knobScaleCm: number;
   lobeCm: number; // cavity wall irregularity
   bands: number; // agate bands in the timeline
+  whiteDecay: number; // how fast a band's milky start fades into clear chalcedony (higher = thinner white lines)
+  thickFraction: number; // share of bands that stay milky across their whole width
   pigmentPulses: number;
   pigmentStrength: number;
   mnPulses: number;
@@ -80,12 +82,14 @@ const SPECS: Record<TestVariant, Spec> = {
     noduleAxes: [4.0, 3.45, 3.8],
     cavityAxes: [2.35, 1.85, 2.15],
     agateCm: 1.05,
-    celadoniteCm: 0.13,
+    celadoniteCm: 0.09,
     bumpCm: 0.28,
     knobCm: 0.1,
     knobScaleCm: 0.5,
     lobeCm: 0.3,
     bands: 26,
+    whiteDecay: 5,
+    thickFraction: 0.3,
     pigmentPulses: 5,
     pigmentStrength: 0.7,
     mnPulses: 1,
@@ -111,6 +115,8 @@ const SPECS: Record<TestVariant, Spec> = {
     knobScaleCm: 0.45,
     lobeCm: 0.2,
     bands: 46,
+    whiteDecay: 11,
+    thickFraction: 0.12,
     pigmentPulses: 14,
     pigmentStrength: 1.0,
     mnPulses: 5,
@@ -192,9 +198,9 @@ function buildTimeline(spec: Spec, rng: () => number): Float32Array {
   for (let i = 0; i < spec.bands; i++) { acc += (raw[i] / sum) * 0.86; edges.push(acc); }
   edges.push(1);
   const amp = edges.map(() => 0.25 + rng() * 0.75);
-  const kind = edges.map(() => rng()); // chooses clear or milky tendency of the band
-  const pulses: { c: number; w: number; a: number }[] = [];
-  for (let i = 0; i < spec.pigmentPulses; i++) pulses.push({ c: rng() * 0.9, w: 0.004 + rng() * 0.016, a: (0.5 + 0.5 * rng()) * spec.pigmentStrength });
+  const thick = edges.map(() => rng() < spec.thickFraction); // some bands stay milky across their whole width
+  const pulses: { c: number; w: number; a: number; r: number }[] = [];
+  for (let i = 0; i < spec.pigmentPulses; i++) pulses.push({ c: rng() * 0.9, w: 0.004 + rng() * 0.016, a: (0.5 + 0.5 * rng()) * spec.pigmentStrength, r: rng() < 0.2 ? 0.1 : rng() < 0.4 ? 0.4 : 0.85 + 0.15 * rng() });
   const mn: { c: number; w: number; a: number }[] = [];
   for (let i = 0; i < spec.mnPulses; i++) mn.push({ c: 0.1 + rng() * 0.8, w: 0.003 + rng() * 0.006, a: 0.5 + rng() * 0.5 });
   for (let i = 0; i < S; i++) {
@@ -209,16 +215,16 @@ function buildTimeline(spec: Spec, rng: () => number): Float32Array {
       while (k < edges.length - 2 && u >= edges[k + 1]) k++;
       const x = (u - edges[k]) / Math.max(edges[k + 1] - edges[k], 1e-6);
       // Milky precipitation pulse at the start of each band that relaxes into clearer chalcedony.
-      const milky = amp[k] * Math.exp(-3.0 * x) + (kind[k] > 0.6 ? 0.35 : 0);
-      silica = 150 + 480 * Math.min(1, milky);
+      const milky = thick[k] ? 1 - 0.25 * x : amp[k] * Math.exp(-spec.whiteDecay * x);
+      silica = 120 + 520 * Math.min(1, milky);
       if (k >= edges.length - 3) silica = 700; // thick white band against the druse
-      let p = 0, m = 0;
-      for (const q of pulses) p += q.a * Math.exp(-(((u - q.c) / q.w) ** 2));
+      let p = 0, m = 0, pr = 0;
+      for (const q of pulses) { const g = q.a * Math.exp(-(((u - q.c) / q.w) ** 2)); p += g; pr += g * q.r; }
       for (const q of mn) m += q.a * Math.exp(-(((u - q.c) / q.w) ** 2));
       pigment = Math.min(1, p);
       mnv = Math.min(1, m) * 30;
       fe = 8 + 120 * pigment;
-      redox = 0.3 + 0.7 * pigment;
+      redox = p > 0.02 ? pr / p : 0.5;
       if (k === 7 || k === 15) stage = 2; // an opal-CT pulse
     } else {
       stage = 3;
