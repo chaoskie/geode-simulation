@@ -1,6 +1,7 @@
 // Headless verification page logic: runs one preset to the end, prints metrics and timing and renders PNG sections
 // (central XZ and XY cuts coloured by material, born time and crystal id). Driven by scripts/sim-check.mjs.
-// Query: ?preset=id&n=128&seed=1&snap=0.4,0.7 (optional intermediate snapshots as fractions of the timeline).
+// Query: ?preset=id&n=128&seed=1&snap=0.4,0.7 (optional intermediate snapshots as fractions of the timeline),
+// p.key=value parameter overrides, dur=1,0.8,... stage duration multipliers (hill climbing), noimg=1 to skip the PNGs.
 
 import { initGpu } from '../gpu';
 import { CELL_CRYSTAL_SHIFT, Material } from './layout';
@@ -172,6 +173,75 @@ function shellCrystalCounts(s: Snapshot, cellCm: number): { rCm: number; crystal
   return bins.map((set, b) => ({ rCm: b + 0.5, crystals: set ? set.size : 0 })).filter((e) => e.crystals > 0);
 }
 
+/** Radial profile along rays from the cavity centre: per ray, the wall distance and the length of each material and of
+ * each stage's solid deposit (by born time), from the centre out to the first host cell. Medians over rays are reported
+ * as absolute lengths (cm) and as shares of the wall distance. Used by the science hill climb (hillclimb/science.mjs). */
+export interface RadialProfile {
+  rays: number;
+  wallCm: number;
+  cm: Record<string, number>;
+  share: Record<string, number>;
+  stageCm: number[];
+  stageShare: number[];
+}
+
+function radialProfile(s: Snapshot, cellCm: number, stageEnds: number[], rays = 384): RadialProfile {
+  const { n } = s;
+  const keys = ['celadonite', 'chalcedony', 'opal', 'lining', 'agate', 'quartz', 'calcite', 'crystal', 'void', 'water', 'gas'] as const;
+  const per: Record<string, number[]> = {};
+  const perShare: Record<string, number[]> = {};
+  for (const k of keys) { per[k] = []; perShare[k] = []; }
+  const stagePer: number[][] = stageEnds.map(() => []);
+  const stageSharePer: number[][] = stageEnds.map(() => []);
+  const walls: number[] = [];
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const ds = 0.25;
+  for (let r = 0; r < rays; r++) {
+    const y = 1 - (2 * (r + 0.5)) / rays;
+    const rad = Math.sqrt(1 - y * y);
+    const dir = [Math.cos(golden * r) * rad, y, Math.sin(golden * r) * rad];
+    const len: Record<string, number> = {};
+    for (const k of keys) len[k] = 0;
+    const st = stageEnds.map(() => 0);
+    let wall = -1;
+    for (let t = 0; t < n; t += ds) {
+      const x = Math.floor(s.centre[0] + dir[0] * t), yy = Math.floor(s.centre[1] + dir[1] * t), z = Math.floor(s.centre[2] + dir[2] * t);
+      if (x < 0 || yy < 0 || z < 0 || x >= n || yy >= n || z >= n) break;
+      const i = x + n * (yy + n * z);
+      const m = s.cell[i] & 0xff;
+      if (m === Material.Host || m === Material.Outside) { wall = t; break; }
+      const add = (k: string) => { len[k] += ds; };
+      if (m === Material.Celadonite) { add('celadonite'); add('lining'); }
+      else if (m === Material.Chalcedony) { add('chalcedony'); add('lining'); add('agate'); }
+      else if (m === Material.OpalCT) { add('opal'); add('lining'); add('agate'); }
+      else if (m === Material.Quartz) { add('quartz'); add('crystal'); }
+      else if (m === Material.Calcite) { add('calcite'); add('crystal'); }
+      else if (m === Material.Fluid) { add('void'); add('water'); }
+      else if (m === Material.Gas) { add('void'); add('gas'); }
+      const b = s.born[i];
+      if (b >= 0 && m !== Material.Fluid && m !== Material.Gas) {
+        let k = 0;
+        while (k < stageEnds.length - 1 && b > stageEnds[k]) k++;
+        st[k] += ds;
+      }
+    }
+    if (wall <= 0) continue;
+    walls.push(wall * cellCm);
+    for (const k of keys) { per[k].push(len[k] * cellCm); perShare[k].push(len[k] / wall); }
+    st.forEach((v, k) => { stagePer[k].push(v * cellCm); stageSharePer[k].push(v / wall); });
+  }
+  const med = (a: number[]) => {
+    if (!a.length) return 0;
+    const b = [...a].sort((p, q) => p - q);
+    const h = b.length >> 1;
+    return b.length % 2 ? b[h] : (b[h - 1] + b[h]) / 2;
+  };
+  const cm: Record<string, number> = {};
+  const share: Record<string, number> = {};
+  for (const k of keys) { cm[k] = med(per[k]); share[k] = med(perShare[k]); }
+  return { rays: walls.length, wallCm: med(walls), cm, share, stageCm: stagePer.map(med), stageShare: stageSharePer.map(med) };
+}
+
 function fnv(s: Snapshot): string {
   let h = 0x811c9dc5;
   const bornBits = new Uint32Array(s.born.buffer, s.born.byteOffset, s.born.length);
@@ -191,6 +261,7 @@ export interface CheckResult {
   steps: number;
   msPerStep: number;
   shells: { rCm: number; crystals: number }[];
+  profile: RadialProfile;
   stageLog: string[];
   /** FNV-1a hash of the final cell and born buffers, for determinism checks. */
   hash: string;
@@ -213,7 +284,13 @@ async function main() {
   try {
     const gpu = await initGpu();
     say(`adapter ${gpu.adapter.info.vendor} ${gpu.adapter.info.architecture}`);
-    const preset = getPreset(presetId);
+    const base = getPreset(presetId);
+    // stage duration multipliers for hill climbing (presets.md: relative durations are sim choices)
+    const dur = (q.get('dur') ?? '').split(',').filter(Boolean).map(Number);
+    const preset: Preset = dur.length
+      ? { ...base, stages: base.stages.map((st, i) => ({ ...st, durationYears: st.durationYears * (dur[i] ?? 1) })) }
+      : base;
+    const noImg = q.get('noimg') === '1';
     const overrides: Record<string, number> = { gridN: n };
     for (const [k, v] of q) if (k.startsWith('p.')) overrides[k.slice(2)] = Number(v);
     const sim = await Simulation.create(gpu.device, preset, seed, overrides);
@@ -232,7 +309,7 @@ async function main() {
         const next = Math.min(bounds[si], sim.stepCount + chunk);
         sim.step(next - sim.stepCount);
         await sim.idle();
-        while (nextSnap < snaps.length && sim.time >= snaps[nextSnap] * sim.totalYears) {
+        while (!noImg && nextSnap < snaps.length && sim.time >= snaps[nextSnap] * sim.totalYears) {
           const tag = `t${Math.round(snaps[nextSnap] * 100)}`;
           const sn = await snapshot(sim);
           images[tag] = montage(sn, 3);
@@ -253,11 +330,16 @@ async function main() {
     for (const l of stageLog) say(l);
     const metrics = await sim.metrics();
     const snap = await snapshot(sim);
-    images.final = montage(snap, 4);
-    images.zoom = zoomPanel(snap);
+    if (!noImg) {
+      images.final = montage(snap, 4);
+      images.zoom = zoomPanel(snap);
+    }
+    const stageEnds: number[] = [];
+    let accEnd = 0;
+    for (const st of preset.stages) { accEnd += st.durationYears; stageEnds.push(accEnd); }
     const result: CheckResult = {
       preset: presetId, n, seed, metrics, runMs, steps: sim.totalSteps, msPerStep: runMs / sim.totalSteps,
-      shells: shellCrystalCounts(snap, sim.cellCm), stageLog, hash: fnv(snap), images,
+      shells: shellCrystalCounts(snap, sim.cellCm), profile: radialProfile(snap, sim.cellCm, stageEnds), stageLog, hash: fnv(snap), images,
     };
     say(JSON.stringify({ ...result, images: Object.keys(images) }, null, 1));
     window.__simResult = result;

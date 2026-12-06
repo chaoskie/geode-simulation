@@ -1,0 +1,62 @@
+{
+  "about": "Science-loop targets per preset (docs/design.md, Hill climbing). Each target names a derived metric (see hillclimb/science.mjs, derive()), a range [lo, hi], a weight and a source key from docs/research/presets.md or formation.md, or photo:ref-XX for a proportion estimated by eye from the local reference photo catalogue (reference/README.md). Photo estimates are rough (one specimen, perspective, broken faces) and carry lower weights. Lengths in cm. 'share' metrics are medians over rays from the cavity centre of a length divided by the distance to the host wall along that ray, so they compare with the proportions of a cut face. Where a source gives an absolute size for a much larger geode (presets.md defaults are for 0.4 m geodes), the target is scaled to the simulated cavity (about 3 to 5 cm radius) or replaced by a relative one, as noted. One grid cell is 1.1 to 1.5 mm, so mm-scale skins cannot be thinner than one cell.",
+  "metrics": {
+    "celadoniteCm": "median celadonite length along rays (skin thickness)",
+    "agateCm": "median chalcedony plus opal-CT length along rays",
+    "agateShare": "median (chalcedony + opal-CT) / wall distance",
+    "opalCm": "median opal-CT length along rays",
+    "voidShare": "median (gas + water) / wall distance along rays: the hollow share of the radius",
+    "voidFraction": "1 - fillFraction: hollow share of the cavity volume",
+    "fillFraction": "solid share of the cavity volume",
+    "crystalLengthCm": "mean c-axis length of surviving crystals",
+    "crystalLengthRel": "crystalLengthCm / median wall distance",
+    "survivorRatio": "crystalsSurviving / crystalsNucleated (geometric selection)",
+    "shellFalloff": "distinct crystals in the 1 cm shell just inside the most populated shell, divided by that peak count (fewer crystals inward)",
+    "calciteFraction": "calcite volume / cavity volume",
+    "quartzShare": "median quartz length / wall distance",
+    "stageShare.N": "median length of solid deposited in stage N / wall distance",
+    "interiorAgateShare": "stageShare of the interior stage minus quartzShare: the blue-grey chalcedony interior",
+    "bubblePercent": "gas share of the remaining void in percent (100 when drained)",
+    "enhydro": "1 when the run ends as an enhydro (sealed with water), else 0"
+  },
+  "presets": {
+    "parana-amethyst": [
+      { "metric": "celadoniteCm", "range": [0.1, 0.2], "weight": 1, "source": "ArduinRode2025 (celadonite rim mm-thick, presets.md machine table default 1 mm); lower bound raised to one grid cell (1.25 mm)" },
+      { "metric": "agateCm", "range": [0.2, 1.5], "weight": 1, "source": "presets.md section 1 visual signature (chalcedony 2-15 mm, sim choice)" },
+      { "metric": "agateShare", "range": [0.08, 0.3], "weight": 0.5, "source": "photo:ref-01 (estimated: white and blue-grey agate about a quarter of the cavity radius)", "photo": true },
+      { "metric": "voidShare", "range": [0.45, 0.75], "weight": 1, "source": "photo:ref-01 (estimated: hollow about 0.6 of the radius); formation.md section 1 (hollow geode: supply stops before closure)", "photo": true },
+      { "metric": "voidFraction", "range": [0.2, 0.5], "weight": 1, "source": "photo:ref-01 (estimated from the radial hollow share), Gilg2003 (hollow geodes)", "photo": true },
+      { "metric": "crystalLengthCm", "range": [0.5, 3.0], "weight": 0.5, "source": "presets.md section 1 machine table (amethyst point length 5-30 mm, sim choice)" },
+      { "metric": "crystalLengthRel", "range": [0.08, 0.3], "weight": 0.5, "source": "photo:ref-01 (estimated: amethyst crust about a tenth of the radius), photo:ref-23", "photo": true },
+      { "metric": "survivorRatio", "range": [0.1, 0.5], "weight": 1, "source": "Kolmogorov1949; ArduinRode2025 (mm-scale anhedral quartz coarsening inward to euhedral points). Qualitative, the range is a sim choice" },
+      { "metric": "shellFalloff", "range": [0.2, 0.6], "weight": 0.5, "source": "Kolmogorov1949 (fewer, larger crystals inward); range from the x1.5 size per shell sim choice of presets.md section 5" },
+      { "metric": "calciteFraction", "range": [0.005, 0.1], "weight": 0.5, "source": "Gilg2014 (late calcite), photo:ref-23 (a few calcite crystals on the amethyst)" }
+    ],
+    "moroccan-agate": [
+      { "metric": "celadoniteCm", "range": [0.05, 0.15], "weight": 0.5, "source": "Powolny2024 (thin wall-contact skin, presets.md section 2 stage 1); one grid cell is 1.1 mm" },
+      { "metric": "opalCm", "range": [0.2, 0.7], "weight": 1, "source": "DumanskaSlowik2013 (rim layers 0.1-1.0 cm, sim default 0.4)" },
+      { "metric": "stageShare.2", "range": [0.1, 0.35], "weight": 0.5, "source": "DumanskaSlowik2013 (red to red-brown bands after the pink rim, packets 1-10 mm); photo:ref-34 (estimated: outer red-brown zone about 0.3 of the radius)", "photo": true },
+      { "metric": "interiorAgateShare", "range": [0.2, 0.5], "weight": 1, "source": "presets.md section 2 visual signature (a wide blue-grey interior); photo:ref-34 (estimated: blue-grey and cream interior about half the radius)", "photo": true },
+      { "metric": "quartzShare", "range": [0.05, 0.3], "weight": 0.5, "source": "Powolny2024 (quartz-rich, drusy centre); presets.md section 2 (small druse or solid centre)" },
+      { "metric": "fillFraction", "range": [0.95, 1.0], "weight": 1, "source": "DumanskaSlowik2013, Powolny2024 (agate fills the amygdale apart from a small druse)" },
+      { "metric": "voidShare", "range": [0.0, 0.1], "weight": 0.5, "source": "presets.md section 2 (small druse or solid centre)" }
+    ],
+    "quartz-geode": [
+      { "metric": "agateCm", "range": [0.2, 0.5], "weight": 1, "source": "presets.md section 5 visual signature (chalcedony rind 2-5 mm, sim choice)" },
+      { "metric": "agateShare", "range": [0.03, 0.15], "weight": 0.5, "source": "photo:ref-02, photo:ref-19 (estimated: thin rind)", "photo": true },
+      { "metric": "crystalLengthCm", "range": [0.5, 2.0], "weight": 0.5, "source": "presets.md section 5 (points 1-20 mm, sim choice)" },
+      { "metric": "crystalLengthRel", "range": [0.15, 0.45], "weight": 1, "source": "photo:ref-19, photo:ref-02 (estimated: long points a third to a half of the radius)", "photo": true },
+      { "metric": "voidShare", "range": [0.3, 0.6], "weight": 0.5, "source": "photo:ref-19, photo:ref-02 (estimated: hollow 0.3-0.5 of the radius)", "photo": true },
+      { "metric": "voidFraction", "range": [0.15, 0.5], "weight": 1, "source": "IGS-EM3 (hollow geodes); photo:ref-19 (estimated)", "photo": true },
+      { "metric": "survivorRatio", "range": [0.1, 0.5], "weight": 1, "source": "IGS-EM3 (points larger and fewer toward the centre); Kolmogorov1949. Qualitative, the range is a sim choice" },
+      { "metric": "shellFalloff", "range": [0.2, 0.6], "weight": 0.5, "source": "IGS-EM3; presets.md section 5 machine table (quartz size x1.5 per shell, sim choice)" }
+    ],
+    "enhydro-agate": [
+      { "metric": "enhydro", "range": [1, 1], "weight": 3, "source": "presets.md section 3 (the shell seals while water fills the void); formation.md section 1" },
+      { "metric": "bubblePercent", "range": [0.5, 1.6], "weight": 1, "source": "NIST-WebBook / Wagner2002 via presets.md section 3 (bubble 0.6 % at 40 °C, 1.0 % at 50 °C, 1.5 % at 60 °C)" },
+      { "metric": "agateCm", "range": [0.3, 1.0], "weight": 1, "source": "presets.md section 3 visual signature (chalcedony shell 3-10 mm, sim choice)" },
+      { "metric": "voidFraction", "range": [0.2, 0.6], "weight": 0.5, "source": "presets.md section 3 machine table (a visible cavity, sim choice)" },
+      { "metric": "crystalLengthCm", "range": [0.2, 0.6], "weight": 0.5, "source": "presets.md section 3 staged timeline (optional quartz lining of small points, sim choice)" }
+    ]
+  }
+}

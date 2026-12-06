@@ -1,5 +1,5 @@
 // Runs the simulation headless on the GPU for each preset and writes PNG sections to hillclimb/runs/sim/.
-// Usage: node scripts/sim-check.mjs [preset ...] [--n 128] [--seed 1] [--snap 0.4,0.7] [--p.key=value ...]
+// Usage: node scripts/sim-check.mjs [preset ...] [--n 128] [--seed 1] [--snap 0.4,0.7] [--p.key=value ...] [--dur 1,0.8,...]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--tag') opts.tag = args[++i];
   else if (a === '--port') opts.port = args[++i];
   else if (a.startsWith('--p.')) extra.push(a.slice(2));
+  else if (a === '--dur') extra.push(`dur=${args[++i]}`);
   else presets.push(a);
 }
 if (presets.length === 0) presets.push('parana-amethyst', 'moroccan-agate', 'quartz-geode', 'enhydro-agate');
@@ -55,6 +56,9 @@ try {
     console.log(`   crystals: nucleated ${m.crystalsNucleated}, alive ${m.crystalsAlive}, surviving ${m.crystalsSurviving} (exposed ${m.crystalsExposed}), length mean ${m.meanCrystalLengthCm.toFixed(2)} cm, max ${m.maxCrystalLengthCm.toFixed(2)} cm`);
     console.log('   volumes cm3: ' + Object.entries(m.volumesCm3).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', '));
     console.log('   distinct crystals per 1 cm shell (r from centre): ' + r.shells.map((s) => `${s.rCm.toFixed(1)}:${s.crystals}`).join(' '));
+    const pr = r.profile;
+    console.log(`   radial profile (median of ${pr.rays} rays, wall ${pr.wallCm.toFixed(2)} cm): ` + Object.entries(pr.cm).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${v.toFixed(2)} cm (${(pr.share[k] * 100).toFixed(0)} %)`).join(', '));
+    console.log('   per stage cm: ' + pr.stageCm.map((v) => v.toFixed(2)).join(' / '));
     for (const [name, url] of Object.entries(r.images)) {
       const file = join(opts.out, `${id}${opts.tag}-${name}.png`);
       writeFileSync(file, Buffer.from(url.split(',')[1], 'base64'));

@@ -1,0 +1,391 @@
+# Hill-climb log
+
+Science loop (docs/design.md, "Hill climbing", loop 1), written by `hillclimb/science.mjs` from its state file. Targets and sources: `hillclimb/targets.json`. Scores are the weighted mean normalised distance outside each target range (0 = every target inside its range), lower is better. The review notes at the end say which accepted values were applied to the code and why the others were not.
+
+Climb score: mean over seeds 1,2, grid n=128. Acceptance: global parameter steps need a lower summed score over the presets the parameter affects, and no affected preset may get worse by more than 5 % (+0.002 absolute). Per-preset steps (stage durations, preset overrides) only need that preset to improve. Durations are multipliers on the preset's stage duration, bounded to 0.5-2.
+
+## Scores
+
+| preset | baseline (mean of seeds 1,2) | current (mean of seeds 1,2) |
+|---|---|---|
+| parana-amethyst | 0.1921 | 0.0629 |
+| moroccan-agate | 0.1042 | 0.0000 |
+| quartz-geode | 0.2043 | 0.1744 |
+| enhydro-agate | 0.0052 | 0.0000 |
+
+### Confirmation on other seeds
+
+| preset | seed 3 baseline -> final | seed 4 baseline -> final |
+|---|---|---|
+| parana-amethyst | 0.2033 -> 0.0772 | 0.1842 -> 0.0760 |
+| moroccan-agate | 0.0892 -> 0.0023 | 0.0658 -> 0.0000 |
+| quartz-geode | 0.2037 -> 0.1713 | 0.2021 -> 0.1770 |
+| enhydro-agate | 0.0040 -> 0.0000 | 0.0053 -> 0.0000 |
+
+## Climb result (every value the climb accepted; what was applied to the code is in the review notes at the end)
+
+| parameter | start | now |
+|---|---|---|
+| samThreshold | 1 | 0.988 |
+| rateZ | 0.9 | 0.89 |
+| caxisAnisotropy | 2 | 2.02 |
+| terminationElongation | 1.4 | 1.1 |
+| calciteAnisotropy | 0.3 | 0 |
+| nucleationDensity | 0.02 | 0.0512 |
+| cAxisConeDeg | 50 | 18 |
+| gravityLayering | 0.5 | 0.6 |
+| gravityThreshold | 3 | 1.5 |
+| sealThicknessCm | 4 | 1.236 |
+| sealExponent | 2 | 3.2 |
+| quartzRateFactor | 0.8 | 0.89 |
+| parana-amethyst:dur0 (celadonite rim) | x1 (60 kyr) | x0.7692 (46 kyr) |
+| parana-amethyst:dur3 (calcite) | x1 (375 kyr) | x1.3 (488 kyr) |
+| moroccan-agate:dur0 (celadonite skin) | x1 (4 kyr) | x0.8771 (4 kyr) |
+| moroccan-agate:dur1 (opal-CT rim) | x1 (9 kyr) | x1.14 (10 kyr) |
+| quartz-geode:dur0 (chalcedony skin) | x1 (120 kyr) | x1.3 (156 kyr) |
+| quartz-geode:dur1 (quartz) | x1 (1300 kyr) | x2 (2600 kyr) |
+
+## Cycle 1
+
+73 trials, 16 accepted. Scores: parana-amethyst 0.192 -> 0.101, moroccan-agate 0.104 -> 0.065, quartz-geode 0.204 -> 0.191, enhydro-agate 0.005 -> 0.000. Moved: rateZ -> 0.82; calciteAnisotropy -> 0; nucleationDensity -> 0.032; cAxisConeDeg -> 34; gravityThreshold -> 1.5; sealThicknessCm -> 0.9769; sealExponent -> 2.6; parana-amethyst:dur0 -> x0.7692 (46 kyr); parana-amethyst:dur3 -> x1.3 (488 kyr); quartz-geode:dur0 -> x1.3 (156 kyr); quartz-geode:dur1 -> x1.69 (2197 kyr). Still outside a range at the end of the cycle: parana-amethyst: survivorRatio 0.8018 (target 0.1-0.5); moroccan-agate: interiorAgateShare 0.121 (target 0.2-0.5), quartzShare 0.3318 (target 0.05-0.3); quartz-geode: voidShare 0.6874 (target 0.3-0.6), survivorRatio 0.8721 (target 0.1-0.5), shellFalloff 0.6575 (target 0.2-0.6).
+
+| # | preset(s) | param | old -> new | score before -> after | result |
+|---|---|---|---|---|---|
+| 1 | all | temperatureOffsetC | 0 -> 8 | parana 0.192 -> 0.314<br>moroccan 0.104 -> 0.162<br>quartz 0.204 -> 0.148<br>enhydro 0.005 -> 0.058 | rejected (no improvement) |
+| 2 | all | temperatureOffsetC | 0 -> -8 | parana 0.192 -> 0.112<br>moroccan 0.104 -> 0.603<br>quartz 0.204 -> 0.246<br>enhydro 0.005 -> 0.002 | rejected (no improvement) |
+| 3 | all | silicaScale | 1 -> 1.3 | parana 0.192 -> 0.434<br>moroccan 0.104 -> 0.163<br>quartz 0.204 -> 0.166<br>enhydro 0.005 -> 0.052 | rejected (no improvement) |
+| 4 | all | silicaScale | 1 -> 0.7 | parana 0.192 -> 0.197<br>moroccan 0.104 -> 1.154<br>quartz 0.204 -> 0.372<br>enhydro 0.005 -> 15.417 | rejected (no improvement) |
+| 5 | all | samThreshold | 1 -> 1.12 | parana 0.192 -> 0.188<br>moroccan 0.104 -> 0.176<br>quartz 0.204 -> 0.204<br>enhydro 0.005 -> 7.713 | rejected (no improvement) |
+| 6 | all | samThreshold | 1 -> 0.9 | parana 0.192 -> 0.189<br>moroccan 0.104 -> 0.456<br>quartz 0.204 -> 0.204<br>enhydro 0.005 -> 0.005 | rejected (no improvement) |
+| 7 | parana-amethyst, quartz-geode, enhydro-agate | opalThreshold | 3 -> 3.8 | parana 0.192 -> 0.192<br>quartz 0.204 -> 0.204<br>enhydro 0.005 -> 0.005 | rejected (no change) |
+| 8 | parana-amethyst, quartz-geode, enhydro-agate | opalThreshold | 3 -> 2.2 | parana 0.192 -> 0.192<br>quartz 0.204 -> 0.204<br>enhydro 0.005 -> 0.005 | rejected (no change) |
+| 9 | all | rateR | 1.1 -> 1.13 | parana 0.192 -> 0.192<br>moroccan 0.104 -> 0.104<br>quartz 0.204 -> 0.204<br>enhydro 0.005 -> 0.005 | rejected (no change) |
+| 10 | all | rateZ | 0.9 -> 0.94 | parana 0.192 -> 0.195<br>moroccan 0.104 -> 0.105<br>quartz 0.204 -> 0.202<br>enhydro 0.005 -> 0.009 | rejected (no improvement) |
+| 11 | all | rateZ | 0.9 -> 0.86 | parana 0.192 -> 0.190<br>moroccan 0.104 -> 0.108<br>quartz 0.204 -> 0.206<br>enhydro 0.005 -> 0.002 | accepted |
+| 12 | all | rateZ | 0.86 -> 0.82 | parana 0.190 -> 0.188<br>moroccan 0.108 -> 0.102<br>quartz 0.206 -> 0.208<br>enhydro 0.002 -> 0.000 | accepted |
+| 13 | all | rateZ | 0.82 -> 0.8 | parana 0.188 -> 0.187<br>moroccan 0.102 -> 0.104<br>quartz 0.208 -> 0.209<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 14 | all | caxisAnisotropy | 2 -> 2.2 | parana 0.188 -> 0.190<br>moroccan 0.102 -> 0.108<br>quartz 0.208 -> 0.205<br>enhydro 0.000 -> 0.001 | rejected (no improvement) |
+| 15 | all | caxisAnisotropy | 2 -> 1.8 | parana 0.188 -> 0.188<br>moroccan 0.102 -> 0.113<br>quartz 0.208 -> 0.209<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 16 | all | terminationElongation | 1.4 -> 1.6 | parana 0.188 -> 0.200<br>moroccan 0.102 -> 0.104<br>quartz 0.208 -> 0.202<br>enhydro 0.000 -> 0.009 | rejected (no improvement) |
+| 17 | all | terminationElongation | 1.4 -> 1.2 | parana 0.188 -> 0.181<br>moroccan 0.102 -> 0.143<br>quartz 0.208 -> 0.226<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 18 | all | calciteAnisotropy | 0.3 -> 0.7 | parana 0.188 -> 0.192<br>moroccan 0.102 -> 0.102<br>quartz 0.208 -> 0.208<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 19 | all | calciteAnisotropy | 0.3 -> 0 | parana 0.188 -> 0.181<br>moroccan 0.102 -> 0.103<br>quartz 0.208 -> 0.208<br>enhydro 0.000 -> 0.000 | accepted |
+| 20 | all | nucleationDensity | 0.02 -> 0.032 | parana 0.181 -> 0.169<br>moroccan 0.103 -> 0.106<br>quartz 0.208 -> 0.215<br>enhydro 0.000 -> 0.000 | accepted |
+| 21 | all | nucleationDensity | 0.032 -> 0.0512 | parana 0.169 -> 0.156<br>moroccan 0.106 -> 0.133<br>quartz 0.215 -> 0.206<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 22 | all | cAxisConeDeg | 50 -> 66 | parana 0.169 -> 0.163<br>moroccan 0.106 -> 0.116<br>quartz 0.215 -> 0.218<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 23 | all | cAxisConeDeg | 50 -> 34 | parana 0.169 -> 0.172<br>moroccan 0.106 -> 0.086<br>quartz 0.215 -> 0.200<br>enhydro 0.000 -> 0.000 | accepted |
+| 24 | all | cAxisConeDeg | 34 -> 18 | parana 0.172 -> 0.186<br>moroccan 0.086 -> 0.091<br>quartz 0.200 -> 0.207<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 25 | all | gravityLayering | 0.5 -> 0.7 | parana 0.172 -> 0.172<br>moroccan 0.086 -> 0.086<br>quartz 0.200 -> 0.200<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 26 | all | gravityLayering | 0.5 -> 0.3 | parana 0.172 -> 0.172<br>moroccan 0.086 -> 0.086<br>quartz 0.200 -> 0.200<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 27 | all | gravityThreshold | 3 -> 3.9 | parana 0.172 -> 0.172<br>moroccan 0.086 -> 0.086<br>quartz 0.200 -> 0.200<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 28 | all | gravityThreshold | 3 -> 2.1 | parana 0.172 -> 0.171<br>moroccan 0.086 -> 0.086<br>quartz 0.200 -> 0.200<br>enhydro 0.000 -> 0.000 | accepted |
+| 29 | all | gravityThreshold | 2.1 -> 1.5 | parana 0.171 -> 0.171<br>moroccan 0.086 -> 0.076<br>quartz 0.200 -> 0.201<br>enhydro 0.000 -> 0.000 | accepted |
+| 30 | parana-amethyst, quartz-geode | sealThicknessCm | 4 -> 6.4 | parana 0.171 -> 0.173<br>quartz 0.201 -> 0.202 | rejected (no improvement) |
+| 31 | parana-amethyst, quartz-geode | sealThicknessCm | 4 -> 2.5 | parana 0.171 -> 0.170<br>quartz 0.201 -> 0.200 | accepted |
+| 32 | parana-amethyst, quartz-geode | sealThicknessCm | 2.5 -> 1.563 | parana 0.170 -> 0.168<br>quartz 0.200 -> 0.201 | accepted |
+| 33 | parana-amethyst, quartz-geode | sealThicknessCm | 1.563 -> 0.9769 | parana 0.168 -> 0.169<br>quartz 0.201 -> 0.199 | accepted |
+| 34 | all | sealExponent | 2 -> 2.6 | parana 0.169 -> 0.166<br>moroccan 0.076 -> 0.065<br>quartz 0.199 -> 0.201<br>enhydro 0.000 -> 0.000 | accepted |
+| 35 | all | sealExponent | 2.6 -> 3.2 | parana 0.166 -> 0.172<br>moroccan 0.065 -> 0.098<br>quartz 0.201 -> 0.201<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 36 | parana-amethyst, moroccan-agate, quartz-geode | sealThreshold | 0.15 -> 0.24 | parana 0.166 -> 0.166<br>moroccan 0.065 -> 0.065<br>quartz 0.201 -> 0.201 | rejected (no change) |
+| 37 | parana-amethyst, moroccan-agate, quartz-geode | sealThreshold | 0.15 -> 0.09375 | parana 0.166 -> 0.166<br>moroccan 0.065 -> 0.065<br>quartz 0.201 -> 0.201 | rejected (no change) |
+| 38 | all | rateScale | 30 -> 48 | parana 0.166 -> 0.359<br>moroccan 0.065 -> 0.352<br>quartz 0.201 -> 0.120<br>enhydro 0.000 -> 0.007 | rejected (no improvement) |
+| 39 | all | rateScale | 30 -> 18.75 | parana 0.166 -> 0.095<br>moroccan 0.065 -> 0.613<br>quartz 0.201 -> 0.246<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 40 | all | quartzRateFactor | 0.8 -> 0.98 | parana 0.166 -> 0.175<br>moroccan 0.065 -> 0.090<br>quartz 0.201 -> 0.167<br>enhydro 0.000 -> 0.000 | rejected (moroccan-agate worse by more than 5 %) |
+| 41 | all | quartzRateFactor | 0.8 -> 0.62 | parana 0.166 -> 0.160<br>moroccan 0.065 -> 0.058<br>quartz 0.201 -> 0.231<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 42 | all | depletionPpm | 1500 -> 2400 | parana 0.166 -> 0.107<br>moroccan 0.065 -> 0.065<br>quartz 0.201 -> 0.236<br>enhydro 0.000 -> 0.000 | rejected (quartz-geode worse by more than 5 %) |
+| 43 | all | depletionPpm | 1500 -> 937.5 | parana 0.166 -> 0.244<br>moroccan 0.065 -> 0.077<br>quartz 0.201 -> 0.187<br>enhydro 0.000 -> 0.003 | rejected (no improvement) |
+| 44 | all | rechargePerKyr | 0.4 -> 0.64 | parana 0.166 -> 0.234<br>moroccan 0.065 -> 0.027<br>quartz 0.201 -> 0.200<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 45 | all | rechargePerKyr | 0.4 -> 0.25 | parana 0.166 -> 0.101<br>moroccan 0.065 -> 0.096<br>quartz 0.201 -> 0.237<br>enhydro 0.000 -> 15.409 | rejected (no improvement) |
+| 46 | moroccan-agate | moroccan-agate:sealThicknessCm | 6 -> 9.6 | moroccan 0.065 -> 0.098 | rejected (no improvement) |
+| 47 | moroccan-agate | moroccan-agate:sealThicknessCm | 6 -> 3.75 | moroccan 0.065 -> 0.089 | rejected (no improvement) |
+| 48 | moroccan-agate | moroccan-agate:opalThreshold | 2.4 -> 3.2 | moroccan 0.065 -> 0.065 | rejected (no change) |
+| 49 | moroccan-agate | moroccan-agate:opalThreshold | 2.4 -> 2 | moroccan 0.065 -> 0.065 | rejected (no change) |
+| 50 | parana-amethyst | parana-amethyst:dur0 | x1 (60 kyr) -> x1.3 (78 kyr) | parana 0.166 -> 0.213 | rejected (no improvement) |
+| 51 | parana-amethyst | parana-amethyst:dur0 | x1 (60 kyr) -> x0.7692 (46 kyr) | parana 0.166 -> 0.101 | accepted |
+| 52 | parana-amethyst | parana-amethyst:dur0 | x0.7692 (46 kyr) -> x0.5917 (36 kyr) | parana 0.101 -> 0.106 | rejected (no improvement) |
+| 53 | parana-amethyst | parana-amethyst:dur1 | x1 (560 kyr) -> x1.3 (728 kyr) | parana 0.101 -> 0.104 | rejected (no improvement) |
+| 54 | parana-amethyst | parana-amethyst:dur1 | x1 (560 kyr) -> x0.7692 (431 kyr) | parana 0.101 -> 0.103 | rejected (no improvement) |
+| 55 | parana-amethyst | parana-amethyst:dur2 | x1 (350 kyr) -> x1.3 (455 kyr) | parana 0.101 -> 0.109 | rejected (no improvement) |
+| 56 | parana-amethyst | parana-amethyst:dur2 | x1 (350 kyr) -> x0.7692 (269 kyr) | parana 0.101 -> 0.102 | rejected (no improvement) |
+| 57 | parana-amethyst | parana-amethyst:dur3 | x1 (375 kyr) -> x1.3 (488 kyr) | parana 0.101 -> 0.101 | accepted |
+| 58 | parana-amethyst | parana-amethyst:dur3 | x1.3 (488 kyr) -> x1.69 (634 kyr) | parana 0.101 -> 0.141 | rejected (no improvement) |
+| 59 | moroccan-agate | moroccan-agate:dur0 | x1 (4 kyr) -> x1.3 (5 kyr) | moroccan 0.065 -> 0.110 | rejected (no improvement) |
+| 60 | moroccan-agate | moroccan-agate:dur0 | x1 (4 kyr) -> x0.7692 (3 kyr) | moroccan 0.065 -> 0.100 | rejected (no improvement) |
+| 61 | moroccan-agate | moroccan-agate:dur1 | x1 (9 kyr) -> x1.3 (12 kyr) | moroccan 0.065 -> 0.093 | rejected (no improvement) |
+| 62 | moroccan-agate | moroccan-agate:dur1 | x1 (9 kyr) -> x0.7692 (7 kyr) | moroccan 0.065 -> 0.095 | rejected (no improvement) |
+| 63 | moroccan-agate | moroccan-agate:dur2 | x1 (90 kyr) -> x1.3 (117 kyr) | moroccan 0.065 -> 0.079 | rejected (no improvement) |
+| 64 | moroccan-agate | moroccan-agate:dur2 | x1 (90 kyr) -> x0.7692 (69 kyr) | moroccan 0.065 -> 0.101 | rejected (no improvement) |
+| 65 | moroccan-agate | moroccan-agate:dur3 | x1 (200 kyr) -> x1.3 (260 kyr) | moroccan 0.065 -> 0.083 | rejected (no improvement) |
+| 66 | moroccan-agate | moroccan-agate:dur3 | x1 (200 kyr) -> x0.7692 (154 kyr) | moroccan 0.065 -> 0.066 | rejected (no improvement) |
+| 67 | moroccan-agate | moroccan-agate:dur4 | x1 (30 kyr) -> x1.3 (39 kyr) | moroccan 0.065 -> 0.065 | rejected (no change) |
+| 68 | moroccan-agate | moroccan-agate:dur4 | x1 (30 kyr) -> x0.7692 (23 kyr) | moroccan 0.065 -> 0.065 | rejected (no change) |
+| 69 | quartz-geode | quartz-geode:dur0 | x1 (120 kyr) -> x1.3 (156 kyr) | quartz 0.201 -> 0.199 | accepted |
+| 70 | quartz-geode | quartz-geode:dur0 | x1.3 (156 kyr) -> x1.69 (203 kyr) | quartz 0.199 -> 0.212 | rejected (no improvement) |
+| 71 | quartz-geode | quartz-geode:dur1 | x1 (1300 kyr) -> x1.3 (1690 kyr) | quartz 0.199 -> 0.194 | accepted |
+| 72 | quartz-geode | quartz-geode:dur1 | x1.3 (1690 kyr) -> x1.69 (2197 kyr) | quartz 0.194 -> 0.191 | accepted |
+| 73 | quartz-geode | quartz-geode:dur1 | x1.69 (2197 kyr) -> x2 (2600 kyr) | quartz 0.191 -> 0.193 | rejected (no improvement) |
+
+## Cycle 2
+
+66 trials, 12 accepted. Scores: parana-amethyst 0.101 -> 0.066, moroccan-agate 0.065 -> 0.015, quartz-geode 0.191 -> 0.189, enhydro-agate 0.000 -> 0.000. Moved: terminationElongation -> 1.1; nucleationDensity -> 0.0512; cAxisConeDeg -> 18; gravityLayering -> 0.6; sealThicknessCm -> 1.563; sealExponent -> 3.2; quartzRateFactor -> 0.89; moroccan-agate:dur0 -> x0.8771 (4 kyr); moroccan-agate:dur1 -> x1.14 (10 kyr); quartz-geode:dur1 -> x2 (2600 kyr). Still outside a range at the end of the cycle: parana-amethyst: survivorRatio 0.697 (target 0.1-0.5); moroccan-agate: interiorAgateShare 0.1788 (target 0.2-0.5); quartz-geode: voidShare 0.7429 (target 0.3-0.6), survivorRatio 0.8591 (target 0.1-0.5).
+
+| # | preset(s) | param | old -> new | score before -> after | result |
+|---|---|---|---|---|---|
+| 1 | all | temperatureOffsetC | 0 -> 4 | parana 0.101 -> 0.147<br>moroccan 0.065 -> 0.090<br>quartz 0.191 -> 0.173<br>enhydro 0.000 -> 0.004 | rejected (no improvement) |
+| 2 | all | temperatureOffsetC | 0 -> -4 | parana 0.101 -> 0.102<br>moroccan 0.065 -> 0.015<br>quartz 0.191 -> 0.209<br>enhydro 0.000 -> 0.000 | rejected (quartz-geode worse by more than 5 %) |
+| 3 | all | silicaScale | 1 -> 1.15 | parana 0.101 -> 0.225<br>moroccan 0.065 -> 0.357<br>quartz 0.191 -> 0.184<br>enhydro 0.000 -> 0.002 | rejected (no improvement) |
+| 4 | all | silicaScale | 1 -> 0.85 | parana 0.101 -> 0.131<br>moroccan 0.065 -> 0.447<br>quartz 0.191 -> 0.229<br>enhydro 0.000 -> 15.409 | rejected (no improvement) |
+| 5 | all | samThreshold | 1 -> 1.06 | parana 0.101 -> 0.099<br>moroccan 0.065 -> 0.149<br>quartz 0.191 -> 0.191<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 6 | all | samThreshold | 1 -> 0.94 | parana 0.101 -> 0.101<br>moroccan 0.065 -> 0.082<br>quartz 0.191 -> 0.191<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 7 | parana-amethyst, quartz-geode, enhydro-agate | opalThreshold | 3 -> 3.4 | parana 0.101 -> 0.101<br>quartz 0.191 -> 0.191<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 8 | parana-amethyst, quartz-geode, enhydro-agate | opalThreshold | 3 -> 2.6 | parana 0.101 -> 0.101<br>quartz 0.191 -> 0.191<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 9 | all | rateR | 1.1 -> 1.115 | parana 0.101 -> 0.101<br>moroccan 0.065 -> 0.065<br>quartz 0.191 -> 0.191<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 10 | all | rateZ | 0.82 -> 0.86 | parana 0.101 -> 0.103<br>moroccan 0.065 -> 0.063<br>quartz 0.191 -> 0.194<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 11 | all | rateZ | 0.82 -> 0.8 | parana 0.101 -> 0.103<br>moroccan 0.065 -> 0.068<br>quartz 0.191 -> 0.192<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 12 | all | caxisAnisotropy | 2 -> 2.1 | parana 0.101 -> 0.104<br>moroccan 0.065 -> 0.071<br>quartz 0.191 -> 0.194<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 13 | all | caxisAnisotropy | 2 -> 1.9 | parana 0.101 -> 0.102<br>moroccan 0.065 -> 0.065<br>quartz 0.191 -> 0.192<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 14 | all | terminationElongation | 1.4 -> 1.5 | parana 0.101 -> 0.110<br>moroccan 0.065 -> 0.068<br>quartz 0.191 -> 0.188<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 15 | all | terminationElongation | 1.4 -> 1.3 | parana 0.101 -> 0.097<br>moroccan 0.065 -> 0.063<br>quartz 0.191 -> 0.196<br>enhydro 0.000 -> 0.000 | accepted |
+| 16 | all | terminationElongation | 1.3 -> 1.2 | parana 0.097 -> 0.092<br>moroccan 0.063 -> 0.063<br>quartz 0.196 -> 0.199<br>enhydro 0.000 -> 0.000 | accepted |
+| 17 | all | terminationElongation | 1.2 -> 1.1 | parana 0.092 -> 0.083<br>moroccan 0.063 -> 0.052<br>quartz 0.199 -> 0.206<br>enhydro 0.000 -> 0.000 | accepted |
+| 18 | all | calciteAnisotropy | 0 -> 0.4 | parana 0.083 -> 0.097<br>moroccan 0.052 -> 0.052<br>quartz 0.206 -> 0.206<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 19 | all | nucleationDensity | 0.032 -> 0.0512 | parana 0.083 -> 0.069<br>moroccan 0.052 -> 0.055<br>quartz 0.206 -> 0.209<br>enhydro 0.000 -> 0.000 | accepted |
+| 20 | all | nucleationDensity | 0.0512 -> 0.08192 | parana 0.069 -> 0.065<br>moroccan 0.055 -> 0.072<br>quartz 0.209 -> 0.201<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 21 | all | cAxisConeDeg | 34 -> 50 | parana 0.069 -> 0.074<br>moroccan 0.055 -> 0.064<br>quartz 0.209 -> 0.215<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 22 | all | cAxisConeDeg | 34 -> 18 | parana 0.069 -> 0.068<br>moroccan 0.055 -> 0.056<br>quartz 0.209 -> 0.201<br>enhydro 0.000 -> 0.000 | accepted |
+| 23 | all | cAxisConeDeg | 18 -> 10 | parana 0.068 -> 0.067<br>moroccan 0.056 -> 0.063<br>quartz 0.201 -> 0.197<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 24 | all | gravityLayering | 0.5 -> 0.6 | parana 0.068 -> 0.070<br>moroccan 0.056 -> 0.040<br>quartz 0.201 -> 0.202<br>enhydro 0.000 -> 0.000 | accepted |
+| 25 | all | gravityLayering | 0.6 -> 0.7 | parana 0.070 -> 0.071<br>moroccan 0.040 -> 0.045<br>quartz 0.202 -> 0.198<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 26 | all | gravityThreshold | 1.5 -> 2.4 | parana 0.070 -> 0.070<br>moroccan 0.040 -> 0.153<br>quartz 0.202 -> 0.197<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 27 | parana-amethyst, quartz-geode | sealThicknessCm | 0.9769 -> 1.563 | parana 0.070 -> 0.070<br>quartz 0.202 -> 0.199 | accepted |
+| 28 | parana-amethyst, quartz-geode | sealThicknessCm | 1.563 -> 2.501 | parana 0.070 -> 0.072<br>quartz 0.199 -> 0.200 | rejected (no improvement) |
+| 29 | all | sealExponent | 2.6 -> 3.2 | parana 0.070 -> 0.070<br>moroccan 0.040 -> 0.033<br>quartz 0.199 -> 0.200<br>enhydro 0.000 -> 0.000 | accepted |
+| 30 | all | sealExponent | 3.2 -> 3.8 | parana 0.070 -> 0.072<br>moroccan 0.033 -> 0.039<br>quartz 0.200 -> 0.200<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 31 | parana-amethyst, moroccan-agate, quartz-geode | sealThreshold | 0.15 -> 0.1897 | parana 0.070 -> 0.070<br>moroccan 0.033 -> 0.033<br>quartz 0.200 -> 0.200 | rejected (no change) |
+| 32 | parana-amethyst, moroccan-agate, quartz-geode | sealThreshold | 0.15 -> 0.1186 | parana 0.070 -> 0.070<br>moroccan 0.033 -> 0.033<br>quartz 0.200 -> 0.200 | rejected (no change) |
+| 33 | all | rateScale | 30 -> 37.95 | parana 0.070 -> 0.188<br>moroccan 0.033 -> 0.278<br>quartz 0.200 -> 0.168<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 34 | all | rateScale | 30 -> 23.72 | parana 0.070 -> 0.067<br>moroccan 0.033 -> 0.232<br>quartz 0.200 -> 0.223<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 35 | all | quartzRateFactor | 0.8 -> 0.89 | parana 0.070 -> 0.066<br>moroccan 0.033 -> 0.032<br>quartz 0.200 -> 0.191<br>enhydro 0.000 -> 0.000 | accepted |
+| 36 | all | quartzRateFactor | 0.89 -> 0.98 | parana 0.066 -> 0.078<br>moroccan 0.032 -> 0.035<br>quartz 0.191 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 37 | all | depletionPpm | 1500 -> 1897 | parana 0.066 -> 0.070<br>moroccan 0.032 -> 0.032<br>quartz 0.191 -> 0.198<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 38 | all | depletionPpm | 1500 -> 1186 | parana 0.066 -> 0.086<br>moroccan 0.032 -> 0.034<br>quartz 0.191 -> 0.174<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 39 | all | rechargePerKyr | 0.4 -> 0.506 | parana 0.066 -> 0.084<br>moroccan 0.032 -> 0.014<br>quartz 0.191 -> 0.176<br>enhydro 0.000 -> 0.000 | rejected (parana-amethyst worse by more than 5 %) |
+| 40 | all | rechargePerKyr | 0.4 -> 0.3162 | parana 0.066 -> 0.076<br>moroccan 0.032 -> 0.067<br>quartz 0.191 -> 0.192<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 41 | moroccan-agate | moroccan-agate:sealThicknessCm | 6 -> 7.589 | moroccan 0.032 -> 0.035 | rejected (no improvement) |
+| 42 | moroccan-agate | moroccan-agate:sealThicknessCm | 6 -> 4.743 | moroccan 0.032 -> 0.037 | rejected (no improvement) |
+| 43 | moroccan-agate | moroccan-agate:opalThreshold | 2.4 -> 2.8 | moroccan 0.032 -> 0.032 | rejected (no change) |
+| 44 | moroccan-agate | moroccan-agate:opalThreshold | 2.4 -> 2 | moroccan 0.032 -> 0.032 | rejected (no change) |
+| 45 | parana-amethyst | parana-amethyst:dur0 | x0.7692 (46 kyr) -> x1 (60 kyr) | parana 0.066 -> 0.140 | rejected (no improvement) |
+| 46 | parana-amethyst | parana-amethyst:dur0 | x0.7692 (46 kyr) -> x0.5917 (36 kyr) | parana 0.066 -> 0.069 | rejected (no improvement) |
+| 47 | parana-amethyst | parana-amethyst:dur1 | x1 (560 kyr) -> x1.14 (638 kyr) | parana 0.066 -> 0.073 | rejected (no improvement) |
+| 48 | parana-amethyst | parana-amethyst:dur1 | x1 (560 kyr) -> x0.8771 (491 kyr) | parana 0.066 -> 0.069 | rejected (no improvement) |
+| 49 | parana-amethyst | parana-amethyst:dur2 | x1 (350 kyr) -> x1.14 (399 kyr) | parana 0.066 -> 0.070 | rejected (no improvement) |
+| 50 | parana-amethyst | parana-amethyst:dur2 | x1 (350 kyr) -> x0.8771 (307 kyr) | parana 0.066 -> 0.075 | rejected (no improvement) |
+| 51 | parana-amethyst | parana-amethyst:dur3 | x1.3 (488 kyr) -> x1.69 (634 kyr) | parana 0.066 -> 0.107 | rejected (no improvement) |
+| 52 | parana-amethyst | parana-amethyst:dur3 | x1.3 (488 kyr) -> x1 (375 kyr) | parana 0.066 -> 0.068 | rejected (no improvement) |
+| 53 | moroccan-agate | moroccan-agate:dur0 | x1 (4 kyr) -> x1.14 (5 kyr) | moroccan 0.032 -> 0.083 | rejected (no improvement) |
+| 54 | moroccan-agate | moroccan-agate:dur0 | x1 (4 kyr) -> x0.8771 (4 kyr) | moroccan 0.032 -> 0.032 | accepted |
+| 55 | moroccan-agate | moroccan-agate:dur0 | x0.8771 (4 kyr) -> x0.7693 (3 kyr) | moroccan 0.032 -> 0.050 | rejected (no improvement) |
+| 56 | moroccan-agate | moroccan-agate:dur1 | x1 (9 kyr) -> x1.14 (10 kyr) | moroccan 0.032 -> 0.015 | accepted |
+| 57 | moroccan-agate | moroccan-agate:dur1 | x1.14 (10 kyr) -> x1.3 (12 kyr) | moroccan 0.015 -> 0.028 | rejected (no improvement) |
+| 58 | moroccan-agate | moroccan-agate:dur2 | x1 (90 kyr) -> x1.14 (103 kyr) | moroccan 0.015 -> 0.038 | rejected (no improvement) |
+| 59 | moroccan-agate | moroccan-agate:dur2 | x1 (90 kyr) -> x0.8771 (79 kyr) | moroccan 0.015 -> 0.028 | rejected (no improvement) |
+| 60 | moroccan-agate | moroccan-agate:dur3 | x1 (200 kyr) -> x1.14 (228 kyr) | moroccan 0.015 -> 0.017 | rejected (no improvement) |
+| 61 | moroccan-agate | moroccan-agate:dur3 | x1 (200 kyr) -> x0.8771 (175 kyr) | moroccan 0.015 -> 0.030 | rejected (no improvement) |
+| 62 | moroccan-agate | moroccan-agate:dur4 | x1 (30 kyr) -> x1.14 (34 kyr) | moroccan 0.015 -> 0.015 | rejected (no change) |
+| 63 | moroccan-agate | moroccan-agate:dur4 | x1 (30 kyr) -> x0.8771 (26 kyr) | moroccan 0.015 -> 0.015 | rejected (no change) |
+| 64 | quartz-geode | quartz-geode:dur0 | x1.3 (156 kyr) -> x1.69 (203 kyr) | quartz 0.191 -> 0.194 | rejected (no improvement) |
+| 65 | quartz-geode | quartz-geode:dur0 | x1.3 (156 kyr) -> x1 (120 kyr) | quartz 0.191 -> 0.195 | rejected (no improvement) |
+| 66 | quartz-geode | quartz-geode:dur1 | x1.69 (2197 kyr) -> x2 (2600 kyr) | quartz 0.191 -> 0.189 | accepted |
+
+## Cycle 3
+
+63 trials, 3 accepted. Scores: parana-amethyst 0.066 -> 0.066, moroccan-agate 0.015 -> 0.008, quartz-geode 0.189 -> 0.177, enhydro-agate 0.000 -> 0.000. Moved: rateZ -> 0.88. No improvement this cycle for: parana-amethyst. Still outside a range at the end of the cycle: parana-amethyst: survivorRatio 0.6836 (target 0.1-0.5), shellFalloff 0.6281 (target 0.2-0.6); quartz-geode: voidShare 0.7271 (target 0.3-0.6), survivorRatio 0.8412 (target 0.1-0.5).
+
+| # | preset(s) | param | old -> new | score before -> after | result |
+|---|---|---|---|---|---|
+| 1 | all | temperatureOffsetC | 0 -> 2 | parana 0.066 -> 0.084<br>moroccan 0.015 -> 0.026<br>quartz 0.189 -> 0.175<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 2 | all | temperatureOffsetC | 0 -> -2 | parana 0.066 -> 0.071<br>moroccan 0.015 -> 0.000<br>quartz 0.189 -> 0.195<br>enhydro 0.000 -> 0.000 | rejected (parana-amethyst worse by more than 5 %) |
+| 3 | all | silicaScale | 1 -> 1.075 | parana 0.066 -> 0.146<br>moroccan 0.015 -> 0.292<br>quartz 0.189 -> 0.174<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 4 | all | silicaScale | 1 -> 0.925 | parana 0.066 -> 0.082<br>moroccan 0.015 -> 0.147<br>quartz 0.189 -> 0.200<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 5 | all | samThreshold | 1 -> 1.03 | parana 0.066 -> 0.066<br>moroccan 0.015 -> 0.093<br>quartz 0.189 -> 0.189<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 6 | all | samThreshold | 1 -> 0.97 | parana 0.066 -> 0.066<br>moroccan 0.015 -> 0.020<br>quartz 0.189 -> 0.189<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 7 | parana-amethyst, quartz-geode, enhydro-agate | opalThreshold | 3 -> 3.2 | parana 0.066 -> 0.066<br>quartz 0.189 -> 0.189<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 8 | parana-amethyst, quartz-geode, enhydro-agate | opalThreshold | 3 -> 2.8 | parana 0.066 -> 0.066<br>quartz 0.189 -> 0.189<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 9 | all | rateR | 1.1 -> 1.108 | parana 0.066 -> 0.066<br>moroccan 0.015 -> 0.015<br>quartz 0.189 -> 0.189<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 10 | all | rateZ | 0.82 -> 0.84 | parana 0.066 -> 0.063<br>moroccan 0.015 -> 0.014<br>quartz 0.189 -> 0.186<br>enhydro 0.000 -> 0.000 | accepted |
+| 11 | all | rateZ | 0.84 -> 0.86 | parana 0.063 -> 0.061<br>moroccan 0.014 -> 0.011<br>quartz 0.186 -> 0.181<br>enhydro 0.000 -> 0.000 | accepted |
+| 12 | all | rateZ | 0.86 -> 0.88 | parana 0.061 -> 0.066<br>moroccan 0.011 -> 0.008<br>quartz 0.181 -> 0.177<br>enhydro 0.000 -> 0.000 | accepted |
+| 13 | all | caxisAnisotropy | 2 -> 2.05 | parana 0.066 -> 0.068<br>moroccan 0.008 -> 0.010<br>quartz 0.177 -> 0.176<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 14 | all | caxisAnisotropy | 2 -> 1.95 | parana 0.066 -> 0.063<br>moroccan 0.008 -> 0.014<br>quartz 0.177 -> 0.178<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 15 | all | terminationElongation | 1.1 -> 1.2 | parana 0.066 -> 0.102<br>moroccan 0.008 -> 0.006<br>quartz 0.177 -> 0.172<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 16 | all | terminationElongation | 1.1 -> 1 | parana 0.066 -> 0.057<br>moroccan 0.008 -> 0.023<br>quartz 0.177 -> 0.194<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 17 | all | calciteAnisotropy | 0 -> 0.2 | parana 0.066 -> 0.082<br>moroccan 0.008 -> 0.008<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 18 | all | nucleationDensity | 0.0512 -> 0.08192 | parana 0.066 -> 0.082<br>moroccan 0.008 -> 0.030<br>quartz 0.177 -> 0.176<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 19 | all | nucleationDensity | 0.0512 -> 0.032 | parana 0.066 -> 0.090<br>moroccan 0.008 -> 0.007<br>quartz 0.177 -> 0.192<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 20 | all | cAxisConeDeg | 18 -> 34 | parana 0.066 -> 0.065<br>moroccan 0.008 -> 0.017<br>quartz 0.177 -> 0.182<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 21 | all | cAxisConeDeg | 18 -> 10 | parana 0.066 -> 0.074<br>moroccan 0.008 -> 0.011<br>quartz 0.177 -> 0.180<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 22 | all | gravityLayering | 0.6 -> 0.7 | parana 0.066 -> 0.069<br>moroccan 0.008 -> 0.036<br>quartz 0.177 -> 0.176<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 23 | all | gravityLayering | 0.6 -> 0.5 | parana 0.066 -> 0.070<br>moroccan 0.008 -> 0.075<br>quartz 0.177 -> 0.181<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 24 | all | gravityThreshold | 1.5 -> 1.95 | parana 0.066 -> 0.072<br>moroccan 0.008 -> 0.099<br>quartz 0.177 -> 0.178<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 25 | parana-amethyst, quartz-geode | sealThicknessCm | 1.563 -> 2.501 | parana 0.066 -> 0.071<br>quartz 0.177 -> 0.179 | rejected (no improvement) |
+| 26 | parana-amethyst, quartz-geode | sealThicknessCm | 1.563 -> 0.9769 | parana 0.066 -> 0.064<br>quartz 0.177 -> 0.179 | rejected (no improvement) |
+| 27 | all | sealExponent | 3.2 -> 3.8 | parana 0.066 -> 0.070<br>moroccan 0.008 -> 0.013<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 28 | all | sealExponent | 3.2 -> 2.6 | parana 0.066 -> 0.064<br>moroccan 0.008 -> 0.022<br>quartz 0.177 -> 0.180<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 29 | parana-amethyst, moroccan-agate, quartz-geode | sealThreshold | 0.15 -> 0.1687 | parana 0.066 -> 0.066<br>moroccan 0.008 -> 0.008<br>quartz 0.177 -> 0.177 | rejected (no change) |
+| 30 | parana-amethyst, moroccan-agate, quartz-geode | sealThreshold | 0.15 -> 0.1334 | parana 0.066 -> 0.066<br>moroccan 0.008 -> 0.008<br>quartz 0.177 -> 0.177 | rejected (no change) |
+| 31 | all | rateScale | 30 -> 33.74 | parana 0.066 -> 0.137<br>moroccan 0.008 -> 0.195<br>quartz 0.177 -> 0.153<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 32 | all | rateScale | 30 -> 26.67 | parana 0.066 -> 0.069<br>moroccan 0.008 -> 0.075<br>quartz 0.177 -> 0.189<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 33 | all | quartzRateFactor | 0.89 -> 0.98 | parana 0.066 -> 0.094<br>moroccan 0.008 -> 0.007<br>quartz 0.177 -> 0.164<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 34 | all | quartzRateFactor | 0.89 -> 0.8 | parana 0.066 -> 0.070<br>moroccan 0.008 -> 0.025<br>quartz 0.177 -> 0.191<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 35 | all | depletionPpm | 1500 -> 1687 | parana 0.066 -> 0.067<br>moroccan 0.008 -> 0.008<br>quartz 0.177 -> 0.180<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 36 | all | depletionPpm | 1500 -> 1334 | parana 0.066 -> 0.082<br>moroccan 0.008 -> 0.008<br>quartz 0.177 -> 0.171<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 37 | all | rechargePerKyr | 0.4 -> 0.4499 | parana 0.066 -> 0.084<br>moroccan 0.008 -> 0.003<br>quartz 0.177 -> 0.175<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 38 | all | rechargePerKyr | 0.4 -> 0.3557 | parana 0.066 -> 0.068<br>moroccan 0.008 -> 0.029<br>quartz 0.177 -> 0.185<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 39 | moroccan-agate | moroccan-agate:sealThicknessCm | 6 -> 6.748 | moroccan 0.008 -> 0.016 | rejected (no improvement) |
+| 40 | moroccan-agate | moroccan-agate:sealThicknessCm | 6 -> 5.335 | moroccan 0.008 -> 0.012 | rejected (no improvement) |
+| 41 | moroccan-agate | moroccan-agate:opalThreshold | 2.4 -> 2.6 | moroccan 0.008 -> 0.008 | rejected (no change) |
+| 42 | moroccan-agate | moroccan-agate:opalThreshold | 2.4 -> 2.2 | moroccan 0.008 -> 0.008 | rejected (no change) |
+| 43 | parana-amethyst | parana-amethyst:dur0 | x0.7692 (46 kyr) -> x0.877 (53 kyr) | parana 0.066 -> 0.121 | rejected (no improvement) |
+| 44 | parana-amethyst | parana-amethyst:dur0 | x0.7692 (46 kyr) -> x0.6746 (40 kyr) | parana 0.066 -> 0.071 | rejected (no improvement) |
+| 45 | parana-amethyst | parana-amethyst:dur1 | x1 (560 kyr) -> x1.068 (598 kyr) | parana 0.066 -> 0.082 | rejected (no improvement) |
+| 46 | parana-amethyst | parana-amethyst:dur1 | x1 (560 kyr) -> x0.9365 (524 kyr) | parana 0.066 -> 0.072 | rejected (no improvement) |
+| 47 | parana-amethyst | parana-amethyst:dur2 | x1 (350 kyr) -> x1.068 (374 kyr) | parana 0.066 -> 0.079 | rejected (no improvement) |
+| 48 | parana-amethyst | parana-amethyst:dur2 | x1 (350 kyr) -> x0.9365 (328 kyr) | parana 0.066 -> 0.068 | rejected (no improvement) |
+| 49 | parana-amethyst | parana-amethyst:dur3 | x1.3 (488 kyr) -> x1.482 (556 kyr) | parana 0.066 -> 0.090 | rejected (no improvement) |
+| 50 | parana-amethyst | parana-amethyst:dur3 | x1.3 (488 kyr) -> x1.14 (427 kyr) | parana 0.066 -> 0.066 | rejected (no improvement) |
+| 51 | moroccan-agate | moroccan-agate:dur0 | x0.8771 (4 kyr) -> x1 (4 kyr) | moroccan 0.008 -> 0.044 | rejected (no improvement) |
+| 52 | moroccan-agate | moroccan-agate:dur0 | x0.8771 (4 kyr) -> x0.7693 (3 kyr) | moroccan 0.008 -> 0.058 | rejected (no improvement) |
+| 53 | moroccan-agate | moroccan-agate:dur1 | x1.14 (10 kyr) -> x1.3 (12 kyr) | moroccan 0.008 -> 0.025 | rejected (no improvement) |
+| 54 | moroccan-agate | moroccan-agate:dur1 | x1.14 (10 kyr) -> x0.9998 (9 kyr) | moroccan 0.008 -> 0.035 | rejected (no improvement) |
+| 55 | moroccan-agate | moroccan-agate:dur2 | x1 (90 kyr) -> x1.068 (96 kyr) | moroccan 0.008 -> 0.023 | rejected (no improvement) |
+| 56 | moroccan-agate | moroccan-agate:dur2 | x1 (90 kyr) -> x0.9365 (84 kyr) | moroccan 0.008 -> 0.010 | rejected (no improvement) |
+| 57 | moroccan-agate | moroccan-agate:dur3 | x1 (200 kyr) -> x1.068 (214 kyr) | moroccan 0.008 -> 0.009 | rejected (no improvement) |
+| 58 | moroccan-agate | moroccan-agate:dur3 | x1 (200 kyr) -> x0.9365 (187 kyr) | moroccan 0.008 -> 0.015 | rejected (no improvement) |
+| 59 | moroccan-agate | moroccan-agate:dur4 | x1 (30 kyr) -> x1.068 (32 kyr) | moroccan 0.008 -> 0.008 | rejected (no change) |
+| 60 | moroccan-agate | moroccan-agate:dur4 | x1 (30 kyr) -> x0.9365 (28 kyr) | moroccan 0.008 -> 0.008 | rejected (no change) |
+| 61 | quartz-geode | quartz-geode:dur0 | x1.3 (156 kyr) -> x1.482 (178 kyr) | quartz 0.177 -> 0.185 | rejected (no improvement) |
+| 62 | quartz-geode | quartz-geode:dur0 | x1.3 (156 kyr) -> x1.14 (137 kyr) | quartz 0.177 -> 0.186 | rejected (no improvement) |
+| 63 | quartz-geode | quartz-geode:dur1 | x2 (2600 kyr) -> x1.538 (1999 kyr) | quartz 0.177 -> 0.180 | rejected (no improvement) |
+
+## Cycle 4
+
+63 trials, 1 accepted. Scores: parana-amethyst 0.066 -> 0.060, moroccan-agate 0.008 -> 0.008, quartz-geode 0.177 -> 0.177, enhydro-agate 0.000 -> 0.000. Moved: sealThicknessCm -> 1.236. No improvement this cycle for: moroccan-agate. Still outside a range at the end of the cycle: parana-amethyst: survivorRatio 0.6787 (target 0.1-0.5), shellFalloff 0.6018 (target 0.2-0.6); quartz-geode: voidShare 0.727 (target 0.3-0.6), survivorRatio 0.8411 (target 0.1-0.5).
+
+| # | preset(s) | param | old -> new | score before -> after | result |
+|---|---|---|---|---|---|
+| 1 | all | temperatureOffsetC | 0 -> 1 | parana 0.066 -> 0.081<br>moroccan 0.008 -> 0.024<br>quartz 0.177 -> 0.176<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 2 | all | temperatureOffsetC | 0 -> -1 | parana 0.066 -> 0.065<br>moroccan 0.008 -> 0.007<br>quartz 0.177 -> 0.183<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 3 | all | silicaScale | 1 -> 1.038 | parana 0.066 -> 0.095<br>moroccan 0.008 -> 0.230<br>quartz 0.177 -> 0.168<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 4 | all | silicaScale | 1 -> 0.9625 | parana 0.066 -> 0.070<br>moroccan 0.008 -> 0.084<br>quartz 0.177 -> 0.186<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 5 | all | samThreshold | 1 -> 1.015 | parana 0.066 -> 0.064<br>moroccan 0.008 -> 0.077<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 6 | all | samThreshold | 1 -> 0.985 | parana 0.066 -> 0.063<br>moroccan 0.008 -> 0.020<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 7 | parana-amethyst, quartz-geode, enhydro-agate | opalThreshold | 3 -> 3.1 | parana 0.066 -> 0.066<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 8 | parana-amethyst, quartz-geode, enhydro-agate | opalThreshold | 3 -> 2.9 | parana 0.066 -> 0.066<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 9 | all | rateR | 1.1 -> 1.104 | parana 0.066 -> 0.066<br>moroccan 0.008 -> 0.008<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 10 | all | rateZ | 0.88 -> 0.9 | parana 0.066 -> 0.070<br>moroccan 0.008 -> 0.014<br>quartz 0.177 -> 0.175<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 11 | all | rateZ | 0.88 -> 0.86 | parana 0.066 -> 0.061<br>moroccan 0.008 -> 0.011<br>quartz 0.177 -> 0.181<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 12 | all | caxisAnisotropy | 2 -> 2.025 | parana 0.066 -> 0.066<br>moroccan 0.008 -> 0.010<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 13 | all | caxisAnisotropy | 2 -> 1.975 | parana 0.066 -> 0.064<br>moroccan 0.008 -> 0.009<br>quartz 0.177 -> 0.179<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 14 | all | terminationElongation | 1.1 -> 1.15 | parana 0.066 -> 0.084<br>moroccan 0.008 -> 0.011<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 15 | all | terminationElongation | 1.1 -> 1.05 | parana 0.066 -> 0.060<br>moroccan 0.008 -> 0.014<br>quartz 0.177 -> 0.186<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 16 | all | calciteAnisotropy | 0 -> 0.1 | parana 0.066 -> 0.073<br>moroccan 0.008 -> 0.008<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 17 | all | nucleationDensity | 0.0512 -> 0.06476 | parana 0.066 -> 0.070<br>moroccan 0.008 -> 0.027<br>quartz 0.177 -> 0.178<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 18 | all | nucleationDensity | 0.0512 -> 0.04048 | parana 0.066 -> 0.084<br>moroccan 0.008 -> 0.009<br>quartz 0.177 -> 0.178<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 19 | all | cAxisConeDeg | 18 -> 26 | parana 0.066 -> 0.065<br>moroccan 0.008 -> 0.009<br>quartz 0.177 -> 0.184<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 20 | all | cAxisConeDeg | 18 -> 10 | parana 0.066 -> 0.074<br>moroccan 0.008 -> 0.011<br>quartz 0.177 -> 0.180<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 21 | all | gravityLayering | 0.6 -> 0.65 | parana 0.066 -> 0.073<br>moroccan 0.008 -> 0.040<br>quartz 0.177 -> 0.181<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 22 | all | gravityLayering | 0.6 -> 0.55 | parana 0.066 -> 0.072<br>moroccan 0.008 -> 0.033<br>quartz 0.177 -> 0.180<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 23 | all | gravityThreshold | 1.5 -> 1.725 | parana 0.066 -> 0.077<br>moroccan 0.008 -> 0.085<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 24 | parana-amethyst, quartz-geode | sealThicknessCm | 1.563 -> 1.977 | parana 0.066 -> 0.068<br>quartz 0.177 -> 0.178 | rejected (no improvement) |
+| 25 | parana-amethyst, quartz-geode | sealThicknessCm | 1.563 -> 1.236 | parana 0.066 -> 0.060<br>quartz 0.177 -> 0.177 | accepted |
+| 26 | parana-amethyst, quartz-geode | sealThicknessCm | 1.236 -> 0.9771 | parana 0.060 -> 0.064<br>quartz 0.177 -> 0.179 | rejected (no improvement) |
+| 27 | all | sealExponent | 3.2 -> 3.5 | parana 0.060 -> 0.064<br>moroccan 0.008 -> 0.016<br>quartz 0.177 -> 0.178<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 28 | all | sealExponent | 3.2 -> 2.9 | parana 0.060 -> 0.064<br>moroccan 0.008 -> 0.012<br>quartz 0.177 -> 0.180<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 29 | parana-amethyst, moroccan-agate, quartz-geode | sealThreshold | 0.15 -> 0.1591 | parana 0.060 -> 0.060<br>moroccan 0.008 -> 0.008<br>quartz 0.177 -> 0.177 | rejected (no change) |
+| 30 | parana-amethyst, moroccan-agate, quartz-geode | sealThreshold | 0.15 -> 0.1414 | parana 0.060 -> 0.060<br>moroccan 0.008 -> 0.008<br>quartz 0.177 -> 0.177 | rejected (no change) |
+| 31 | all | rateScale | 30 -> 31.82 | parana 0.060 -> 0.087<br>moroccan 0.008 -> 0.060<br>quartz 0.177 -> 0.176<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 32 | all | rateScale | 30 -> 28.29 | parana 0.060 -> 0.069<br>moroccan 0.008 -> 0.044<br>quartz 0.177 -> 0.182<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 33 | all | quartzRateFactor | 0.89 -> 0.935 | parana 0.060 -> 0.076<br>moroccan 0.008 -> 0.006<br>quartz 0.177 -> 0.174<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 34 | all | quartzRateFactor | 0.89 -> 0.845 | parana 0.060 -> 0.068<br>moroccan 0.008 -> 0.013<br>quartz 0.177 -> 0.185<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 35 | all | depletionPpm | 1500 -> 1591 | parana 0.060 -> 0.068<br>moroccan 0.008 -> 0.008<br>quartz 0.177 -> 0.183<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 36 | all | depletionPpm | 1500 -> 1414 | parana 0.060 -> 0.074<br>moroccan 0.008 -> 0.008<br>quartz 0.177 -> 0.182<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 37 | all | rechargePerKyr | 0.4 -> 0.4242 | parana 0.060 -> 0.072<br>moroccan 0.008 -> 0.018<br>quartz 0.177 -> 0.185<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 38 | all | rechargePerKyr | 0.4 -> 0.3772 | parana 0.060 -> 0.065<br>moroccan 0.008 -> 0.010<br>quartz 0.177 -> 0.183<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 39 | moroccan-agate | moroccan-agate:sealThicknessCm | 6 -> 6.363 | moroccan 0.008 -> 0.017 | rejected (no improvement) |
+| 40 | moroccan-agate | moroccan-agate:sealThicknessCm | 6 -> 5.658 | moroccan 0.008 -> 0.015 | rejected (no improvement) |
+| 41 | moroccan-agate | moroccan-agate:opalThreshold | 2.4 -> 2.5 | moroccan 0.008 -> 0.008 | rejected (no change) |
+| 42 | moroccan-agate | moroccan-agate:opalThreshold | 2.4 -> 2.3 | moroccan 0.008 -> 0.008 | rejected (no change) |
+| 43 | parana-amethyst | parana-amethyst:dur0 | x0.7692 (46 kyr) -> x0.8213 (49 kyr) | parana 0.060 -> 0.071 | rejected (no improvement) |
+| 44 | parana-amethyst | parana-amethyst:dur0 | x0.7692 (46 kyr) -> x0.7204 (43 kyr) | parana 0.060 -> 0.067 | rejected (no improvement) |
+| 45 | parana-amethyst | parana-amethyst:dur1 | x1 (560 kyr) -> x1.04 (582 kyr) | parana 0.060 -> 0.073 | rejected (no improvement) |
+| 46 | parana-amethyst | parana-amethyst:dur1 | x1 (560 kyr) -> x0.9615 (538 kyr) | parana 0.060 -> 0.073 | rejected (no improvement) |
+| 47 | parana-amethyst | parana-amethyst:dur2 | x1 (350 kyr) -> x1.04 (364 kyr) | parana 0.060 -> 0.066 | rejected (no improvement) |
+| 48 | parana-amethyst | parana-amethyst:dur2 | x1 (350 kyr) -> x0.9615 (337 kyr) | parana 0.060 -> 0.064 | rejected (no improvement) |
+| 49 | parana-amethyst | parana-amethyst:dur3 | x1.3 (488 kyr) -> x1.388 (520 kyr) | parana 0.060 -> 0.069 | rejected (no improvement) |
+| 50 | parana-amethyst | parana-amethyst:dur3 | x1.3 (488 kyr) -> x1.217 (456 kyr) | parana 0.060 -> 0.062 | rejected (no improvement) |
+| 51 | moroccan-agate | moroccan-agate:dur0 | x0.8771 (4 kyr) -> x0.9366 (4 kyr) | moroccan 0.008 -> 0.025 | rejected (no improvement) |
+| 52 | moroccan-agate | moroccan-agate:dur0 | x0.8771 (4 kyr) -> x0.8214 (3 kyr) | moroccan 0.008 -> 0.011 | rejected (no improvement) |
+| 53 | moroccan-agate | moroccan-agate:dur1 | x1.14 (10 kyr) -> x1.217 (11 kyr) | moroccan 0.008 -> 0.042 | rejected (no improvement) |
+| 54 | moroccan-agate | moroccan-agate:dur1 | x1.14 (10 kyr) -> x1.068 (10 kyr) | moroccan 0.008 -> 0.038 | rejected (no improvement) |
+| 55 | moroccan-agate | moroccan-agate:dur2 | x1 (90 kyr) -> x1.04 (94 kyr) | moroccan 0.008 -> 0.017 | rejected (no improvement) |
+| 56 | moroccan-agate | moroccan-agate:dur2 | x1 (90 kyr) -> x0.9615 (87 kyr) | moroccan 0.008 -> 0.012 | rejected (no improvement) |
+| 57 | moroccan-agate | moroccan-agate:dur3 | x1 (200 kyr) -> x1.04 (208 kyr) | moroccan 0.008 -> 0.011 | rejected (no improvement) |
+| 58 | moroccan-agate | moroccan-agate:dur3 | x1 (200 kyr) -> x0.9615 (192 kyr) | moroccan 0.008 -> 0.014 | rejected (no improvement) |
+| 59 | moroccan-agate | moroccan-agate:dur4 | x1 (30 kyr) -> x1.04 (31 kyr) | moroccan 0.008 -> 0.008 | rejected (no change) |
+| 60 | moroccan-agate | moroccan-agate:dur4 | x1 (30 kyr) -> x0.9615 (29 kyr) | moroccan 0.008 -> 0.008 | rejected (no change) |
+| 61 | quartz-geode | quartz-geode:dur0 | x1.3 (156 kyr) -> x1.388 (167 kyr) | quartz 0.177 -> 0.181 | rejected (no improvement) |
+| 62 | quartz-geode | quartz-geode:dur0 | x1.3 (156 kyr) -> x1.217 (146 kyr) | quartz 0.177 -> 0.181 | rejected (no improvement) |
+| 63 | quartz-geode | quartz-geode:dur1 | x2 (2600 kyr) -> x1.754 (2280 kyr) | quartz 0.177 -> 0.179 | rejected (no improvement) |
+
+## Cycle 5
+
+34 trials, 3 accepted. Scores: parana-amethyst 0.060 -> 0.063, moroccan-agate 0.008 -> 0.000, quartz-geode 0.177 -> 0.174, enhydro-agate 0.000 -> 0.000. Moved: samThreshold -> 0.988; rateZ -> 0.89; caxisAnisotropy -> 2.02. No improvement this cycle for: parana-amethyst. Still outside a range at the end of the cycle: parana-amethyst: survivorRatio 0.6807 (target 0.1-0.5), shellFalloff 0.6163 (target 0.2-0.6); quartz-geode: voidShare 0.722 (target 0.3-0.6), survivorRatio 0.836 (target 0.1-0.5).
+
+| # | preset(s) | param | old -> new | score before -> after | result |
+|---|---|---|---|---|---|
+| 1 | all | temperatureOffsetC | 0 -> 0.8 | parana 0.060 -> 0.072<br>moroccan 0.008 -> 0.012<br>quartz 0.177 -> 0.175<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 2 | all | temperatureOffsetC | 0 -> -0.8 | parana 0.060 -> 0.064<br>moroccan 0.008 -> 0.009<br>quartz 0.177 -> 0.180<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 3 | all | silicaScale | 1 -> 1.03 | parana 0.060 -> 0.084<br>moroccan 0.008 -> 0.131<br>quartz 0.177 -> 0.168<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 4 | all | silicaScale | 1 -> 0.97 | parana 0.060 -> 0.070<br>moroccan 0.008 -> 0.072<br>quartz 0.177 -> 0.181<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 5 | all | samThreshold | 1 -> 1.012 | parana 0.060 -> 0.061<br>moroccan 0.008 -> 0.066<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 6 | all | samThreshold | 1 -> 0.988 | parana 0.060 -> 0.061<br>moroccan 0.008 -> 0.001<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | accepted |
+| 7 | all | samThreshold | 0.988 -> 0.976 | parana 0.061 -> 0.066<br>moroccan 0.001 -> 0.020<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 8 | parana-amethyst, quartz-geode, enhydro-agate | opalThreshold | 3 -> 3.08 | parana 0.061 -> 0.061<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 9 | parana-amethyst, quartz-geode, enhydro-agate | opalThreshold | 3 -> 2.92 | parana 0.061 -> 0.061<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 10 | all | rateR | 1.1 -> 1.103 | parana 0.061 -> 0.061<br>moroccan 0.001 -> 0.001<br>quartz 0.177 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no change) |
+| 11 | all | rateZ | 0.88 -> 0.89 | parana 0.061 -> 0.062<br>moroccan 0.001 -> 0.000<br>quartz 0.177 -> 0.176<br>enhydro 0.000 -> 0.000 | accepted |
+| 12 | all | rateZ | 0.89 -> 0.9 | parana 0.062 -> 0.066<br>moroccan 0.000 -> 0.001<br>quartz 0.176 -> 0.175<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 13 | all | caxisAnisotropy | 2 -> 2.02 | parana 0.062 -> 0.063<br>moroccan 0.000 -> 0.000<br>quartz 0.176 -> 0.174<br>enhydro 0.000 -> 0.000 | accepted |
+| 14 | all | caxisAnisotropy | 2.02 -> 2.04 | parana 0.063 -> 0.064<br>moroccan 0.000 -> 0.000<br>quartz 0.174 -> 0.176<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 15 | all | terminationElongation | 1.1 -> 1.125 | parana 0.063 -> 0.073<br>moroccan 0.000 -> 0.004<br>quartz 0.174 -> 0.176<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 16 | all | terminationElongation | 1.1 -> 1.075 | parana 0.063 -> 0.060<br>moroccan 0.000 -> 0.001<br>quartz 0.174 -> 0.178<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 17 | all | calciteAnisotropy | 0 -> 0.05 | parana 0.063 -> 0.068<br>moroccan 0.000 -> 0.000<br>quartz 0.174 -> 0.174<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 18 | all | nucleationDensity | 0.0512 -> 0.05758 | parana 0.063 -> 0.067<br>moroccan 0.000 -> 0.004<br>quartz 0.174 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 19 | all | nucleationDensity | 0.0512 -> 0.04552 | parana 0.063 -> 0.071<br>moroccan 0.000 -> 0.004<br>quartz 0.174 -> 0.181<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 20 | all | cAxisConeDeg | 18 -> 22 | parana 0.063 -> 0.066<br>moroccan 0.000 -> 0.001<br>quartz 0.174 -> 0.175<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 21 | all | cAxisConeDeg | 18 -> 14 | parana 0.063 -> 0.069<br>moroccan 0.000 -> 0.004<br>quartz 0.174 -> 0.177<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 22 | all | gravityLayering | 0.6 -> 0.625 | parana 0.063 -> 0.067<br>moroccan 0.000 -> 0.034<br>quartz 0.174 -> 0.176<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 23 | all | gravityLayering | 0.6 -> 0.575 | parana 0.063 -> 0.066<br>moroccan 0.000 -> 0.000<br>quartz 0.174 -> 0.171<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 24 | all | gravityThreshold | 1.5 -> 1.613 | parana 0.063 -> 0.067<br>moroccan 0.000 -> 0.000<br>quartz 0.174 -> 0.175<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 25 | parana-amethyst, quartz-geode | sealThicknessCm | 1.236 -> 1.563 | parana 0.063 -> 0.068<br>quartz 0.174 -> 0.175 | rejected (no improvement) |
+| 26 | parana-amethyst, quartz-geode | sealThicknessCm | 1.236 -> 0.9771 | parana 0.063 -> 0.064<br>quartz 0.174 -> 0.175 | rejected (no improvement) |
+| 27 | all | sealExponent | 3.2 -> 3.35 | parana 0.063 -> 0.067<br>moroccan 0.000 -> 0.002<br>quartz 0.174 -> 0.174<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 28 | all | sealExponent | 3.2 -> 3.05 | parana 0.063 -> 0.067<br>moroccan 0.000 -> 0.010<br>quartz 0.174 -> 0.174<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 29 | parana-amethyst, moroccan-agate, quartz-geode | sealThreshold | 0.15 -> 0.156 | parana 0.063 -> 0.063<br>moroccan 0.000 -> 0.000<br>quartz 0.174 -> 0.174 | rejected (no change) |
+| 30 | parana-amethyst, moroccan-agate, quartz-geode | sealThreshold | 0.15 -> 0.1442 | parana 0.063 -> 0.063<br>moroccan 0.000 -> 0.000<br>quartz 0.174 -> 0.174 | rejected (no change) |
+| 31 | all | rateScale | 30 -> 31.2 | parana 0.063 -> 0.085<br>moroccan 0.000 -> 0.055<br>quartz 0.174 -> 0.170<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 32 | all | rateScale | 30 -> 28.85 | parana 0.063 -> 0.067<br>moroccan 0.000 -> 0.000<br>quartz 0.174 -> 0.180<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 33 | all | quartzRateFactor | 0.89 -> 0.9125 | parana 0.063 -> 0.071<br>moroccan 0.000 -> 0.001<br>quartz 0.174 -> 0.173<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+| 34 | all | quartzRateFactor | 0.89 -> 0.8675 | parana 0.063 -> 0.065<br>moroccan 0.000 -> 0.001<br>quartz 0.174 -> 0.180<br>enhydro 0.000 -> 0.000 | rejected (no improvement) |
+
+## Review notes
+
+- Run: 5 cycles in 51 minutes (cycle 5 stopped part-way at the time budget, after 34 of about 65 trials). One trial on a global parameter runs all four presets on two seeds, about 10 s on the GPU; running the eight runs in parallel gave no speed-up (the GPU is saturated).
+- Unseen seeds 3 and 4 (the climb only saw 1 and 2), climb result vs start: parana-amethyst 0.203/0.184 -> 0.077/0.076, moroccan-agate 0.089/0.066 -> 0.002/0.000, quartz-geode 0.204/0.202 -> 0.171/0.177, enhydro-agate 0.004/0.005 -> 0/0. The gains carry over, so they are not a single-seed artefact.
+- Leave-one-out check on seeds 1-4 (revert one accepted change, keep the others; "worth" = summed score lost by reverting it): gravityThreshold 0.136 (moroccan-agate 0.001 -> 0.124 without it), terminationElongation 0.099 (parana-amethyst 0.07 -> 0.18 without it, quartz-geode 0.174 -> 0.158, so it costs the quartz geode), parana dur0 0.088, nucleationDensity 0.067, samThreshold 0.023 (all moroccan-agate), calciteAnisotropy 0.023 (parana calcite), cAxisConeDeg 0.022 (mostly quartz-geode), quartzRateFactor 0.019, quartz-geode dur0 0.008, sealThicknessCm 0.006, quartz-geode dur1 0.005; below 0.005: gravityLayering 0.003, rateZ 0.003, sealExponent 0.003, caxisAnisotropy 0.001, parana dur3 0.001, moroccan dur0 and dur1 -0.001 (worse on four seeds).
+- Applied: only the changes worth at least 0.005 on four seeds. Not applied (fitted noise, or wandered: rateZ went 0.9 -> 0.82 -> 0.89 over the cycles): rateZ, caxisAnisotropy, gravityLayering, sealExponent, parana-amethyst dur3, moroccan-agate dur0 and dur1. The applied set scores, mean of seeds 1-4: parana-amethyst 0.193 -> 0.071, moroccan-agate 0.091 -> 0.012, quartz-geode 0.204 -> 0.176, enhydro-agate 0.005 -> 0.000 (seeds 3 and 4 alone: 0.076/0.070, 0.003/0.032, 0.170/0.179, 0/0).
+- Applied values: samThreshold 1.0 -> 0.988 (cycle 5), terminationElongation 1.4 -> 1.1 (cycle 2), calciteAnisotropy 0.3 -> 0 (cycle 1), nucleationDensity 0.02 -> 0.0512 (cycle 2), cAxisConeDeg 50 -> 18 (cycle 2), gravityThreshold 3 -> 1.5 (cycle 1), sealThicknessCm 4 -> 1.236 (cycle 4), quartzRateFactor 0.8 -> 0.89 (cycle 2); parana-amethyst celadonite rim 60 -> 46 kyr (cycle 1); quartz-geode chalcedony skin 120 -> 156 kyr (cycle 1), quartz stage 1.3 -> 2.6 Myr (cycle 2).
+- Section review (hillclimb/runs/science/*-final.png, seed 1). parana-amethyst: still hollow (void 61 % of the radius), green celadonite skin now one to two cells, white chalcedony, then a palisade of quartz columns with amethyst tips and small calcite grains on them; the chalcedony is a little thicker on the flat floor (gravity layering, matches the onyx floor bands of presets.md). Looks right. moroccan-agate: pink opal-CT rim, red band packet, a wider blue-grey interior and a small quartz centre with a tiny druse, as in presets.md section 2; the opal rim is about twice as thick on the floor as under the roof (gravityThreshold 1.5 lets gravity act on the opal stage). Plausible (floor-thickened layers are common in basalt agates), but stronger than any photo shows; see the open questions. quartz-geode: thin rind, crystal palisade, large hollow; crystals are more parallel than before (narrow c-axis cone). enhydro-agate: unchanged in kind, sealed, water with a 1 % bubble.
+- samThreshold 0.988 is the one applied value below the literature default (formation.md: chalcedony at S_am > 1). It was kept because 1.2 % is well inside the uncertainty of the van't Hoff amorphous-silica solubility the sim uses, and its whole effect is on the Moroccan interior stage, whose silica track crosses S_am = 1 slowly: a tiny threshold shift moves the chalcedony-to-quartz switch. tests/params.test.ts pinned samThreshold to exactly 1 and now checks 0.95 < value <= 1.
+- Rejected as gaming: none of the accepted steps produced a filled Parana or quartz geode, a hollow Moroccan agate or an unsealed enhydro. Two applied values are worth a second look because they reach their effect by a route the metrics do not see: cAxisConeDeg 18 (pre-oriented nuclei, so geometric selection has little left to do, while the survivor targets ask for more selection) and gravityThreshold 1.5 (gravity layering now acts at modest supersaturation, formation.md says it needs S_am >> 1).
