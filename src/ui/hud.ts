@@ -9,7 +9,7 @@ import { h, clear } from './dom';
 import { formatRate, formatValue, formatYears, formatYearsShort, plural, trim } from './format';
 import type { CutKind, DragMode, Model } from './model';
 import { canCut, canRegrow, showsXray } from './model';
-import { DIALS, dialBaseline, dialRange, dialValue, fromSlider, hasPulses, pulseCount, toSlider, type DialDef, type Tweaks } from './tweaks';
+import { DIALS, dialBaseline, dialRange, dialUse, dialValue, fromSlider, hasPulses, pulseCount, readoutText, toSlider, type DialDef, type StageReadout, type Tweaks } from './tweaks';
 
 export interface HudHandlers {
   onPlay(): void;
@@ -63,7 +63,7 @@ export interface Hud {
   planeCanvas: HTMLCanvasElement;
   dragSurface: HTMLElement;
   sync(v: HudView): void;
-  setTimeline(preset: Preset): void;
+  setTimeline(preset: Preset, readouts: StageReadout[]): void;
   setProgress(time: number, total: number, stage: number): void;
   setInfo(d: Description | null): void;
   setNotice(text: string): void;
@@ -78,13 +78,14 @@ export function buildHud(on: HudHandlers): Hud {
   // ----- dials -----
   const dialEls = new Map<string, { range: HTMLInputElement; value: HTMLElement; badge: HTMLElement; row: HTMLElement; def: DialDef }>();
   const dialRows = DIALS.map((def) => {
-    const range = h('input', { type: 'range', min: 0, max: 1000, step: 1, id: `dial-${def.id}`, 'aria-describedby': `dial-hint-${def.id}` });
+    const range = h('input', { type: 'range', min: 0, max: 1000, step: 1, id: `dial-${def.id}`, 'aria-describedby': `dial-hint-${def.id} dial-use-${def.id}` });
     const value = h('output', { class: 'dial-value', for: `dial-${def.id}` });
     const badge = h('span', { class: 'badge regrow', text: 'regrow', hidden: true });
     const row = h('div', { class: 'dial' },
       h('div', { class: 'dial-head' }, h('label', { for: `dial-${def.id}`, text: def.label }), badge, value),
       range,
-      h('p', { class: 'dial-hint', id: `dial-hint-${def.id}`, text: def.hint }));
+      h('p', { class: 'dial-hint', id: `dial-hint-${def.id}`, text: def.hint }),
+      h('p', { class: 'dial-hint dial-use', id: `dial-use-${def.id}`, text: '' }));
     dialEls.set(def.id, { range, value, badge, row, def });
     return row;
   });
@@ -156,8 +157,18 @@ export function buildHud(on: HudHandlers): Hud {
   const ageText = h('span', { class: 'tl-age', text: '' });
   const stageText = h('span', { class: 'tl-stage', text: '' });
   const totalText = h('span', { class: 'tl-total', text: '' });
-  const timeline = h('div', { class: 'timeline' }, track, h('div', { class: 'tl-labels' }, ageText, stageText, totalText));
+  const ptText = h('p', { class: 'tl-pt', 'aria-live': 'polite', text: '' });
+  const timeline = h('div', { class: 'timeline' }, track, h('div', { class: 'tl-labels' }, ageText, stageText, totalText), ptText);
   let stageEls: HTMLElement[] = [];
+  let readoutsNow: StageReadout[] = [];
+  let currentStage = 0;
+  let pinned: number | null = null;
+  const showReadout = () => {
+    const i = pinned ?? currentStage;
+    const r = readoutsNow[i];
+    ptText.textContent = r ? `${r.name}: ${readoutText(r)}` : '';
+    stageEls.forEach((e, k) => e.classList.toggle('picked', pinned !== null && k === pinned));
+  };
   let stageNames: string[] = [];
   let totalNow = 0;
 
@@ -174,19 +185,28 @@ export function buildHud(on: HudHandlers): Hud {
 
   return {
     el, planeCanvas, dragSurface,
-    setTimeline(preset) {
+    setTimeline(preset, readouts) {
       presetNow = preset;
+      readoutsNow = readouts;
+      pinned = null;
       clear(segs);
       const total = preset.stages.reduce((a, s) => a + s.durationYears, 0);
       totalNow = total;
       stageNames = preset.stages.map((s) => s.name);
       stageEls = preset.stages.map((s, i) => {
-        const seg = h('div', { class: 'tl-seg', style: `flex: ${s.durationYears} 1 0; --c: ${STAGE_COLOURS[s.phases[0]] ?? '#888'}`, title: `${s.name}: ${formatYears(s.durationYears)}` },
+        const seg = h('div', { class: 'tl-seg', tabindex: 0, style: `flex: ${s.durationYears} 1 0; --c: ${STAGE_COLOURS[s.phases[0]] ?? '#888'}`,
+          title: `${s.name}: ${formatYears(s.durationYears)}, ${readoutText(readouts[i])}`, 'aria-label': `${s.name}: ${formatYears(s.durationYears)}, ${readoutText(readouts[i])}` },
           h('span', { class: 'tl-name', text: s.name }));
         seg.dataset.index = String(i);
+        // hover or focus shows the stage's temperature and pressure; a click pins it, a second click lets go
+        seg.addEventListener('click', () => { pinned = pinned === i ? null : i; showReadout(); });
+        seg.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pinned = pinned === i ? null : i; showReadout(); } });
+        seg.addEventListener('pointerenter', () => { pinned === null && (ptText.textContent = `${s.name}: ${readoutText(readouts[i])}`); });
+        seg.addEventListener('pointerleave', showReadout);
         return seg;
       });
       segs.append(...stageEls);
+      showReadout();
       totalText.textContent = `of ${formatYears(total)}`;
     },
     setProgress(time, total, stage) {
@@ -198,6 +218,7 @@ export function buildHud(on: HudHandlers): Hud {
       ageText.textContent = `Age ${formatYears(time)}`;
       stageText.textContent = stageNames[stage] ?? '';
       stageEls.forEach((e, i) => e.classList.toggle('current', i === stage));
+      if (stage !== currentStage) { currentStage = stage; showReadout(); }
       if (total !== totalNow) totalText.textContent = `of ${formatYears(total)}`;
     },
     setInfo(d) {
@@ -251,10 +272,16 @@ export function buildHud(on: HudHandlers): Hud {
         const val = dialValue(def, v.preset, v.tweaks);
         if (document.activeElement !== e.range) e.range.value = String(Math.round(toSlider(val, r, def.log) * 1000));
         e.value.textContent = dialText(def, v.preset, val);
-        const key = def.kind === 'param' ? def.key! : def.kind === 'pulses' ? 'pulses' : 'cavity';
+        const key = def.kind === 'param' ? def.key! : def.kind === 'pulses' ? 'pulses' : def.kind === 'burial' ? 'burial' : 'cavity';
+        const use = dialUse(def, v.preset);
+        e.row.hidden = !use.shown;
+        e.row.classList.toggle('inert', !use.effective);
+        const useEl = e.row.querySelector('.dial-use') as HTMLElement;
+        useEl.textContent = use.note ?? '';
+        useEl.hidden = !use.note;
         e.badge.hidden = !v.pending.includes(key);
         e.row.classList.toggle('changed', Math.abs(val - dialBaseline(def, v.preset)) > 1e-9);
-        e.range.disabled = def.kind === 'pulses' && !hasPulses(v.preset);
+        e.range.disabled = (def.kind === 'pulses' && !hasPulses(v.preset)) || !use.effective;
       }
       const n = v.pending.length;
       regrowBtn.hidden = n === 0 || !canRegrow(m);
@@ -268,6 +295,8 @@ function dialText(def: DialDef, preset: Preset, v: number): string {
   const r = dialRange(def, preset);
   if (def.kind === 'pulses') return hasPulses(preset) ? (v === 0 ? 'none' : `about ${plural(pulseCount(preset, v), 'pulse')}`) : 'no pulses here';
   if (def.id === 'heat') return v <= 0 ? 'off' : `${Math.round(v)} °C`;
+  if (def.id === 'burial') return v <= 0 ? 'none' : v >= 1000 ? `${trim(v / 1000, 2)} km` : `${Math.round(v)} m`;
+  if (def.id === 'gradient') return `${Math.round(v)} °C/km`;
   if (def.id === 'temperature') return `${v > 0 ? '+' : ''}${trim(v, 1)} °C`;
   if (def.id === 'seeds') return `${formatValue(v, r.min, r.max)} per cell`;
   return `x${trim(v, 2)}`;

@@ -6,7 +6,7 @@ import type { Preset } from '../sim/presets/types';
 import { h } from './dom';
 import { formatValue, plural } from './format';
 import {
-  MIN_CAVITY_SCALE, applyKind, baselineValue, fromSlider, groupedParams, hasPulses, maxCavityScale, pulseCount, toSlider, valueOf, type Tweaks,
+  MAX_BURIAL_M, MIN_CAVITY_SCALE, applyKind, baselineValue, fromSlider, groupedParams, hasPulses, maxCavityScale, paramNote, pulseCount, toSlider, valueOf, type Tweaks,
 } from './tweaks';
 
 export interface WorkshopHandlers {
@@ -14,6 +14,7 @@ export interface WorkshopHandlers {
   onReset(key: ParamKey): void;
   onPulses(factor: number): void;
   onCavity(scale: number): void;
+  onBurial(metres: number): void;
   onResetAll(): void;
   onSeed(seed: number): void;
   onRegrow(): void;
@@ -36,6 +37,7 @@ interface Row {
   badge: HTMLElement;
   def_: HTMLElement;
   reset: HTMLButtonElement;
+  note: HTMLElement;
   root: HTMLElement;
 }
 
@@ -52,6 +54,7 @@ export function buildWorkshop(on: WorkshopHandlers): Workshop {
     const badge = h('span', { class: 'badge regrow', text: applyKind(def.key) === 'regrow' ? 'regrow' : '', hidden: true });
     const reset = h('button', { class: 'link', type: 'button', text: 'reset', title: `Back to the default for this locality`, on: { click: () => on.onReset(def.key as ParamKey) } });
     const defaultEl = h('span', { class: 'meta-default' });
+    const noteEl = h('p', { class: 'param-note', hidden: true });
     const note = applyKind(def.key) === 'live' ? 'applies at once' : applyKind(def.key) === 'inert' ? 'not drawn yet' : null;
     const root = h('div', { class: 'param', 'data-key': def.key },
       h('div', { class: 'param-head' },
@@ -61,6 +64,7 @@ export function buildWorkshop(on: WorkshopHandlers): Workshop {
         badge,
       ),
       h('div', { class: 'param-ctl' }, range, num, h('span', { class: 'unit', text: def.unit })),
+      noteEl,
       h('div', { class: 'param-meta' },
         h('span', { text: `range ${formatValue(def.min, def.min, def.max)} to ${formatValue(def.max, def.min, def.max)}` }),
         defaultEl, reset,
@@ -74,7 +78,7 @@ export function buildWorkshop(on: WorkshopHandlers): Workshop {
       on.onParam(def.key as ParamKey, v);
     });
     num.addEventListener('change', () => { const v = Number(num.value); if (Number.isFinite(v)) on.onParam(def.key as ParamKey, v); else num.value = ''; });
-    rows.push({ def, range, num, badge, def_: defaultEl, reset, root });
+    rows.push({ def, range, num, badge, def_: defaultEl, reset, note: noteEl, root });
     return root;
   };
 
@@ -85,6 +89,10 @@ export function buildWorkshop(on: WorkshopHandlers): Workshop {
   const cavRange = h('input', { type: 'range', min: 0, max: 1000, step: 1, 'aria-label': 'Cavity size' });
   const cavText = h('span', { class: 'param-value' });
   const cavBadge = h('span', { class: 'badge regrow', text: 'regrow', hidden: true });
+  const burRange = h('input', { type: 'range', min: 0, max: MAX_BURIAL_M / 50, step: 1, 'aria-label': 'Burial depth' });
+  const burText = h('span', { class: 'param-value' });
+  const burBadge = h('span', { class: 'badge regrow', text: 'regrow', hidden: true });
+  burRange.addEventListener('input', () => on.onBurial(Number(burRange.value) * 50));
   let current: Preset | null = null;
   pulseRange.addEventListener('input', () => on.onPulses(Number(pulseRange.value) / 4));
   cavRange.addEventListener('input', () => {
@@ -94,7 +102,7 @@ export function buildWorkshop(on: WorkshopHandlers): Workshop {
   });
   const shape = h('section', { class: 'group' },
     h('h3', { text: 'This locality' }),
-    h('p', { class: 'blurb', text: 'Two edits of the preset itself, not schema parameters.' }),
+    h('p', { class: 'blurb', text: 'Three edits of the preset itself, not schema parameters.' }),
     h('div', { class: 'param' },
       h('div', { class: 'param-head' }, h('span', { class: 'param-name', text: 'Fluid pulses' }), pulseBadge),
       h('div', { class: 'param-ctl' }, pulseRange, pulseText),
@@ -103,6 +111,11 @@ export function buildWorkshop(on: WorkshopHandlers): Workshop {
       h('div', { class: 'param-head' }, h('span', { class: 'param-name', text: 'Cavity size' }), cavBadge),
       h('div', { class: 'param-ctl' }, cavRange, cavText),
       h('div', { class: 'param-meta' }, h('span', { text: 'multiplier on the cavity radii' }), h('cite', { class: 'src', text: 'preset cavity (Gilg2003 for size range)' }))),
+    h('div', { class: 'param' },
+      h('div', { class: 'param-head' }, h('span', { class: 'param-name', text: 'Burial depth' }), burBadge),
+      h('div', { class: 'param-ctl' }, burRange, burText),
+      h('p', { class: 'param-note', text: 'Gives a depth to every stage that has none. A stage with its own temperature keeps it: depth then sets the pressure only. The depth scale and pressure ratio below work on top of it.' }),
+      h('div', { class: 'param-meta' }, h('span', { text: 'metres, 0 leaves the stages as they are' }), h('cite', { class: 'src', text: 'sim choice, see docs/sim-model.md' }))),
   );
 
   const seedInput = h('input', { id: 'ws-seed', type: 'number', min: 0, step: 1, class: 'num', on: { change: (e) => on.onSeed(Number((e.target as HTMLInputElement).value) || 0) } });
@@ -143,6 +156,10 @@ export function buildWorkshop(on: WorkshopHandlers): Workshop {
         r.reset.hidden = Math.abs(v - base) < 1e-12;
         r.root.classList.toggle('changed', Math.abs(v - base) >= 1e-12);
         r.badge.hidden = !has(r.def.key);
+        const note = paramNote(r.def.key, preset, t);
+        r.note.textContent = note ?? '';
+        r.note.hidden = !note;
+        r.root.classList.toggle('inert', !!note);
       }
       const pc = hasPulses(preset);
       pulseRange.disabled = !pc;
@@ -153,6 +170,9 @@ export function buildWorkshop(on: WorkshopHandlers): Workshop {
       cavRange.value = String(Math.round(((t.cavityScale - MIN_CAVITY_SCALE) / (maxC - MIN_CAVITY_SCALE)) * 1000));
       cavText.textContent = `x${Number(t.cavityScale.toFixed(2))}`;
       cavBadge.hidden = !has('cavity');
+      burRange.value = String(Math.round(t.burialM / 50));
+      burText.textContent = t.burialM <= 0 ? 'none' : t.burialM >= 1000 ? `${Number((t.burialM / 1000).toFixed(2))} km` : `${Math.round(t.burialM)} m`;
+      burBadge.hidden = !has('burial');
       if (document.activeElement !== seedInput) seedInput.value = String(seed);
       const n = pending.length;
       summary.textContent = n === 0 ? 'Nothing to regrow' : `${plural(n, 'change')} to regrow`;

@@ -3,7 +3,7 @@
 // (gitignored). Starts vite in this process on port 5230 and stops it afterwards.
 //
 //   node scripts/ui-check.mjs [--sizes 1440x900,390x844] [--preset parana-amethyst] [--only start,growing,workshop,plane,opened]
-//                             [--grow-seconds 6] [--flow regrow,close,plane,tilt,crack,newgeode] [--port 5230]
+//                             [--grow-seconds 6] [--flow regrow,depth,close,plane,tilt,crack,newgeode] [--port 5230]
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -83,6 +83,28 @@ try {
       await until('growing', 120_000);
       await wait(2500);
       await shot('regrown');
+    }
+    if (flow.includes('depth')) {
+      // burial depth dial: regrow badge, the gradient dial says it does nothing here, the P-T readout follows the regrow
+      const set = (id, v) => page.locator(`#dial-${id}`).evaluate((el, v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+      if (phone) await page.locator('.dials > summary').click();
+      await page.locator('#dial-burial').scrollIntoViewIfNeeded();
+      await set('burial', 400); // slider 0..1000 over 0..6000 m: about 2400 m
+      await shot('depth-dials');
+      if (phone) await page.locator('.dials > summary').click();
+      await page.getByRole('button', { name: 'Workshop' }).click();
+      await page.locator('.workshop [data-key="fluidPressureRatio"]').scrollIntoViewIfNeeded();
+      await shot('depth-workshop');
+      const pt = async () => page.locator('.tl-pt').textContent();
+      console.log('depth: readout before regrow =', JSON.stringify(await pt()));
+      await page.locator('.workshop-foot .btn.primary').click(); // the drawer's own regrow button, also reachable on a phone
+      await until('loading', 20_000).catch(() => {});
+      await until('growing', 120_000);
+      await wait(1500);
+      if (await page.locator('.workshop.open').count()) await page.getByRole('button', { name: 'Close the workshop' }).click();
+      await page.locator('.tl-seg').nth(1).click();
+      console.log('depth: readout after regrow, stage 2 pinned =', JSON.stringify(await pt()));
+      await shot('depth-pt');
     }
     await page.getByRole('button', { name: 'Grow to the end' }).click();
     await until('grown');

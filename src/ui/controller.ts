@@ -20,7 +20,7 @@ import {
 } from './plane';
 import { buildFatal, buildLoading, buildStart } from './screens';
 import {
-  DIALS, buildPreset, cloneTweaks, noTweaks, overridesFor, pendingChanges, resetParam, resolvedParams, setDial, setParam, valueOf, type Tweaks,
+  DIALS, buildPreset, cloneTweaks, noTweaks, overridesFor, pendingChanges, resetParam, resolvedParams, setDial, setParam, stageReadouts, valueOf, type Tweaks,
 } from './tweaks';
 import { buildWorkshop } from './workshop';
 
@@ -96,6 +96,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
     onReset: (key) => { if (key === 'yearsPerSecond') yps = paramDef(key).default; setTweaks(resetParam(tweaks, key)); },
     onPulses: (f) => setTweaks({ ...tweaks, pulseFactor: f }),
     onCavity: (s) => setTweaks({ ...tweaks, cavityScale: s }),
+    onBurial: (m) => setTweaks({ ...tweaks, burialM: Math.round(m) }),
     onResetAll: () => { yps = paramDef('yearsPerSecond').default; setTweaks(noTweaks()); },
     onSeed: (n) => dispatch({ type: 'seed', seed: n }),
     onRegrow: () => regrow(),
@@ -221,7 +222,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
     }
     renderer.setCut(null);
     viewSig = '';
-    hud.setTimeline(running);
+    hud.setTimeline(running, stageReadouts(running, resolvedParams(running, applied)));
     hud.setInfo(null);
     hud.setProgress(0, sim.totalYears, 0);
     dispatch({ type: 'loaded' });
