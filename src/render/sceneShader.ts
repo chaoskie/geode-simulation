@@ -24,7 +24,7 @@ struct Uniforms {
   misc2: vec4f,   // sparkle, exterior roughness, time, crystal milkiness
   bg: vec4f,
   calcA: vec4f,    // calcite absorption per cm (rgb), mean refractive index
-  calcB: vec4f,    // calcite milkiness (cleavage and inclusion scatter), amethyst iron ramp lo and hi, unused
+  calcB: vec4f,    // calcite milkiness (cleavage and inclusion scatter), amethyst iron ramp lo and hi, agate cut face gain
 }
 @group(0) @binding(0) var<uniform> U: Uniforms;
 @group(0) @binding(1) var<storage, read> cells: array<u32>;
@@ -42,6 +42,9 @@ const N_WATER = 1.333;
 // Path in cm of crystal that the light of the milky body is tinted by (window and facet): it scatters out of the whole crystal
 // mass, not out of the first 0.45 cm, and Cycles integrates the absorption along such long paths (issue 29).
 const MILK_PATH = 2.45;
+// Extra path in cm of the tint of the light a cut window sends back: the camera ray runs through the crystal to its base and out
+// again, a longer way than the single pass of crystalTransmit (hillclimb/log-look.md "Cycles match 3").
+const WINDOW_BACK_CM = 2.0;
 const DISP_CAL = vec3f(0.006, 0.0, -0.004);   // dispersion around the mean index at 450, 550, 650 nm (estimate)
 
 var<private> gRt0: vec3f;
@@ -678,7 +681,7 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal0: u32, h
     let haze = select(U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sg.g)), U.calcB.x, crKind(cutCrystal) != 0u);
     let body = exp(-sg * MILK_PATH) * haze * lit.E / PI;
     let win = crystalTransmit(p - n * 0.05, n, rd, nMed, cutCrystal, lit, sg);
-    return body + win + specularTerm(p, n, rd, rough, 0.045, lit) * select(1.0, 0.6, crack);
+    return body + win * exp(-sg * WINDOW_BACK_CM) + specularTerm(p, n, rd, rough, 0.045, lit) * select(1.0, 0.6, crack);
   }
   // band anti-aliasing: how much born time one pixel covers on this face
   let t1 = normalize(cross(n, select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(n.y) < 0.9)));
@@ -726,7 +729,7 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal0: u32, h
     for (var i = used - 1; i >= 0; i--) {
       R = Rl[i] + Tl[i] * Tl[i] * R / max(vec3f(1.0) - Rl[i] * R, vec3f(0.02));
     }
-    let rad = R * E;
+    let rad = R * E * select(1.0, U.calcB.w, sm.mat == 3u || sm.mat == 4u);
     col = rad;
     f0 = select(0.045, 0.04, sm.mat == 5u);
   } else {

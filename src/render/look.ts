@@ -27,6 +27,12 @@ export interface Look {
   bandMilky: RGB;
   /** Depth in cm of the short absorption march into the agate on a cut face. */
   agateDepthCm: number;
+  /**
+   * Gain on the radiance of the agate (chalcedony) layers of a cut face. The two-flux layering gives the inner white band a
+   * luminance 1.6 times that of the same band in Cycles (L* 64 against 55), and the photos of the Moroccan geode prefer it
+   * darker too; 1 = as computed. Estimate, 0.6 .. 1.
+   */
+  agateGain: number;
   exposure: number;
   /** Saturation applied before tone mapping (AgX desaturates), 1 = unchanged. */
   saturation: number;
@@ -67,6 +73,7 @@ export const LOOKS: Record<string, Look> = {
     bandClear: [0.4, 0.5, 0.72],
     bandMilky: [0.93, 0.93, 0.94],
     agateDepthCm: 0.55,
+    agateGain: 0.8,
     exposure: 1.0,
     saturation: 1.12,
     sparkle: 3.0,
@@ -94,6 +101,7 @@ export const LOOKS: Record<string, Look> = {
     bandClear: [0.4, 0.5, 0.72],
     bandMilky: [0.93, 0.93, 0.94],
     agateDepthCm: 0.55,
+    agateGain: 1.0,
     exposure: 1.0,
     saturation: 1.12,
     sparkle: 1.8,
@@ -119,6 +127,7 @@ export const LOOKS: Record<string, Look> = {
     bandClear: [0.6, 0.66, 0.78],
     bandMilky: [0.95, 0.93, 0.9],
     agateDepthCm: 0.25,
+    agateGain: 0.7,
     exposure: 1.0,
     saturation: 1.12,
     sparkle: 1.4,
