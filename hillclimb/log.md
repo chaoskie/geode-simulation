@@ -389,3 +389,66 @@ Climb score: mean over seeds 1,2, grid n=128. Acceptance: global parameter steps
 - Section review (hillclimb/runs/science/*-final.png, seed 1). parana-amethyst: still hollow (void 61 % of the radius), green celadonite skin now one to two cells, white chalcedony, then a palisade of quartz columns with amethyst tips and small calcite grains on them; the chalcedony is a little thicker on the flat floor (gravity layering, matches the onyx floor bands of presets.md). Looks right. moroccan-agate: pink opal-CT rim, red band packet, a wider blue-grey interior and a small quartz centre with a tiny druse, as in presets.md section 2; the opal rim is about twice as thick on the floor as under the roof (gravityThreshold 1.5 lets gravity act on the opal stage). Plausible (floor-thickened layers are common in basalt agates), but stronger than any photo shows; see the open questions. quartz-geode: thin rind, crystal palisade, large hollow; crystals are more parallel than before (narrow c-axis cone). enhydro-agate: unchanged in kind, sealed, water with a 1 % bubble.
 - samThreshold 0.988 is the one applied value below the literature default (formation.md: chalcedony at S_am > 1). It was kept because 1.2 % is well inside the uncertainty of the van't Hoff amorphous-silica solubility the sim uses, and its whole effect is on the Moroccan interior stage, whose silica track crosses S_am = 1 slowly: a tiny threshold shift moves the chalcedony-to-quartz switch. tests/params.test.ts pinned samThreshold to exactly 1 and now checks 0.95 < value <= 1.
 - Rejected as gaming: none of the accepted steps produced a filled Parana or quartz geode, a hollow Moroccan agate or an unsealed enhydro. Two applied values are worth a second look because they reach their effect by a route the metrics do not see: cAxisConeDeg 18 (pre-oriented nuclei, so geometric selection has little left to do, while the survivor targets ask for more selection) and gravityThreshold 1.5 (gravity layering now acts at modest supersaturation, formation.md says it needs S_am >> 1).
+
+## 2026-12-06: model upgrade (issue 27)
+
+Model changes the two loops found parameter tuning cannot fix: secondary nucleation on crystal surfaces, druse permeability, separate calcite crystals, Parana iron timing, broader Parana agate and irregular Moroccan bands with a fine oscillation, regime blending with gravity per preset, and a look at a finer grid. What each does and its source: `docs/sim-model.md`. This section is written by hand, `--relog` rewrites the file from the state file and drops it.
+
+### Scores (`node hillclimb/science.mjs --eval --seeds 1,2,3,4`, n = 128, mean of the four seeds)
+
+| preset | before (68e28d3) | after |
+|---|---|---|
+| parana-amethyst | 0.0783 | 0.0364 |
+| moroccan-agate | 0.0106 | 0.0000 |
+| quartz-geode | 0.1131 | 0.0232 |
+| enhydro-agate | 0.0000 | 0.0000 |
+
+Per target, mean of seeds 1 to 4 (target range in brackets):
+
+| preset | metric | before | after |
+|---|---|---|---|
+| parana-amethyst | survivorRatio [0.1, 0.5] | 0.71 | 0.42 |
+| | agateCm [0.2, 1.5] / agateShare [0.08, 0.3] | 0.39 / 0.073 | 0.79 / 0.147 |
+| | calciteFraction [0.005, 0.1] | 0.073 (blobs between the points) | 0.013 (a few crystals) |
+| | voidShare [0.45, 0.75] / voidFraction [0.2, 0.5] | 0.73 / 0.40 | 0.63 / 0.25 |
+| | crystalLengthCm [0.5, 3] | 0.49 | 0.75 |
+| | shellFalloff [0.2, 0.6] | 0.63 | 0.82 (still out, see below) |
+| quartz-geode | survivorRatio [0.1, 0.5] | 0.65 | 0.31 |
+| | voidShare [0.3, 0.6] / voidFraction [0.15, 0.5] | 0.75 / 0.43 | 0.67 / 0.31 |
+| moroccan-agate | interiorAgateShare [0.2, 0.5] | 0.19 | 0.39 |
+| | voidShare [0, 0.1] | 0.09 | 0.03 |
+| enhydro-agate | voidFraction [0.2, 0.6] | 0.30 | 0.27 |
+
+Still outside a range: Parana `shellFalloff` (0.82, target 0.2 to 0.6: the metric compares two 1 cm shells, the druse is about 1 cm thick, so it flips between 0.15 and 0.98 from seed to seed and says little), quartz geode `voidShare` 0.67 (target 0.3 to 0.6; its `voidFraction` is inside) and `shellFalloff`.
+
+### What was kept and what was rejected
+
+- Secondary nucleation at its first default (0.6 per surface cell above S_qz 1.5) took the Parana score from 0.078 to 0.005 and made the section worse: the quartz front broke into runaway patches (every new crystal is new surface), a lace of tiny crystals around a ragged hollow, and the quartz geode filled solid. Rejected on the section images, not on the score. The kept version nucleates only above S_qz 3 (Parana) or 3.4 (quartz geode), at 0.8 and 0.3 seeds per surface cell, and the Parana quartz stage now starts at S_qz 6 and falls (presets.md section 1, stage II: "falling supersaturation, competitive growth"), so a sugary colourless zone sits at the base and coarser violet points grow inward.
+- A permeable druse changes the time scale of every quartz stage (see sim-model.md, "Time calibration"): the quartz geode stage went from 2.6 Myr to 0.62 Myr, the enhydro quartz lining from 0.36 to 0.30 Myr. The first loop's doubling of the quartz geode stage was measuring the old starvation. The Parana agate rim stage was tripled (0.56 to 1.68 Myr) to broaden the rim; the Moroccan band and interior stages were lengthened (90 to 108 kyr, 200 to 270 kyr) because gravity is now weaker and the lining grows slower. The enhydro rim stage was lengthened (840 to 980 kyr): its lining sat exactly on the seal threshold (permeability 0.251 against 0.250), so the enhydro hinged on a 1 % change.
+- The Moroccan quartz share exploded (16 % to 60 %) when the oscillation first scaled the silica itself, because troughs dropped below S_am = 1 and quartz seeds took over the interior. It now scales the supersaturation (c_eq + (c_in - c_eq) x), and the interior pulse troughs and silica were raised so they stay chalcedony.
+- Per-preset values: quartz geode c-axis cone 30 degrees (anhydrite pseudomorph with length-slow chalcedony, Chowns1974 and Folk1971, c-axis along the fibre and so near the wall normal), the others stay at 50: the sources read give no chalcedony type for the Parana and Moroccan rims (formation.md: most chalcedony is length-fast, which would argue for a wider cone, but Gilg2014's sulfate brines point the other way), so no change was made there. Gravity: Parana threshold 1.5, ramp 1; Moroccan strength 0.3, threshold 2, ramp 2 (no source shows horizontal layering there); quartz geode none.
+- Calcite: Parana scalenohedra, Moroccan rhombohedra, nucleation on quartz only with a spacing, so the late stage is 5 to 15 separate crystals instead of a coat.
+
+### Short climb on the upgraded model
+
+One cycle on a frozen copy (`--cycles 1 --budget 30`, seeds 1 and 2, confirmed on 3 and 4): 76 trials, 19 accepted in 24 minutes, Parana 0.037 to 0.017 (0.037 to 0.015 and 0.034 to 0.015 on seeds 3 and 4), quartz geode 0.021 to 0.000, the others 0. Moved: regimeBlend 0.08 to 0, rateZ 0.9 to 1 (the upper bound), calciteNucleation 0.003 to 0.0012, calciteSpacingCm 0.8 to 1.4, cAxisConeDeg 50 to 90 (the upper bound), gravityLayering 0.5 to 1 (the upper bound), quartz-geode secondaryNucleation 0.3 to 0.5, Parana stage durations (celadonite rim x0.59, the others x1.3). None of it was applied: it is the same fitted-noise pattern as the first loop. Values ran to the edge of their ranges, regimeBlend 0 switches the blending off again (worth 0.0001), a 90 degree cone hides geometric selection (the 18 degree cone was reverted to 50 for the opposite reason, see the note in params.ts), and it would also override the quartz geode cone argued from its chalcedony type, gravity 1 contradicts the S_am-scaled gravity of the sources, and quartz geode 0.5 is in the runaway range seen on the images. The score the upgrade reached by model changes and physically argued per-preset values is 0.036 / 0 / 0.023 / 0, which is what the code holds.
+
+### Grid resolution (item 7)
+
+Seeds 1 and 2, whole run on the headless GPU (the Parana run has 2452 steps):
+
+| n | cell (box 14 cm) | Parana | Moroccan | quartz geode | enhydro | science score (parana / moroccan / quartz / enhydro) |
+|---|---|---|---|---|---|---|
+| 128 | 1.09 mm | 3.8 s | 0.7 s | 1.2 s | 1.9 s | 0.036 / 0 / 0.023 / 0 (seeds 1 to 4) |
+| 160 | 0.88 mm | 7.3 s | 1.4 s | 2.1 s | 3.0 s | 0 / 0.003 / 0.0001 / 0 |
+| 192 | 0.73 mm | 11.5 s | 2.0 s | 3.2 s | 5.0 s | 0 / 0.008 / 0.171 (fills solid) / 0 |
+
+Chosen: the default stays 128. n = 160 scores as well or better and costs 1.8 times the run time, but the nucleation densities are per cell (calibrated at 128: at 192 the quartz geode runs away), and the renderer's look parameters are in cell units (the look loop log), so a finer default needs both rescaled and the renderer's cost at 4 to 7 million cells measured by whoever owns it. `gridN` 160 works as an option today.
+
+### Determinism
+
+The final cell and born hash is identical on repeated runs, seed 1, n = 128: parana-amethyst 91e73534, moroccan-agate e6e36286, quartz-geode b4dce476, enhydro-agate dd5e2dd2 (three runs each).
+
+### Sections
+
+Seed 1, n = 128: `hillclimb/runs/sim/upgrade/<preset>-final.png` and `-zoom.png` (material, born time, band colour with born interpolated between cells, crystal id; local, gitignored). Reading them: Parana shows a green celadonite skin, a broad blue-grey rim with unequal packets, a thin colourless sugary zone, violet points to the tips and a few discrete yellow calcite crystals; Moroccan shows the pink opal-CT rim, red packets of unequal spacing with fine fortification bands, a blue-grey interior and a small quartz centre; the quartz geode a round hollow with a palisade of points finer at the wall; the enhydro a banded shell, a fine quartz lining and water with a 1 % bubble.
