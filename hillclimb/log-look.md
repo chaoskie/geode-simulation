@@ -188,3 +188,42 @@ Harness unchanged (`look.mjs`, seed 1). Baseline `hillclimb/runs/look/szbase/` (
 | quartz-geode | 0.2496 | 0.2493 | -0.1 % |
 
 Steps for Parana: iron record with tip and sector factors, front only at the tip grading by along-c position 0.3192; by depth below the surface and a sector factor 0.2817; plus a stronger cell-surface tint 0.2799. Per-crystal colour removed the Fe-ramp gradient on the cell surfaces, but the render still shows grey-lilac flat patches at the floor: the cell-surface shading mixes 60 % white into the crystal colour, and the sim has no unclaimed cells, so the cause is the shading, not the colour source. The Moroccan section is open with irregular wall-following ribbons (ref-31, ref-12) and the saw view improved (0.475 to 0.444). `silicaClear` and `silicaMilky` were removed (cycle 20 m2: no effect, the born-time histogram sets the range).
+
+## Cycles match (issue 29)
+
+Goal: the web frame of the exported geode closer to the Cycles ground truth (`docs/blender-reference.md`), without losing the match to the reference photos. Harness: `node scripts/cycles-check.mjs --tag <t>` renders the web frame from the exported state (`?import=`, the look stored in the export; see `docs/renderer.md`) and scores it with `compare.mjs` against the Cycles frame presented the web way (`hillclimb/runs/blender/<preset>-webtm.png`); `node hillclimb/look.mjs --tag <t>` scores the photos (seed 1, as above). Renders are local (`hillclimb/runs/cycles/<tag>/`, `hillclimb/runs/look/<tag>/`, gitignored).
+
+Baseline: the exports were made before issue 28, so their crystals word 14 held the old driving force and the first import rendered grey crystals (Cycles distance 0.154 / 0.131). The importer now rebuilds the iron record from the timeline; the baseline is then web vs Cycles 0.1251 parana / 0.1307 morocco (the reference document had 0.114 / 0.120 with the shader of that day), and web vs the stored export frame 0.013 / 0.029 (the rest is the shader and look changes since the export, for example `crystalMilk` did not exist). Photos: 0.2799 / 0.3500 / 0.2493 (parana / morocco / quartz), as after issue 28. Frame time (gpu median, 1280 x 720 halves): 10.7 ms parana, 7.5 ms morocco.
+
+Distances, lower is closer. "Cycles" is web vs Cycles for parana / morocco, "photos" is parana / morocco / quartz, both measured with that step added to the kept steps before it.
+
+| step | change | Cycles | photos | verdict |
+|---|---|---|---|---|
+| base | head after issue 28, state imported | 0.1251 / 0.1307 | 0.2799 / 0.3500 / 0.2493 | |
+| 1 | haze of cut windows from the knob, floors on shadow and occlusion dropped, `openToCut` and `visFar`, wall radiance behind a crystal 0.15 (0.3 base face) | 0.1220 / 0.1229 | 0.2806 / 0.3534 / 0.2529 | kept (photos +0.3, +1.0, +1.4 %) |
+| 1 var | as 1 with `crystalMilk` 0.05 (parana and morocco) | 0.1254 / 0.1256 | 0.2803 / 0.3374 / 0.2529 | rejected: Cycles worse for parana (the colour term wants the violet, not darkness) |
+| 1 var | as 1 with wall radiance 0.04 / 0.08 | 0.1279 / 0.1231 | 0.3114 / 0.3346 / 0.2556 | rejected (parana photos +11 %) |
+| 5 | cavity wall chooses among minerals 2 to 6, host only when absent | 0.1222 / 0.1229 | 0.2811 / 0.3533 / 0.2530 | rejected: no effect; the brown patches are not host rock (see below) |
+| 2 | key 4.4, fill 1.6, rim 1.0 | **0.0996 / 0.1003** | **0.2747** / 0.3568 / 0.2528 | kept (photos -1.9, +1.9, +1.4 % against the base) |
+| 2 var | fill 2.2 as in the issue | 0.0960 / 0.1073 | 0.2733 / 0.3623 / 0.2577 | rejected: morocco photos +3.5 %, quartz +3.4 % |
+| 2 var | fill 1.1 (key and rim only) | 0.1116 / 0.1068 | 0.2759 / 0.3491 / 0.2508 | rejected: less Cycles gain than 1.6 |
+| 2 var | morocco and quartz rind albedo x 0.85 / 0.88, or exposure 0.88 / 0.92 | | morocco 0.3640, 0.3651 | rejected: the photo score does not follow the rind |
+| 3 | `sparkle` 3.0 / 1.4 / 1.8 to 1.5 / 0.7 / 1.0 | (0.0995 / 0.1002 with 0.7) | 0.2795 / 0.3569 / 0.2519 | rejected: photos +1.7 % parana |
+| 3 var | facet edge rim 0.55 to 0.25 | 0.0991 / 0.1001 | 0.2800 / 0.3560 / 0.2501 | rejected: parana photos +1.9 % |
+| 4 | two-flux layering in `shadeCutFace` | 0.0974 / 0.0939 | 0.2812 / 0.3601 / 0.2525 | kept (parana photos +2.4 % against step 2, +0.5 % against the base; morocco +0.9 %) |
+| 4 var | with the diffusion length floor in `gBornBlur` (cap 2 mm) | 0.0992 / 0.0870 | 0.2808 / 0.3770 / 0.2526 | rejected: morocco photos +4.7 % |
+| 4 var | blur cap 4 mm, full length | 0.0995 / 0.0946 | 0.2803 / 0.3722 / 0.2524 | rejected |
+| 4 var | `agateDepthCm` 1.0 (also 0.6 for photos) | 0.0995 / 0.0896 | morocco 0.3705, 0.3730 | rejected: no gain |
+| 6 | one trace at the mean index in `crystalTransmit` | 0.0974 / 0.0937 | 0.2820 / 0.3600 / 0.2518 | kept (images unchanged; see frame time) |
+
+Final: Cycles 0.0974 / 0.0937 against 0.1251 / 0.1307 (-22 % / -28 %); photos 0.2820 / 0.3600 / 0.2518 against 0.2799 / 0.3500 / 0.2493 (+0.8 % / +2.9 % / +1.0 %). Morocco's photo distance is 0.9 point over the 2 % tolerance (steps 1 and 2 cost 1.0 and 1.9 %); the cause is the stronger diffuse light on the rind and bands, and the rind and exposure knobs did not buy it back. Region statistics (parana, `L*`): host rock 33.9 -> 38.1 (Cycles 41.9), cavity 47.0 -> 41.9 (Cycles 20.2); cavity pixels darker than 30/255 2.0 -> 3.0 % (Cycles 23 %); brighter than 200/255 3.4 -> 2.3 % (Cycles 0.4 %).
+
+Frame time (gpu median over 20 frames, 1280 x 720, shared GPU, noise about 1.5 ms): parana 10.7 -> 9.6 to 10.4 ms, morocco 7.5 -> 5.8 to 7.8 ms after step 6. The single trace is not a measurable gain in this view because the crystals of a halves frame are mostly cut windows and the transmit is a small part of it; it matters more in views full of 3D crystals. Cold shader compile after the changes was 35 s here (the driver cache was warm for the unchanged parts), the two-flux march added no call site of a heavy function.
+
+Findings:
+- The issue's description of step 1 was out of date in one place: the milky term already is a look knob (`crystalMilk`), the large 0.3 and floors were in the cut windows (`shadeCutFace`, 0.12 constant) and in `crystalTransmit`. Almost all of the bright cavity of the halves view is cut windows through crystals and the wall light behind them, not the facets of free standing crystals.
+- Cavity brightness is not what the distance rewards: with a cavity at `L*` 32 (as dark as the Cycles one gets) the Cycles distance went up, because the Cycles druse is violet (C* 17, hue 320) where the web crystals are grey-tan (C* 12, hue 354). The remaining gap is colour, not light: the web crystal cut windows and facets are colourless where Cycles integrates the iron zoning along the path (the record gives one front and one mean value per crystal).
+- The brown patches of the cavity are not host rock. Excluding the host from the wall choice changed nothing. They look like smoky-quartz colour (aluminium times dose in `quartzSigmaFe`, honey-brown) and calcite seen through; Cycles has the same absorption formula but white calcite. Not resolved here.
+- `openToCut` is about 1 almost everywhere in this view: the half cavity faces the opening, so every point sees it. It matters for views from the side or a deep, narrow cavity.
+- The bright pixel share in the cavity (2.3 % against 0.4 %) is not the glint term: halving `sparkle` moved it from 2.7 to 2.6 %. It is the facet reflections of the key box and the window body.
+- The Cycles red zone of the morocco geode is a solid, saturated orange; the web shows thin red lines with pale bands between them, with or without two-flux layering. Making the light mix across bands (the diffusion length floor) closes part of the Cycles gap (morocco 0.1003 -> 0.0870) but the photos (thin crisp bands) say no.
