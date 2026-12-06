@@ -27,6 +27,7 @@
 //   Fe-oxide pigment      -> preset stage `pigment` track
 //   celadonite rim        -> preset celadonite stage (duration sets the thickness)
 //   late calcite          -> preset stage `calcite` track and phase flag
+//   carbonate rate        -> `calciteRateScale`, `calciteEaKJ` (fringe layer and wall-substrate crystals), stage `calciteSubstrate`
 //   enhydro fill          -> emergent (seal test and enhydroBubbleFraction)
 //   geologic time per second -> `yearsPerSecond` (display parameter)
 
@@ -64,6 +65,8 @@ export const PARAMS = [
   { key: 'calciteNucleation', label: 'Calcite nucleation density on quartz', unit: 'seeds per cell of growth', min: 0.00005, max: 0.2, default: 0.003, source: 'Gilg2003 (late euhedral crystals, few), numerical', uncertain: true, scope: 'physical' },
   { key: 'calciteSpacingCm', label: 'Minimum distance between late calcite crystals', unit: 'cm', min: 0, max: 3, default: 0.8, source: 'Gilg2003 (late euhedral crystals, few), numerical', uncertain: true, scope: 'physical' },
   { key: 'calciteAnisotropy', label: 'Calcite c-axis anisotropy', unit: '-', min: 0, max: 2, default: 0, source: 'TODO(presets.md)', uncertain: true, scope: 'physical' }, // hill-climb cycle 1, see hillclimb/log.md (was 0.3)
+  { key: 'calciteRateScale', label: 'Carbonate growth velocity at 25 °C for a calcite driving force of 1 (fringe layer and wall-substrate crystals)', unit: 'cm per 1000 yr', min: 0.0001, max: 10, default: 0.03, source: 'TODO(no source: no calcite growth velocity was opened; a sim choice that gives a few mm of fringe in 10^5 yr, docs/sim-model.md "Carbonate layer")', uncertain: true, scope: 'physical' },
+  { key: 'calciteEaKJ', label: 'Activation energy of calcite growth (fringe layer and wall-substrate crystals)', unit: 'kJ/mol', min: 10, max: 80, default: 40, source: 'TODO(no source in docs/research: from memory, a surface-controlled carbonate rate is of order tens of kJ/mol, not verified; Plummer1978 is not in the research docs)', uncertain: true, scope: 'physical' },
   { key: 'nucleationDensity', label: 'Nucleation density', unit: 'seeds per cell of growth', min: 0.005, max: 1, default: 0.0512, source: 'TODO(no source, cosmetic)', uncertain: true, scope: 'physical' }, // hill-climb cycle 2, see hillclimb/log.md (was 0.02)
   { key: 'secondaryNucleation', label: 'Secondary nucleation on crystal surfaces', unit: 'seeds per surface cell of growth', min: 0, max: 1, default: 0.8, source: 'ArduinRode2025 (sugary quartz), Sunagawa1999 (nucleation recurs at high sigma), numerical', uncertain: true, scope: 'physical' },
   { key: 'secondarySqz', label: 'S_qz above which secondary nucleation starts', unit: 'S_qz', min: 1, max: 10, default: 3, source: 'Sunagawa1999 (qualitative), numerical', uncertain: true, scope: 'physical' },

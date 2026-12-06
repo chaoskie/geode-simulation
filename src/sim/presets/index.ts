@@ -3,6 +3,7 @@ import { moroccanAgate } from './moroccan-agate';
 import { thunderegg } from './thunderegg';
 import { paranaAmethyst } from './parana-amethyst';
 import { quartzGeode } from './quartz-geode';
+import { septarianCheck } from './septarian-check';
 import type { Preset } from './types';
 
 export * from './types';
@@ -15,10 +16,15 @@ export const PRESETS: Record<string, Preset> = {
   [thunderegg.id]: thunderegg,
 };
 
+/** Presets reachable by id (sim-check, tests) but not listed in the UI. */
+export const HIDDEN_PRESETS: Record<string, Preset> = {
+  [septarianCheck.id]: septarianCheck,
+};
+
 export const presetIds = () => Object.keys(PRESETS);
 
 export function getPreset(id: string): Preset {
-  const p = PRESETS[id];
+  const p = PRESETS[id] ?? HIDDEN_PRESETS[id];
   if (!p) throw new Error(`unknown preset "${id}", known: ${presetIds().join(', ')}`);
   return p;
 }

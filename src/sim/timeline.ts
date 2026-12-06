@@ -26,6 +26,8 @@ export interface Composition {
   calcite: number;
   /** 0 rhombohedron, 1 scalenohedron (shape id of the calcite crystals nucleated in this stage minus one). */
   calciteHabit: number;
+  /** 1 when calcite crystals of this stage also nucleate on wall and fringe surfaces (stage calciteSubstrate 'wall'). */
+  calciteWall: number;
   /** Silica multiplier from the pulse pattern, 0..1 (1 when there is no pulse). */
   pulseWeight: number;
 }
@@ -169,6 +171,7 @@ export function compositionAt(preset: Preset, params: ParamValues, tYears: numbe
     pigment: evalTrack(s.pigment, f) * (s.pulse?.pigmentOnPulse ? w : 1) * oscPigment,
     calcite: evalTrack(s.calcite, f),
     calciteHabit: s.calciteHabit === 'scalenohedron' ? 1 : 0,
+    calciteWall: s.calciteSubstrate === 'wall' ? 1 : 0,
     pulseWeight,
   };
 }

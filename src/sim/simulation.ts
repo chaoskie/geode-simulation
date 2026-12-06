@@ -3,7 +3,7 @@
 
 import { cellsPerStep } from './calibration';
 import { generateCavity, type CavityGrid } from './cavity';
-import { amorphousSilicaSolubilityPpm, enhydroBubbleFraction, quartzSolubilityAtPressurePpm } from './chemistry';
+import { arrheniusFactor, amorphousSilicaSolubilityPpm, enhydroBubbleFraction, quartzSolubilityAtPressurePpm } from './chemistry';
 import {
   CHEM_AL_MAX_PPM, CHEM_FE_MAX_PPM, CHEM_MN_MAX_PPM, CRYSTAL_BYTES, MATERIALS, MAX_CRYSTALS, MAX_MATERIALS, Material, TIMELINE_SAMPLES,
   isCrystalMat, isLayerMat, isVoidMat, isWaterMat,
@@ -38,6 +38,7 @@ const UNIFORM_FIELDS: [string, 'u32' | 'f32'][] = [
   ['numWG', 'u32'], ['secNuc', 'f32'], ['secSqz', 'f32'], ['coneCos2', 'f32'],
   ['druse', 'f32'], ['calNuc', 'f32'], ['calSpacing', 'f32'], ['calHabit', 'u32'],
   ['blend', 'f32'], ['gravRamp', 'f32'], ['grd', 'f32'], ['lateNuc', 'f32'],
+  ['velC', 'f32'], ['velCal', 'f32'], ['calWall', 'u32'],
 ];
 const UNIFORM_SLOT = 256; // minUniformBufferOffsetAlignment
 const UNIFORM_SLOTS = 64; // steps encoded per submit
@@ -309,6 +310,9 @@ export class Simulation {
     const t = step * dt;
     const comp = compositionAt(this.preset, p, t + dt / 2);
     const velL = cellsPerStep(p, comp.tempC, this.cellCm);
+    // carbonate rate in cells per step for a driving force of 1: calciteRateScale (cm per 1000 yr at 25 °C) with the calcite activation
+    // energy (the fringe layer, and the crystals of a 'wall' stage). Not tied to the silica calibration: calcite is orders of magnitude faster at 25 °C.
+    const velC = (p.calciteRateScale * arrheniusFactor(comp.tempC, p.calciteEaKJ) * (dt / 1000)) / this.cellCm;
     const clamp255 = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
     const chem =
       (clamp255((comp.fePpm / CHEM_FE_MAX_PPM) * 255) |
@@ -331,6 +335,7 @@ export class Simulation {
       numWG: Math.ceil(this.grid.n ** 3 / (256 * 16)),
       secNuc: p.secondaryNucleation, secSqz: p.secondarySqz, coneCos2: Math.cos((p.secondaryConeDeg * Math.PI) / 180), druse: p.druseTransmission,
       calNuc: p.calciteNucleation, calSpacing: Math.max(0, Math.round(p.calciteSpacingCm / this.cellCm)), calHabit: comp.calciteHabit,
+      velC, velCal: comp.calciteWall ? velC : velL * p.quartzRateFactor, calWall: comp.calciteWall,
       blend: p.regimeBlend, gravRamp: p.gravityRamp, grd: p.growthDispersion, lateNuc: p.lateNucleation,
     };
     const buf = new ArrayBuffer(UNIFORM_FIELDS.length * 4);

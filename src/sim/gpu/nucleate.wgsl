@@ -32,7 +32,7 @@ fn candidate(i: u32) -> u32 {
     pS = u.secNuc * u.velQ * max(cc - u.ceqQ * u.secSqz, 0.0) / REF_DRIVE
        + u.lateNuc * u.velQ * (cc - u.ceqQ) / REF_DRIVE;   // late channel: a low rate at any S_qz above 1, so new points keep appearing between the first ones (power-law secondary nucleation, Garside and Davey 1980)
   }
-  if ((u.phases & PH_CALCITE) != 0u && u.calciteDrive > 0.0) { pC = u.calNuc * u.velQ * u.calciteDrive; }
+  if ((u.phases & PH_CALCITE) != 0u && u.calciteDrive > 0.0) { pC = u.calNuc * u.velCal * u.calciteDrive; }
   let p = pQ + pS + pC;
   if (p <= 0.0) { return 0u; }
   let h = hash3(i, u.step, u.seed);
@@ -43,18 +43,20 @@ fn candidate(i: u32) -> u32 {
   var sub = false;
   var onCrystal = false;
   var onQuartzCrystal = false;
+  var onWall = false;
   for (var k = 0u; k < 6u; k++) {
     let q = c + NB6[k];
     if (!inBounds(q)) { continue; }
     let v = cell[ilin(q)];
     let m = mat(v);
     if (kind == 0u && isWall(m)) { sub = true; }
+    if (isWall(m)) { onWall = true; }
     if ((v >> 8u) != 0u) { onCrystal = true; if (m == M_QUARTZ) { onQuartzCrystal = true; } }
   }
   if (kind == 1u) { return select(0u, 2u, onQuartzCrystal); }
   if (kind == 2u) {
     // late calcite sits on quartz and stays sparse: no other calcite within calSpacing cells (no gap filling)
-    if (!onQuartzCrystal) { return 0u; }
+    if (!onQuartzCrystal && !(u.calWall != 0u && onWall)) { return 0u; }   // stage calciteSubstrate 'wall': also on wall and fringe surfaces
     let r = i32(u.calSpacing);
     for (var dz = -r; dz <= r; dz++) { for (var dy = -r; dy <= r; dy++) { for (var dx = -r; dx <= r; dx++) {
       let q = c + vec3i(dx, dy, dz);
