@@ -13,6 +13,13 @@ export interface Look {
   /** Amethyst absorption per cm at full Fe*dose (docs/research/rendering.md 1.2, estimates), and a gain on top. */
   amethystSigma: RGB;
   amethystGain: number;
+  /**
+   * Iron share (fraction of 125 ppm) where the amethyst colour centres start and where they are fully effective: quartz with
+   * less iron stays colourless (RPC2013). The Cycles reference has no threshold (issue 29), the photos of a colourless quartz
+   * geode need one, so it is a look knob: parana 0 .. 10 ppm, the others about 9 .. 21 ppm.
+   */
+  amethystFeLo: number;
+  amethystFeHi: number;
   smokySigma: RGB;
   smokyGain: number;
   /** Agate band colours: clear chalcedony and milky white. */
@@ -53,6 +60,8 @@ export const LOOKS: Record<string, Look> = {
     host: [0.12, 0.105, 0.09],
     amethystSigma: [1.4, 2.6, 0.45],
     amethystGain: 7,
+    amethystFeLo: 0,
+    amethystFeHi: 0.08,
     smokySigma: [0.7, 1.0, 1.4],
     smokyGain: 1.0,
     bandClear: [0.4, 0.5, 0.72],
@@ -64,7 +73,7 @@ export const LOOKS: Record<string, Look> = {
     crystalMilk: 0.15,
     calciteSigma: [0.03, 0.09, 0.28],
     calciteIor: 1.6,
-    calciteMilk: 0.4,
+    calciteMilk: 0.1,
     background: [0.0015, 0.0015, 0.002],
     exteriorRough: 0.8,
   },
@@ -78,6 +87,8 @@ export const LOOKS: Record<string, Look> = {
     host: [0.18, 0.15, 0.09],
     amethystSigma: [1.4, 2.6, 0.45],
     amethystGain: 6,
+    amethystFeLo: 0.07,
+    amethystFeHi: 0.17,
     smokySigma: [0.7, 1.0, 1.4],
     smokyGain: 1.0,
     bandClear: [0.4, 0.5, 0.72],
@@ -101,6 +112,8 @@ export const LOOKS: Record<string, Look> = {
     host: [0.5, 0.3, 0.16],
     amethystSigma: [1.4, 2.6, 0.45],
     amethystGain: 8,
+    amethystFeLo: 0.07,
+    amethystFeHi: 0.17,
     smokySigma: [0.7, 1.0, 1.4],
     smokyGain: 1.0,
     bandClear: [0.6, 0.66, 0.78],

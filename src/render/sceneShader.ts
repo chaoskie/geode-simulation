@@ -24,7 +24,7 @@ struct Uniforms {
   misc2: vec4f,   // sparkle, exterior roughness, time, crystal milkiness
   bg: vec4f,
   calcA: vec4f,    // calcite absorption per cm (rgb), mean refractive index
-  calcB: vec4f,    // calcite milkiness (cleavage and inclusion scatter), unused
+  calcB: vec4f,    // calcite milkiness (cleavage and inclusion scatter), amethyst iron ramp lo and hi, unused
 }
 @group(0) @binding(0) var<uniform> U: Uniforms;
 @group(0) @binding(1) var<storage, read> cells: array<u32>;
@@ -39,6 +39,9 @@ const NQ = vec3f(1.5525, 1.5460, 1.5421);   // quartz ordinary index at 450, 550
 const N_WATER = 1.333;
 // Calcite: n_o 1.658, n_e 1.486 (sodium D line, mineralogy handbook values quoted from memory, not opened for this repo). The
 // renderer refracts with one mean index (look.ts calciteIor, default 1.60 = (2 n_o + n_e) / 3) and skips the doubled image.
+// Path in cm of crystal that the light of the milky body is tinted by (window and facet): it scatters out of the whole crystal
+// mass, not out of the first 0.45 cm, and Cycles integrates the absorption along such long paths (issue 29).
+const MILK_PATH = 2.45;
 const DISP_CAL = vec3f(0.006, 0.0, -0.004);   // dispersion around the mean index at 450, 550, 650 nm (estimate)
 
 var<private> gRt0: vec3f;
@@ -269,7 +272,7 @@ fn agateMedium(born: f32, mat: u32) -> Med {
 // 125 ppm is the iron scale of the chemistry word.
 // Iron that colours: quartz stays colourless below about 10 ppm Fe and turns amethyst from about 20 ppm (RPC2013, as in
 // presets/parana-amethyst.ts), so the colour-centre share ramps in between (fe is the 0..1 share of 125 ppm).
-fn amethystFe(fe: f32) -> f32 { return fe * smoothstep(0.07, 0.17, fe); }
+fn amethystFe(fe: f32) -> f32 { return fe * smoothstep(U.calcB.y, max(U.calcB.z, U.calcB.y + 0.0001), fe); }
 // sector strength by facet family of crystalShape.ts (0 m prism, 1 r, 2 z, 3 base); weighted by facet area they average to about 1
 fn sectorStrength(family: u32) -> f32 { return select(select(select(1.0, 0.45, family == 2u), 1.5, family == 1u), 1.0, family == 3u); }
 // iron record of a crystal: (core, front, mean); a crystal without a record (word 14 = 0) keeps its nucleation Fe
@@ -642,7 +645,7 @@ fn kmLayer(rInf: vec3f, S: f32, d: f32) -> KM {
   return k;
 }
 
-fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_t: f32) -> vec3f {
+fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal0: u32, h_t: f32) -> vec3f {
   let crack = U.cutP.x < 1.5;
   var n = nOut;
   var rough = 0.03;
@@ -656,6 +659,11 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_
     rough = 0.35;
   }
   let sm = gatherMatSmooth(p - nOut * 0.3, false);
+  // a gap of the cut plane between crystal windows (void cells under the plane, the march reached the blurred field surface):
+  // crystals overlap there, so it is a window of the neighbouring crystal, not host rock (the brown patches of the cavity)
+  let isVoid = sm.mat == 0u || sm.mat == 7u;
+  var cutCrystal = cutCrystal0;
+  if (cutCrystal == 0u && isVoid) { cutCrystal = sm.crystal; }
   let lit = lightAt(p, n, true);
   let E = lit.E / PI;
   var col = vec3f(0.0);
@@ -668,7 +676,7 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_
     let sg = crystalSigma(cutCrystal, p, 3u);
     // milky body of the window: the same haze knob as the facets (look.ts crystalMilk), amethyst zones keep a third
     let haze = select(U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sg.g)), U.calcB.x, crKind(cutCrystal) != 0u);
-    let body = exp(-sg * 0.45) * haze * lit.E / PI;
+    let body = exp(-sg * MILK_PATH) * haze * lit.E / PI;
     let win = crystalTransmit(p - n * 0.05, n, rd, nMed, cutCrystal, lit, sg);
     return body + win + specularTerm(p, n, rd, rough, 0.045, lit) * select(1.0, 0.6, crack);
   }
@@ -727,6 +735,7 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_
     let speck = smoothstep(0.55, 0.8, vnoise(p * 0.5 + 2.0));
     var a = U.host.rgb * (0.55 + 0.9 * sp);
     a = mix(a, a * 0.35, speck * 0.6);
+    if (isVoid) { a = vec3f(0.03); }
     col = a * E;
     f0 = 0.03;
     rough = select(0.7, 0.8, crack);
@@ -923,7 +932,7 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   // colourless quartz is milky with flaws, amethyst zones are clearer (look.ts crystalMilk)
   let milk = select(U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sigma.g)), U.calcB.x, kind != 0u);
   // calcite scatters a honey light (the absorption colour, deeper tint than the thin path through the crystal)
-  col += exp(-sigma * select(0.45, 2.5, kind != 0u)) * milk * irradiance(toWorld(nH), lit.keyVis, lit.ao) / PI;
+  col += exp(-sigma * select(MILK_PATH, 2.5, kind != 0u)) * milk * irradiance(toWorld(nH), lit.keyVis, lit.ao) / PI;
   return col + crystalTransmit(h.p, nH, rd, nMed, id, lit, sigma);
 }
 

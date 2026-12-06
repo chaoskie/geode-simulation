@@ -462,6 +462,6 @@ export class Renderer {
     v4(25, L.sparkle, L.exteriorRough, performance.now() / 1000, L.crystalMilk);
     v4(26, ...L.background);
     v4(27, ...L.calciteSigma, L.calciteIor);
-    v4(28, L.calciteMilk, 0, 0, 0);
+    v4(28, L.calciteMilk, L.amethystFeLo, L.amethystFeHi, 0);
   }
 }

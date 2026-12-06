@@ -227,3 +227,44 @@ Findings:
 - `openToCut` is about 1 almost everywhere in this view: the half cavity faces the opening, so every point sees it. It matters for views from the side or a deep, narrow cavity.
 - The bright pixel share in the cavity (2.3 % against 0.4 %) is not the glint term: halving `sparkle` moved it from 2.7 to 2.6 %. It is the facet reflections of the key box and the window body.
 - The Cycles red zone of the morocco geode is a solid, saturated orange; the web shows thin red lines with pale bands between them, with or without two-flux layering. Making the light mix across bands (the diffusion length floor) closes part of the Cycles gap (morocco 0.1003 -> 0.0870) but the photos (thin crisp bands) say no.
+
+### Cavity colour (issue 29, second part)
+
+Question: with the same geometry the parana cavity is violet in Cycles (C* 17, hue 320, L* 20) and grey-tan in the web (C* 12, hue 354, L* 42). Region statistics below use one mask for both frames (the halves cavity, both halves, 65,000 pixels; `L*C*h` of the mean Lab), the Cycles frame in its web presentation.
+
+Debug renders of single terms (a bit mask on every term of `shadeCrystal`, `shadeCutFace` and `shadeCavityWall`, and a class colour per shading function; local only, not committed) gave the cavity composition of the web frame: cut windows through crystals 39.6 % of the pixels, free quartz facets 21.9 %, calcite crystals 27.8 %, brown patches 6.6 %, quartz and calcite cell walls 4 %. Per class, base web against Cycles:
+
+| class | share | web L* C* h | Cycles L* C* h |
+|---|---|---|---|
+| cut windows (quartz) | 39.6 % | 45.1 12.7 336 | 19.1 22.4 317 |
+| quartz facets | 21.9 % | 27.2 14.6 325 | 9.3 15.7 315 |
+| calcite crystals | 27.8 % | 46.3 8.6 39 | 21.9 11.6 324 |
+| brown patches | 6.6 % | 41.6 17.3 50 | 21.1 20.8 319 |
+
+Ranked causes (effect on the Cycles distance, parana, and on the cavity mean; each measured by switching the cause on its own or by removing it from the state before it):
+
+1. **The iron threshold exists only in the web.** `amethystFe` ramps the iron in between about 9 and 21 ppm (issue 28); `build_geode.py` uses `fe * dose * gain` with no ramp, so the reference documents "the same formula" but is not. The mean parana crystal holds 5 ppm Fe (`crystalStats`), so most crystals are colourless in the web and violet in Cycles. Removing the ramp alone: distance 0.0891 to 0.0800, cavity C* 12.3 to 15.5, hue 337 to 331. The photos do not mind for parana (0.2608 to 0.2599 or 0.2612) but the colourless quartz geode does (0.2518 to 0.3029 without the ramp), so the ramp became a look knob (`amethystFeLo`, `amethystFeHi`).
+2. **The milky body is tinted by 0.45 cm of crystal, Cycles integrates the absorption along paths of several cm through many crystals.** The scatter out of crystal windows and facets (`crystalMilk`) was tinted with `exp(-sigma * 0.45)`; it scatters out of the whole crystal mass (the crystals are 0.5 to 1 cm). With 2.45 cm: windows C* 12.7 to 22, hue 336 to 322, distance 0.0973 to 0.0891, parana photos 0.2796 to 0.2608 (-6.7 %). 1.45 and 4.45 cm gave 0.0904 and 0.0888 (plateau).
+3. **Honey scatter of the calcite crystals.** `calciteMilk` 0.4 with the honey tint made the 28 % of calcite pixels tan (hue 40 to 60); alone it moves the mean hue as far as anything else. 0.2 and 0.1: distance 0.0817 to 0.0801 and 0.0782, photos +0.8 % and +1.3 %. Whitening the calcite (calciteSigma 0.01/0.03/0.09 or zero) turns its hue to Cycles' but the distance rises to 0.0794 and 0.0815 (kept the honey; the calcite crystals are still olive-tan in the web and pale grey in Cycles).
+4. **Brown patches: cut plane gaps shaded as host rock.** The class colour render showed them as `shadeCutFace` pixels whose smoothed material is void (fluid or gas), reached because the march stops at the blurred distance field between crystal windows, and the `else` branch of `shadeCutFace` ("host rock or anything else") painted them with the host colour. Not `shadeCavityWall` (the earlier guess, step 5 above, so changing its choice did nothing). Fix: such a pixel is a window of the neighbouring crystal (the crystal id the gather found), a dark void without one. Distance 0.0974 to 0.0973 only, but hue 350 to 344 and the photos -0.9 %; Cycles has quartz overlapping there.
+5. **Not causes** (measured, base state): path through the crystal (an extra tint on the light that leaves towards a blocked ray, 1.5 cm: 0.0974 to 0.0959; on the unblocked light: no change), the white additive terms (removing one at a time: facet reflection 0.0965, rim 0.0952, glints and specular of the window 0.0974, wall diffuse 0.0996, window body 0.0924, milk of the facets 0.0958; each lowers L* and none raises C* by more than 0.1, so they do not wash the chroma out of the violet; the transmitted light is what is too pale), tone mapping (both frames go through the same presentation, `-webtm`).
+
+Steps, each added to the kept ones before it:
+
+| step | change | Cycles parana / morocco | photos parana / morocco / quartz | verdict |
+|---|---|---|---|---|
+| base | head | 0.0974 / 0.0937 | 0.2820 / 0.3600 / 0.2518 | |
+| 7 | cut plane gaps show the neighbouring crystal | 0.0973 / 0.0944 | 0.2796 / 0.3610 / 0.2515 | kept (hue towards Cycles, photos -0.9 %; morocco Cycles +0.7 %, noise level) |
+| 8 | milky body tinted by 2.45 cm | 0.0891 / 0.0940 | 0.2608 / 0.3609 / 0.2499 | kept (photos -6.7 %) |
+| 9 | parana ramp 0 to 10 ppm | 0.0817 / 0.0940 | 0.2599 / 0.3609 / 0.2499 | kept |
+| 10 | parana `calciteMilk` 0.1 | **0.0782** / 0.0940 | 0.2634 / 0.3609 / 0.2499 | kept (parana photos +1.3 % against step 9, -6.6 % against the base) |
+| 9 var | ramp 0.03 to 0.1 / 0 to 0.0001 | 0.0840 / 0.0800 | 0.2598 / 0.2612 | rejected / taken 0 to 0.08 as the middle |
+| 10 var | `crystalMilk` 0.08 / 0.25 | 0.0800 / 0.0797 | | rejected (chroma falls or L* rises) |
+
+Result (parana halves, cavity mean L* / C* / hue / pixels darker than 30/255):
+
+| | base | now | Cycles |
+|---|---|---|---|
+| web | 40.7 / 10.4 / 350 / 7.5 % | 30.4 / 15.7 / 328 / 23.3 % | 17.5 / 17.4 / 318 / 52 % |
+
+Cycles distance 0.0974 to 0.0782 (-20 %) for parana, 0.0937 to 0.0940 for morocco (unchanged: the steps act on the parana look and on violet quartz windows, the Moroccan cavity is nearly colourless); photos 0.2820 to 0.2634 (-6.6 %), 0.3600 to 0.3609 (+0.3 %), 0.2518 to 0.2499 (-0.8 %). Frame time unchanged (gpu median 10.6 ms parana, 5.8 to 7.7 ms morocco; no call site added, cold compile 37 s). Still open: the cavity is too light (L* 30 against 17 to 20; windows 32 against 19, facets 23 against 9, the light in the web cavity is a diffuse key and fill, Cycles gets only what reaches it through the crystal mass), the calcite crystals are olive-tan against pale grey, and the Moroccan red zone (not touched here). The reference builder should get the same iron ramp as the web (or the web the builder's formula) before the next Cycles comparison; until then the colour term of the parana comparison measures that difference as well.
