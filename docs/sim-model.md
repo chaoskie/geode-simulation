@@ -132,3 +132,19 @@ Grid metrics for star and crack cavities (`src/sim/starMetrics.ts`, issue 37). T
 - Cavity after infill: a cell is cavity when it is neither Host nor Outside. The original cavity outline defines the star in a cut and the infill (celadonite, agate, quartz, calcite, water, gas) is what fills it. Host cells never change material, so this set is the original cavity at every time step.
 - `coreLobes`: in each of the three orthogonal cuts through the cavity centre (grid planes x, y, z) the cavity radius per angle (360 angles, quarter-cell steps) is the largest distance along the ray whose cell is cavity, stopping at the first Outside cell. The profile goes through `countLobes` (18 degree smoothing, level `core + 0.3 (max - core)`) with `core` the smallest radius of the profile, since no spec exists on the final grid. A profile whose spread is under 20 % of its maximum is round and counts 0 lobes (sphere, lens, mild ellipsoid). `coreLobes` is the mean of the three counts, so it is fractional; the per-cut counts are kept in `lobesPerCut`. On the thunderegg fixture (n = 96, seeds 1 to 16) it is 3.7 to 5.7, mostly 4.3 to 5; the septarian fixture, which has no star, gives 1.3 to 4.3. 4 to 5 is typical, not a bound per seed.
 - `crackFraction`: cavity cells over nodule cells (every cell that is not Outside), so cavity volume over nodule volume. A sphere of radius 5 in a nodule of radius 7.5 gives (5 / 7.5)^3 within 3 % (`tests/starMetrics.test.ts`); the fixtures give about 0.11 to 0.12.
+
+## Amorphous silica solubility above 75 °C (issue 34, `chemistry.ts`)
+
+`amorphousSilicaSolubilityPpm` is the van't Hoff law (log K = -2.70 at 25 °C, 15.95 kJ/mol) up to and including 75 °C, bit-identical to before. Above 75 °C it is Fournier and Rowe 1977 (`log C = -731/T + 4.52`) times a factor that starts at `vH(75)/FR(75)` = 1.147 (continuous at 75 °C) and eases to 1 by 150 °C with a smoothstep. From 150 °C it is the absolute Fournier and Rowe curve, which the Gunnarsson and Arnorsson polynomial confirms within 6 % to 250 °C. A plain rescale was rejected: it stays 15 to 20 % above both sources at 200 to 250 °C. The slope has a kink at 75 °C (the law changes); the join and blend end are the constants `AMORPHOUS_JOIN_C` and `AMORPHOUS_BLEND_END_C`. Valid to about 250 °C (Fournier and Rowe: 0 to 250 °C). The Gunnarsson and Arnorsson numbers used as a check rest on an inferred reading of a secondary source (research page, unresolved item 2).
+
+ppm SiO2 (mg/kg):
+
+| T (°C) | van't Hoff | Fournier and Rowe | Gunnarsson and Arnorsson | rescaled FR (rejected) | chosen |
+|---|---|---|---|---|---|
+| 75 | 302.0 | 263.2 | 270.5 | 302.0 | 302.0 |
+| 100 | 436.9 | 363.9 | 377.6 | 417.6 | 403.6 |
+| 150 | 802.0 | 620.1 | 642.7 | 711.5 | 620.1 |
+| 200 | 1294.9 | 944.1 | 947.0 | 1083.3 | 944.1 |
+| 250 | 1907.8 | 1326.5 | 1245.1 | 1522.0 | 1326.5 |
+
+Effect on the presets (seed 1, n = 128): quartz-geode (at most 70 °C), enhydro-agate (50 °C) and Parana (aac311b0; its 86 °C pulse is a quartz-only stage, so the amorphous solubility does not enter) keep their hashes. Moroccan agate runs at 90 and 80 °C in its first two stages, so its hash changes (0a29b473 to a9fcea23); see `hillclimb/log.md`.

@@ -10,13 +10,33 @@ export function quartzSolubilityPpm(tC: number): number {
   return 10 ** logM * SIO2_G_PER_MOL * 1000;
 }
 
-/**
- * Amorphous silica solubility, ppm SiO2. van't Hoff from log K = -2.70 at 25 °C and ΔH°r = 15.95 kJ/mol
- * (Gunnarsson and Arnórsson 2000). Good to about 75 °C; overestimates by 15 to 20 % near 100 °C.
- */
-export function amorphousSilicaSolubilityPpm(tC: number): number {
+const vantHoffAmorphousPpm = (tC: number) => {
   const logK = -2.7 - (15950 / (R * Math.LN10)) * (1 / toK(tC) - 1 / 298.15);
   return 10 ** logK * SIO2_G_PER_MOL * 1000;
+};
+
+/** Fournier and Rowe 1977, eq. 2 (along the vapour-pressure curve, 0 to 250 °C): log C = -731/T + 4.52, C in mg/kg. */
+const fournierRoweAmorphousPpm = (tC: number) => 10 ** (-731 / toK(tC) + 4.52);
+
+/** Up to this temperature the van't Hoff law is used unchanged (it is within 15 % of the data up to here). */
+export const AMORPHOUS_JOIN_C = 75;
+/** The correction factor eases from its join value to 1 (the absolute Fournier and Rowe curve) by this temperature. */
+export const AMORPHOUS_BLEND_END_C = 150;
+
+/**
+ * Amorphous silica solubility, ppm SiO2, valid to about 250 °C.
+ * Up to 75 °C: van't Hoff from log K = -2.70 at 25 °C and ΔH°r = 15.95 kJ/mol (Gunnarsson and Arnórsson 2000),
+ * unchanged. Above: Fournier and Rowe 1977 (docs/research/pressure-temperature.md section 1) times a factor that
+ * starts at vH(75)/FR(75) (1.147, so the curve is continuous) and eases to 1 by 150 °C with a smoothstep, so
+ * from 150 °C the law is the absolute Fournier and Rowe curve, which the Gunnarsson and Arnórsson polynomial
+ * confirms within 6 % to 250 °C. A plain rescale would stay 15 to 20 % above both sources at 200 to 250 °C.
+ */
+export function amorphousSilicaSolubilityPpm(tC: number): number {
+  if (tC <= AMORPHOUS_JOIN_C) return vantHoffAmorphousPpm(tC);
+  const k = vantHoffAmorphousPpm(AMORPHOUS_JOIN_C) / fournierRoweAmorphousPpm(AMORPHOUS_JOIN_C);
+  const x = Math.min(1, (tC - AMORPHOUS_JOIN_C) / (AMORPHOUS_BLEND_END_C - AMORPHOUS_JOIN_C));
+  const w = x * x * (3 - 2 * x);
+  return fournierRoweAmorphousPpm(tC) * (k + (1 - k) * w);
 }
 
 /** Silica precipitation rate constant k- in s^-1 (Rimstidt and Barnes 1980): log k- = -0.707 - 2598/T. */
