@@ -29,7 +29,12 @@ export function relativeRate(tC: number): number {
   return precipitationRateConstant(tC) / precipitationRateConstant(25);
 }
 
-export type Regime = 'none' | 'quartz' | 'chalcedony' | 'opal';
+/** Arrhenius rate factor relative to 25 °C for an activation energy in kJ/mol (Rimstidt and Barnes 1980: 49.8). */
+export function arrheniusFactor(tC: number, eaKJ = 49.8): number {
+  return Math.exp(((-eaKJ * 1000) / R) * (1 / toK(tC) - 1 / 298.15));
+}
+
+export type Regime ='none' | 'quartz' | 'chalcedony' | 'opal';
 
 /**
  * Sunagawa-style growth regime from saturation ratios (formation.md section 3).
