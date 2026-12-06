@@ -9,7 +9,7 @@ const r = new Renderer(gpu, canvas, { offscreen? });
 r.setState(state);                          // any SimGpuState; the distance field is rebuilt only when state.version (or the cell buffer) changes
 r.setCut({ normal, offset }, 'crack' | 'saw', open /* 0..1 */, { keep?: 'A' | 'B', water?: boolean });  // r.setCut(null) closes it
 r.setCamera({ yaw, pitch, distance, target, fovDeg })   // any subset, or a look-at { eye, target, up?, fovDeg? }
-r.setLook(look | 'parana' | 'morocco' | 'quartz');    // colours and absorption, render-side only (quartz: colourless quartz on a warm tan host; `main.ts` maps quartz-geode to it; the parana look has the grey basalt host)
+r.setLook(look | 'parana' | 'morocco' | 'quartz');    // colours and absorption, render-side only (quartz: colourless quartz on a olive-tan host; `main.ts` maps quartz-geode to it; the parana look has the grey basalt host)
 r.render();  r.start();                    // one frame, or a dirty-flag rAF loop
 r.benchmark(frames)                        // wall-clock ms per frame, waiting for the GPU after each, plus GPU ms from timestamp queries when the device has them
 r.capture()                                // offscreen mode: RGBA pixels of one frame
