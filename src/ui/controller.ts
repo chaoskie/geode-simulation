@@ -25,7 +25,8 @@ import { buildWorkshop } from './workshop';
 
 export interface UiOptions { start: string | null; seed: number }
 
-const OPEN_MS = 1800;
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const openMs = () => (reducedMotion() ? 1 : 1800);
 const backdropFor = (id: string): 'parana' | 'morocco' => (id === 'moroccan-agate' || id === 'enhydro-agate' ? 'morocco' : 'parana');
 
 const isPhone = () => window.innerWidth <= 760;
@@ -312,7 +313,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
     const goal = halvesGoal(plane, size, aspectNow(), measureInsets());
     viewSig = 'cut';
     renderer.setCut(plane, kind, 0, { water: false });
-    await frames(OPEN_MS, (t) => {
+    await frames(openMs(), (t) => {
       const e = easeInOutCubic(t);
       renderer.setCut(plane, kind, e, { water: false });
       renderer.setCamera(lerpCamera(from, goal, e));
@@ -333,7 +334,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
     const from: CameraGoal = { ...renderer.getCamera() };
     const to: CameraGoal = startCam ?? exteriorGoal(size, aspectNow());
     dispatch({ type: 'close' });
-    await frames(OPEN_MS * 0.8, (t) => {
+    await frames(openMs() * 0.8, (t) => {
       const e = easeInOutCubic(t);
       renderer.setCut(plane, kind, 1 - e, { water: false });
       renderer.setCamera(lerpCamera(from, to, e));

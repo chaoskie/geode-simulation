@@ -29,7 +29,7 @@ src/
     gpu/*.wgsl       compute kernels
     simulation.ts    owns buffers, steps kernels, exposes state
   render/            the renderer (reads sim buffers, never writes them)
-  ui/                controls, workshop panel, crack interaction
+  ui/                start screen, dials, workshop panel, crack interaction (docs/ui.md)
 scripts/             headless render harness, gpu probe
 hillclimb/           metrics, targets, loop, run logs (runs/ is gitignored)
 reference/           photo catalogue (photos themselves stay local, gitignored)

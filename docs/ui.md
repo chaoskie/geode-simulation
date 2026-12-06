@@ -1,0 +1,48 @@
+# Interface
+
+The user interface is plain TypeScript and CSS in `src/ui/`, no framework. It sits over the canvas of the renderer (`renderer.md`) and drives the simulation (`sim-model.md`). `src/main.ts` boots it unless a capture or automation mode is asked for.
+
+## Modes
+
+| URL | What you get |
+|---|---|
+| `/` | The interface: start screen, growth, cut. |
+| `/?start=parana-amethyst` | The interface, skipping the start screen (also `&seed=N`). |
+| `/?auto=1`, `?test=...`, `?preset=...` | No interface and no chrome at all: the bare canvas and the `window.__geode` hooks described in `renderer.md`. The hill-climb and render scripts use these. |
+| `&offscreen=1` | Headless capture mode. The interface mirrors read back frames onto the canvas with a 2D context so Playwright can screenshot it. |
+| `&scale=0.5` | Fixes the render scale. Without it the interface picks one after the first geode loads (`Renderer.autoScale`). |
+
+## Flow
+
+```
+boot -> start -> loading -> growing -> grown -> opening -> opened -> closing -> grown
+                   ^           |          |                    |
+                   |           +-- regrow-+ (back to loading)   +-- new geode (back to start)
+```
+
+- **Start**: title, one paragraph, one card per preset (name, locality, one line), seed, Start. A calm cut-away of a synthetic volume turns slowly behind it.
+- **Growing**: the simulation steps each frame at the chosen speed (years per second, log slider, 1e3 to 1e6) and the renderer shows a live cut-away (x-ray, on by default) whose plane always faces the camera, or the whole nodule with x-ray off. A timeline shows the stages and the simulated age. "Grow to the end" runs the rest as fast as the GPU allows. The speed is capped by what the GPU delivers per frame and says so when it is.
+- **Dials** (left panel): temperature offset, silica supply, iron, fluid pulses, cavity size, crystal seed density. Changing one shows a "regrow" badge and applies when you click Regrow, which grows the geode again from the start.
+- **Workshop** (right drawer): every parameter of `src/sim/params.ts`, grouped by category, with unit, range, the default for this preset, a reset, an "uncertain" mark and the source key as a small citation. A parameter that needs a regrow shows "regrow"; `yearsPerSecond` applies at once; `heatTreatmentC` is stored but not drawn yet. Two edits of the preset itself sit on top: the number of fluid pulses (a multiplier on each pulsed stage) and the cavity size (a multiplier on the cavity radii).
+- **Grown**: a faint dashed outline shows the cut plane. The slider moves it along its normal. Dragging on the geode turns it (switch "Drag" to "Moves the camera" to orbit instead; Alt plus arrow keys also turn the plane). "Face the camera" resets it.
+- **Opening**: "Crack it open" (rough, matte) or "Saw and polish" (flat, glossy). The halves open like a book over 1.8 s with an eased camera move to the halves view; then the user can orbit. "Close it again" reverses it, "New geode" returns to the start screen.
+- **Info card**: after a cut, zone by zone (host rock, rim, agate bands, crystals, calcite, hollow or water pocket, time), generated from `Simulation.metrics()`.
+- **Loading** and **fatal** screens: the fatal one covers missing WebGPU, a lost device and a failed simulation start.
+
+## Code
+
+| File | Role |
+|---|---|
+| `model.ts` | The UI state machine: `reduce(model, event)`, pure. Phases, play and x-ray flags, workshop, info. |
+| `tweaks.ts` | Dials, workshop groups, `buildPreset` (pulses and cavity edit a copy of the preset), pending-change tracking. Pure. |
+| `plane.ts` | Plane geometry, trackball rotation, outline projection, camera goals (`exteriorGoal`, `halvesGoal`) that frame the geode in the free part of the canvas. Pure. |
+| `describe.ts`, `presetInfo.ts`, `format.ts` | Text: zone descriptions from metrics, preset cards, number formatting. |
+| `screens.ts`, `hud.ts`, `workshop.ts`, `style.css`, `dom.ts` | Views and styling. They own no state. |
+| `controller.ts` | Glue: owns the model, the tweaks and the simulation, steps it per frame, animates the cut, draws the plane outline. |
+| `engine.ts` | The interface `main.ts` implements for the controller (`loadSim`, `showBackdrop`, `sim`). |
+
+The pure modules are covered by `tests/ui.*.test.ts`. `node scripts/ui-check.mjs [--sizes 1440x900,390x844] [--preset id] [--flow regrow,keys,close,plane,crack,newgeode]` drives the real interface headless and writes screenshots to `hillclimb/runs/ui/`.
+
+## Layout
+
+One breakpoint: 760 px wide and below is the phone layout (dials collapse to a button, the dock stacks, the info card becomes a sheet above the dock and starts hidden after a cut). Every control is a native button, slider, radio or `details`, so keyboard and screen readers work; Escape closes the workshop and returns focus.

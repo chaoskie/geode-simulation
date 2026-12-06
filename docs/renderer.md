@@ -43,7 +43,7 @@ Colour of a crystal comes from two places. The crystals buffer holds the chemist
 
 ## Running it
 
-- App: `npx vite`, then `http://localhost:5199/?test=parana` or `?test=morocco` (add `&water=1`, `&cut=saw|crack`, `&view=exterior|cut-face|halves|closeup`, `&scale=0.75` or `&scale=auto`), or `?preset=parana-amethyst` to run the real simulation to the end of its timeline (add `&live=1` to watch it grow).
+- App: `npx vite`, then `http://localhost:5199/` for the interface (`docs/ui.md`), or for the bare canvas without any chrome `http://localhost:5199/?test=parana` or `?test=morocco` (add `&water=1`, `&cut=saw|crack`, `&view=exterior|cut-face|halves|closeup`, `&scale=0.75` or `&scale=auto`), or `?preset=parana-amethyst` to run the real simulation to the end of its timeline (add `&live=1` to watch it grow).
 - Automation hooks (`window.__geode`, with `?auto=1`, `?test=` or `?preset=`): `ready`, `load(preset | 'test:parana', seed, overrides)`, `runToEnd()`, `crack(plane | null, style, { open, keep, water })`, `setCamera('exterior' | 'cut-face' | 'halves' | 'closeup' | orbit)`, `metrics()` (frame times, distance field builds, simulation metrics), `crystalStats()`, `screenshot()` (offscreen only).
 - `node scripts/render-check.mjs [--only parana] [--preset parana-amethyst,moroccan-agate] [--views exterior,cut-face,halves,closeup] [--scale 0.5] [--size 1920x1080] [--water] [--tag name]` captures PNGs to `hillclimb/runs/render/` and prints frame times. It starts `npx vite` on port 5199 when none is running.
 
