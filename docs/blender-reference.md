@@ -126,7 +126,7 @@ Fedora on the CPU, no denoiser. A GPU build would be several times faster.
 | build in Blender (fields, atlases, meshes, booleans) | 7 s | 18 s |
 | crystals built per half | 248 / 252 (union: 3,000 faces) | 79 / 84 |
 | Cycles 1280 x 720, 128 spp x 3 dispersion passes | 22.7 min | 56.7 min |
-| Cycles 1920 x 1080, 48 spp x 3 dispersion passes | 22.5 min | MOROCCO_1080 |
+| Cycles 1920 x 1080, 48 spp x 3 dispersion passes | 22.5 min | 44.8 min |
 
 ## Comparing the two renderers
 
@@ -138,7 +138,8 @@ line up to the pixel, so region statistics compare like with like.
 **Compare with `-webtm`, not with Blender's AgX.** The web's AgX (the three.js port) and Blender's AgX are different
 curves: the same Cycles frame scores 0.285 against itself between the two presentations, almost all of it in the colour
 term (0.78). Blender's AgX turns the host rock from hue 52 to 67 and the amethyst from 320 to 300 (bluer) and loses
-about 5 chroma. Saturation 1.12 and the vignette are a small part of it (0.313 without them). Image distances against
+about 5 chroma. It is the curves themselves: without the web's saturation and vignette the two still differ by 0.313.
+Image distances against
 the web frame, `node hillclimb/compare.mjs <cycles> <web>` (lower is closer; README: same specimen 0.05, unrelated
 specimens 0.3 to 0.55):
 
@@ -149,6 +150,7 @@ specimens 0.3 to 0.55):
 | parana 1920 x 1080, web presentation | 0.108 | | |
 | moroccan-agate, Cycles with Blender AgX | 0.266 (color 0.60, lum 0.33) | | |
 | moroccan-agate, Cycles with the web presentation | **0.120** (lum 0.25, sparkle 0.16, color 0.11, radial 0.10, band 0.09) | 0.138 | 0.138 |
+| moroccan-agate 1920 x 1080, web presentation | 0.113 | | |
 
 Region statistics (CIELAB of the PNG; `lin` is the display-linear mean) for parana, web against Cycles with the web
 presentation:
