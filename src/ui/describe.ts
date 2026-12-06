@@ -57,7 +57,7 @@ export function describeGeode(m: MetricsLike, preset: Preset, cut: CutKind, feSc
     const pulseText = pulses > 0 ? ` The preset sends about ${plural(pulses, 'pulse')} of fresh fluid through the wall, and each leaves a band.` : ' The supply was steady, so the layers are fine and even.';
     const how = cut === 'saw' ? 'Polishing makes the bands stand out.' : 'A cracked face is rough, so the bands are harder to read.';
     zones.push({
-      id: 'bands', title: 'Agate bands', swatch: '#b9a58f',
+      id: 'bands', title: pulses > 0 ? 'Agate bands' : 'Chalcedony', swatch: '#b9a58f',
       text: `Chalcedony grows as tiny fibres, layer after layer, and fills ${percent(agate, 0)} of the original hollow. ${how}${pulseText}`,
     });
   }
