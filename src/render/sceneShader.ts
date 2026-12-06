@@ -631,7 +631,7 @@ fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit,
   // light the wall behind the crystal gives to its interior
   let cAxis = quatRotate(q, vec3f(0.0, 0.0, 1.0));
   let wallE = irradiance(toWorld(cAxis), max(lit.keyVis, 0.4), max(lit.ao, 0.5)) / PI;
-  let wallRad = vec3f(0.82, 0.8, 0.82) * wallE;
+  let wallRad = vec3f(1.0, 0.97, 1.0) * wallE;
   let neigh = wallRad * 0.5 * exp(-sigma * 0.25);
   let pg = p + U.grid.x * 0.5;
   var trans = vec3f(0.0);
@@ -687,7 +687,7 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   let vR = mix(visDir(h.p + nH * 0.6, refl), 1.0, 0.35);
   let glintD = normalize(rimW() * 0.5 + keyW() * 0.7 + (h33(vec3f(f32(id), nH.x * 7.0, nH.z * 5.0)) - 0.5) * 1.9);
   let rw = toWorld(refl);
-  let glint = pow(max(dot(rw, glintD), 0.0), 260.0) * 30.0 * U.misc2.x;
+  let glint = pow(max(dot(rw, glintD), 0.0), 160.0) * 70.0 * U.misc2.x;
   let Fg = fresnelDiel(cosI, nMed / NQ.y);
   var col = (envW(rw, 0.03) * vR + vec3f(glint) * vR) * Fg;
   // light scattered by flaws inside the crystal (milky body), tinted by the crystal's own absorption

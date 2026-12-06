@@ -31,10 +31,12 @@ const url = `http://localhost:${PORT}`;
 async function up() { try { return (await fetch(url)).ok; } catch { return false; } }
 
 let vite = null;
+// npx starts vite as a grandchild, so kill the whole process group
+const killVite = () => { try { if (vite) process.kill(-vite.pid); } catch { /* already gone */ } };
 if (!(await up())) {
-  vite = spawn('npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore' });
+  vite = spawn('npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore', detached: true });
   for (let i = 0; i < 60 && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
-  if (!(await up())) { vite.kill(); throw new Error('vite did not start'); }
+  if (!(await up())) { killVite(); throw new Error('vite did not start'); }
 }
 
 const browser = await chromium.launch({
@@ -73,6 +75,6 @@ try {
   }
 } finally {
   await browser.close();
-  vite?.kill();
+  killVite();
 }
 if (failed) process.exitCode = 1;
