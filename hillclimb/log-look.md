@@ -121,3 +121,19 @@ Steps (image distance parana / morocco / quartz):
 The parana gain from the grey basalt host that cycle 13a found (-4 %) is back; the quartz geode has its own look now, so it no longer pays for it. Renders (local, gitignored): `hillclimb/runs/look/base/` (before), `hillclimb/runs/look/a6/` (parana and morocco after), `hillclimb/runs/look/q1/` (quartz after).
 
 Still open: the druse is a dense carpet of similar points seen on the cut plane (simulation: crystal size distribution, colour zoning, calcite habit, see above); the grey and dark gaps between points show the nearest solid, not light bounced or transmitted by the neighbouring points; deep colour cores need per-sector (r and z) zoning from the simulation; crack planes still decide crystal windows per cell; the scene shader takes minutes to compile after every edit (every call site is inlined), which made each iteration here slow.
+
+## Cycle 19: exact calcite crystals
+
+The simulation grows calcite as separate crystals (kind 1 rhombohedron e{10-14}, kind 2 scalenohedron v{21-34}, material 6). The renderer now treats material 6 like quartz: `crystalTest`, the 0.9 cell contact test, saw plane windows, `crystalTransmit` and the facet rims switch the polyhedron by the crystal's kind (`crystalRayN`, `crystalFaceNormal` and the other kind-switched WGSL of `crystalShape.ts`), so no call site of a heavy function was added. Calcite optics are in `look.ts` (`calciteIor` 1.60, `calciteSigma`, `calciteMilk`, documented bounds, estimates); see `docs/renderer.md`.
+
+Harness unchanged (`look.mjs`, seed 1, the same photos). The baseline is the branch head before this cycle, measured again because the simulation changed since cycle 18 (0.2675 / 0.3486 / 0.3130 then).
+
+| step | change | distance parana / morocco / quartz | note |
+|---|---|---|---|
+| base | head before cycle 19 | 0.2995 / 0.3731 / 0.3071 | calcite as grey cell blobs |
+| c19a | exact calcite, milk 0.18 | 0.2966 / 0.3731 / 0.3071 | crystals sharp but read grey |
+| c19b | honey scatter tint, milk 0.4 | **0.2965 / 0.3731 / 0.3071** | parana -1.0 %, morocco and quartz unchanged |
+
+No preset got worse. Moroccan and quartz presets grow no calcite, so their scores are identical. The parana druse view improved from 0.436 to 0.418 on ref-23. Renders (local, gitignored): `hillclimb/runs/look/c19base/` (before), `hillclimb/runs/look/c19b/` (after); the druse view is `parana-amethyst-druse.png`.
+
+Still open: some calcite cells at the druse floor are still grey cell surfaces (polyhedron smaller than the blur); calcite is still more grey-beige than the honey of ref-23 where it sits next to amethyst (the transmitted view shows the dark neighbours); no birefringent ghost.

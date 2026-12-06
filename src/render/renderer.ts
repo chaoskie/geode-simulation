@@ -458,5 +458,7 @@ export class Renderer {
     v4(24, this.silicaRange?.[0] ?? L.silicaClear, this.silicaRange?.[1] ?? L.silicaMilky, L.agateDepthCm, L.exposure);
     v4(25, L.sparkle, L.exteriorRough, performance.now() / 1000, L.crystalMilk);
     v4(26, ...L.background);
+    v4(27, ...L.calciteSigma, L.calciteIor);
+    v4(28, L.calciteMilk, 0, 0, 0);
   }
 }

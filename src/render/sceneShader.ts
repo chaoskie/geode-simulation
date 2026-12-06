@@ -2,7 +2,7 @@
 // Units: cells, grid centred at the origin ("local" = the frame of one half before it is moved by the book opening).
 import { crystalShapeWgsl } from '../sim/crystalShape';
 
-export const UNIFORM_VEC4S = 27;
+export const UNIFORM_VEC4S = 29;
 
 export function sceneWgsl(): string {
   return /* wgsl */ `
@@ -23,6 +23,8 @@ struct Uniforms {
   misc: vec4f,    // silica clear, silica milky, agate depth cm, exposure
   misc2: vec4f,   // sparkle, exterior roughness, time, crystal milkiness
   bg: vec4f,
+  calcA: vec4f,    // calcite absorption per cm (rgb), mean refractive index
+  calcB: vec4f,    // calcite milkiness (cleavage and inclusion scatter), unused
 }
 @group(0) @binding(0) var<uniform> U: Uniforms;
 @group(0) @binding(1) var<storage, read> cells: array<u32>;
@@ -35,6 +37,9 @@ struct Uniforms {
 const PI = 3.14159265;
 const NQ = vec3f(1.5525, 1.5460, 1.5421);   // quartz ordinary index at 450, 550, 650 nm
 const N_WATER = 1.333;
+// Calcite: n_o 1.658, n_e 1.486 (sodium D line, mineralogy handbook values quoted from memory, not opened for this repo). The
+// renderer refracts with one mean index (look.ts calciteIor, default 1.60 = (2 n_o + n_e) / 3) and skips the doubled image.
+const DISP_CAL = vec3f(0.006, 0.0, -0.004);   // dispersion around the mean index at 450, 550, 650 nm (estimate)
 
 var<private> gRt0: vec3f;
 var<private> gRt1: vec3f;
@@ -173,7 +178,7 @@ fn gatherMat(p: vec3f) -> MatS {
       let b = bornBuf[cellIdx(ip)];
       if (b >= 0.0) { bsum += w * b; bw += w; }
     }
-    if (m == 5u && w > qw) { qw = w; cid = cv >> 8u; }
+    if ((m == 5u || m == 6u) && w > qw) { qw = w; cid = cv >> 8u; }
   }
   var best = 0u; var bv = -1.0;
   for (var m = 0u; m < 9u; m++) { if (acc[m] > bv) { bv = acc[m]; best = m; } }
@@ -203,7 +208,7 @@ fn gatherMatSmooth(p: vec3f, solidOnly: bool) -> MatS {
       let b = bornBuf[cellIdx(ip)];
       if (b >= 0.0) { bsum += w * b; bw += w; }
     }
-    if (m == 5u && w > qw) { qw = w; cid = cv >> 8u; }
+    if ((m == 5u || m == 6u) && w > qw) { qw = w; cid = cv >> 8u; }
   }}}
   var best = 0u; var bv = -1.0;
   for (var m = select(0u, 1u, solidOnly); m < select(9u, 7u, solidOnly); m++) { if (acc[m] > bv) { bv = acc[m]; best = m; } }
@@ -260,7 +265,14 @@ fn agateMedium(born: f32, mat: u32) -> Med {
 // Iron that colours: quartz stays colourless below about 10 ppm Fe and turns amethyst from about 20 ppm (RPC2013, as in
 // presets/parana-amethyst.ts), so the colour-centre share ramps in between (fe is the 0..1 share of 125 ppm).
 fn amethystFe(fe: f32) -> f32 { return fe * smoothstep(0.07, 0.17, fe); }
+// kind of a crystal (crystals word 3, CrystalKind): 0 quartz, 1 and 2 calcite
+fn crKind(id: u32) -> u32 { return bitcast<u32>(cr[id * 16u + 3u]); }
+// mean refractive index of the crystal
+fn crIor(kind: u32) -> f32 { return select(NQ.y, U.calcA.w, kind != 0u); }
+// calcite: pale honey, weak absorption of blue, a little different per crystal
+fn calciteSigma(cid: u32) -> vec3f { return U.calcA.rgb * (0.7 + 0.6 * h33(vec3f(f32(cid), 3.1, 7.7)).x); }
 fn crystalSigma(cid: u32, born: f32) -> vec3f {
+  if (crKind(cid) != 0u) { return calciteSigma(cid); }
   let chem = bitcast<u32>(cr[cid * 16u + 12u]);
   var fe = f32(chem & 255u) / 255.0;
   let al = f32((chem >> 8u) & 255u) / 255.0; let dose = f32(chem >> 24u) / 255.0;
@@ -268,6 +280,7 @@ fn crystalSigma(cid: u32, born: f32) -> vec3f {
   return U.amethyst.rgb * (amethystFe(fe) * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
 }
 fn crystalSigmaFlat(cid: u32) -> vec3f {
+  if (crKind(cid) != 0u) { return calciteSigma(cid); }
   let chem = bitcast<u32>(cr[cid * 16u + 12u]);
   let fe = f32(chem & 255u) / 255.0; let al = f32((chem >> 8u) & 255u) / 255.0; let dose = f32(chem >> 24u) / 255.0;
   return U.amethyst.rgb * (amethystFe(fe) * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
@@ -275,7 +288,7 @@ fn crystalSigmaFlat(cid: u32) -> vec3f {
 // born time of the crystal zone at a hit point (the cell just inside the surface), or the crystal's birth time
 fn crystalBornAt(cid: u32, p: vec3f, n: vec3f) -> f32 {
   let m = gatherMat(p - n * 0.6);
-  return select(cr[cid * 16u + 11u], m.born, m.mat == 5u && m.born >= 0.0);
+  return select(cr[cid * 16u + 11u], m.born, (m.mat == 5u || m.mat == 6u) && m.born >= 0.0);
 }
 
 // ---------- occlusion ----------
@@ -313,19 +326,6 @@ fn visDir(p: vec3f, d: vec3f) -> f32 {
 }
 
 // ---------- crystals ----------
-fn qzRayN(ro: vec3f, rd: vec3f, sizes: vec3f) -> vec4f {
-  var t0 = -1e30; var t1 = 1e30; var f0 = 0.0; var f1 = 0.0;
-  for (var i = 0u; i < QZ_FACES; i++) {
-    let n = QZ_N[i];
-    let d = qzSupport(QZ_FAMILY[i], sizes);
-    let dn = dot(n, rd);
-    let dist = d - dot(n, ro);
-    if (abs(dn) < 1e-8) { if (dist < 0.0) { return vec4f(1.0, -1.0, 0.0, 0.0); } continue; }
-    let t = dist / dn;
-    if (dn < 0.0) { if (t > t0) { t0 = t; f0 = f32(i); } } else { if (t < t1) { t1 = t; f1 = f32(i); } }
-  }
-  return vec4f(t0, t1, f0, f1);
-}
 fn crSeed(id: u32) -> vec3f { let b = id * 16u; return vec3f(cr[b], cr[b + 1u], cr[b + 2u]); }
 fn crQuat(id: u32) -> vec4f { let b = id * 16u; return vec4f(cr[b + 4u], cr[b + 5u], cr[b + 6u], cr[b + 7u]); }
 fn crSizes(id: u32) -> vec3f { let b = id * 16u; return vec3f(cr[b + 8u], cr[b + 9u], cr[b + 10u]); }
@@ -343,7 +343,8 @@ fn crystalTest(p: vec3f, rd: vec3f, tp: f32) -> CT {
   var cnt = 0;
   for (var dz = -1; dz <= 1; dz++) { for (var dy = -1; dy <= 1; dy++) { for (var dx = -1; dx <= 1; dx++) {
     let cv = cellAt(ic + vec3i(dx, dy, dz));
-    if ((cv & 255u) != 5u) { continue; }
+    let mc = cv & 255u;
+    if (mc != 5u && mc != 6u) { continue; }
     let id = cv >> 8u;
     if (id == 0u) { continue; }
     var seen = false;
@@ -359,33 +360,34 @@ fn crystalTest(p: vec3f, rd: vec3f, tp: f32) -> CT {
     let ro = quatRotateInv(q, pg - crSeed(id));
     let rdc = quatRotateInv(q, rd);
     let sz = crSizes(id);
-    let h = qzRayN(ro, rdc, sz);
+    let kind = crKind(id);
+    let h = crystalRayN(kind, ro, rdc, sz);
     if (h.x < h.y && h.y > 0.0) {
       // like the simulation, the deepest gauge owns a point two polyhedra share
-      if (h.x <= 0.0) { let g = qzGauge(ro, sz); if (g < gIn) { gIn = g; r.inside = true; r.insideId = id; } }
+      if (h.x <= 0.0) { let g = crystalGauge(kind, ro, sz); if (g < gIn) { gIn = g; r.inside = true; r.insideId = id; } }
       if (h.x > -2.5 && h.x < r.t) {
         r.t = h.x; r.cid = id;   // raw entry distance, negative when the ray starts inside
-        r.n = quatRotate(q, QZ_N[u32(h.z)]);
+        r.n = quatRotate(q, crystalFaceNormal(kind, u32(h.z)));
       }
-      if (tp < 1e29 && h.x < tp && h.y > tp) { let g = qzGauge(ro + rdc * tp, sz); if (g < gWin) { gWin = g; r.wid = id; } }
+      if (tp < 1e29 && h.x < tp && h.y > tp) { let g = crystalGauge(kind, ro + rdc * tp, sz); if (g < gWin) { gWin = g; r.wid = id; } }
     }
-    let hg = qzRayN(ro, rdc, sz + vec3f(0.9));
+    let hg = crystalRayN(kind, ro, rdc, sz + vec3f(0.9));
     if (hg.x < hg.y && hg.y > 0.0 && hg.x > -2.5 && hg.x < r.tg) {
-      r.tg = hg.x; r.cidg = id; r.ng = quatRotate(q, QZ_N[u32(hg.z)]);
+      r.tg = hg.x; r.cidg = id; r.ng = quatRotate(q, crystalFaceNormal(kind, u32(hg.z)));
     }
   }
   return r;
 }
 
-// true when the cells around a point on a saw plane (taken a little into the kept half) are all quartz or void: a crystal
-// may claim such a point from its exact polyhedron, but not a point on the chalcedony skin, the rock or calcite, which
+// true when the cells around a point on a saw plane (taken a little into the kept half) are all quartz, calcite or void: a
+// crystal may claim such a point from its exact polyhedron, but not a point on the chalcedony skin or the rock, which
 // the base of a crystal polyhedron reaches into.
 fn windowOk(q0: vec3f) -> bool {
   let q = q0 + U.grid.x * 0.5 - 0.5;
   let i0 = vec3i(floor(q));
   for (var c = 0; c < 8; c++) {
     let m = cellAt(i0 + vec3i(c & 1, (c >> 1) & 1, (c >> 2) & 1)) & 255u;
-    if (m != 5u && m != 0u && m != 7u && m != 8u) { return false; }
+    if (m != 5u && m != 6u && m != 0u && m != 7u && m != 8u) { return false; }
   }
   return true;
 }
@@ -471,11 +473,12 @@ fn traceHalf(ro: vec3f, rd: vec3f, medium0: u32, tStart: f32) -> Hit {
       let ct = crystalTest(p, rd, 1e30);
       if (atCut) {
         // a saw or fracture plane: a crystal claims the point from its exact polyhedron when the cells around it are only
-        // quartz or void (windowOk); on other cells the cell majority decides, so the chalcedony skin stays a cut face
+        // quartz, calcite or void (windowOk); on other cells the cell majority decides, so the chalcedony skin stays a cut face
         let nOut = -gSide * U.cut.xyz;
         let q = p - nOut * 0.3;
         if (ct.inside && windowOk(q)) { h.kind = 1u; h.t = t; h.p = p; h.cid = ct.insideId; return h; }
-        if (gatherMat(q).mat == 5u) {
+        let mq = gatherMat(q).mat;
+        if (mq == 5u || mq == 6u) {
           t += 0.45; nextCheck = t; crystT = 1e30;
           continue;
         }
@@ -494,7 +497,8 @@ fn traceHalf(ro: vec3f, rd: vec3f, medium0: u32, tStart: f32) -> Hit {
         // test against the grown polyhedra, and a contact on any other solid (calcite, agate or rock next to quartz) is a
         // wall. Stepping on into the solid instead (the old rule) ended deep inside it as a wall hit with no light: black holes.
         let nW = gradPhi(p);
-        if (gatherMat(p - nW * 0.6).mat == 5u) {
+        let mw = gatherMat(p - nW * 0.6).mat;
+        if (mw == 5u || mw == 6u) {
           let tg = t + max(ct.tg, 0.0);
           if (ct.cidg != 0u && ct.tg < 2.5 && clipFn(ro + rd * tg) > -0.25) {
             h.kind = 3u; h.t = tg; h.p = ro + rd * tg; h.n = ct.ng; h.cid = ct.cidg; return h;
@@ -586,7 +590,7 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_
   if (cutCrystal != 0u) {
     // the cut runs through a crystal: a flat window into it
     let cosI = clamp(-dot(rd, n), 0.02, 1.0);
-    let Fw = fresnelDiel(cosI, nMed / NQ.y);
+    let Fw = fresnelDiel(cosI, nMed / crIor(crKind(cutCrystal)));
     let sg = crystalSigma(cutCrystal, crystalBornAt(cutCrystal, p, n));
     let body = exp(-sg * 0.45) * 0.12 * lit.E / PI;
     let win = crystalTransmit(p - n * 0.05, n, rd, nMed, cutCrystal, lit, sg);
@@ -687,8 +691,8 @@ fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
   } else if (sm.mat == 2u) {
     alb = U.cela.rgb;
   } else if (sm.mat == 6u) {
-    // Calcite is drawn as a cell surface (no rhombohedra yet). Real late calcite is clear to pale honey and transparent,
-    // so look through it (refracted, n about 1.6) to the first other material and let that colour show through.
+    // Calcite cells the exact polyhedra did not claim (blur gaps, crystals smaller than a cell) stay a cell surface. Real late
+    // calcite is clear to pale honey and transparent, so look through it (refracted, n about 1.6) to the first other material and let that colour show through.
     alb = calciteUnder(p - n * 0.3, refract(rd, n, 1.0 / 1.6));
     rough = 0.08;
     f0 = 0.05;
@@ -732,6 +736,7 @@ fn shadeSolid(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
 // per-channel refraction, Beer-Lambert absorption, up to two internal bounces with total internal reflection.
 fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit, sigma: vec3f) -> vec3f {
   let seed = crSeed(id); let q = crQuat(id); let sizes = crSizes(id);
+  let kind = crKind(id);
   let cmCell = U.grid.y;
   let cosI = clamp(-dot(rd, nH), 0.02, 1.0);
   // light the wall behind the crystal gives to its interior
@@ -742,7 +747,7 @@ fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit,
   let pg = p + U.grid.x * 0.5;
   var trans = vec3f(0.0);
   for (var c = 0; c < 3; c++) {
-    let ior = NQ[c];
+    let ior = select(NQ[c], U.calcA.w + DISP_CAL[c], kind != 0u);
     let Fc = fresnelDiel(cosI, nMed / ior);
     let rt = refract(rd, nH, nMed / ior);
     var dir = quatRotateInv(q, rt);
@@ -750,19 +755,19 @@ fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit,
     var T = 1.0 - Fc;
     var rad = 0.0;
     for (var seg = 0; seg < 3; seg++) {
-      let r = qzRayN(pos + dir * 0.004, dir, sizes);
+      let r = crystalRayN(kind, pos + dir * 0.004, dir, sizes);
       if (!(r.x < r.y) || r.y <= 0.0) { break; }
       let path = r.y + 0.004;
       T *= exp(-sigma[c] * path * cmCell);
       let face = u32(r.w);
-      let nE = QZ_N[face];
+      let nE = crystalFaceNormal(kind, face);
       let cosT = clamp(dot(dir, nE), 0.0, 1.0);
       let Fi = fresnelDiel(cosT, ior / nMed);
       let xpos = pos + dir * r.y;
       if (Fi < 0.999) {
         let outC = refract(dir, -nE, ior / nMed);
         var far = wallRad;
-        if (face != 12u) {
+        if (kind != 0u || face != 12u) {
           let xw = quatRotate(q, xpos) + seed - U.grid.x * 0.5;
           let ow = quatRotate(q, outC);
           let v = visDir(xw, ow);
@@ -796,12 +801,12 @@ fn microGlint(p: vec3f, n: vec3f, rd: vec3f) -> f32 {
 
 // How far a point on a facet is from the nearest edge of its crystal: the gap between the two highest face gauges (in
 // cells, about the distance to the other plane; the same for the exact and the grown polyhedron).
-fn crystalEdgeDist(p: vec3f, id: u32) -> f32 {
+fn crystalEdgeDist(p: vec3f, id: u32, kind: u32) -> f32 {
   let ro = quatRotateInv(crQuat(id), p + U.grid.x * 0.5 - crSeed(id));
   let sz = crSizes(id);
   var g1 = -1e30; var g2 = -1e30;
-  for (var i = 0u; i < QZ_FACES; i++) {
-    let g = dot(QZ_N[i], ro) - qzSupport(QZ_FAMILY[i], sz);
+  for (var i = 0u; i < crystalFaceCount(kind); i++) {
+    let g = dot(crystalFaceNormal(kind, i), ro) - crystalFaceSupport(kind, i, sz);
     if (g > g1) { g2 = g1; g1 = g; } else if (g > g2) { g2 = g; }
   }
   return g1 - g2;
@@ -810,6 +815,7 @@ fn crystalEdgeDist(p: vec3f, id: u32) -> f32 {
 fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   gKeyCav = 1.0;
   let id = h.cid;
+  let kind = crKind(id);
   var nH = h.n;
   if (dot(nH, rd) > 0.0) { nH = -nH; }
   let sigma = crystalSigma(id, crystalBornAt(id, h.p, nH));
@@ -822,7 +828,7 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   let glintD = normalize(rimW() * 0.5 + keyW() * 0.7 + (h33(vec3f(f32(id), nH.x * 7.0, nH.z * 5.0)) - 0.5) * 1.9);
   let rw = toWorld(refl);
   let glint = pow(max(dot(rw, glintD), 0.0), 160.0) * 70.0 * U.misc2.x;
-  let Fg = fresnelDiel(cosI, nMed / NQ.y);
+  let Fg = fresnelDiel(cosI, nMed / crIor(kind));
   let mg = microGlint(h.p, nH, rd) * 500.0 * U.misc2.x;
   // rhombohedral terminations (not the prism sides) mirror the softboxes in a wider, brighter lobe
   let term = smoothstep(0.25, 0.6, abs(dot(nH, quatRotate(crQuat(id), vec3f(0.0, 0.0, 1.0)))));
@@ -830,12 +836,13 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   var col = (envW(rw, 0.03) * vR + vec3f(glint + mg + tglint) * vR) * Fg;
   // edges of a point: light leaves through the bevel between two facets, so a thin bright rim outlines every facet
   let px = h.t * 2.0 * U.proj.y / U.proj.w;
-  let rim = 1.0 - smoothstep(0.0, max(0.18, 1.4 * px), crystalEdgeDist(h.p, id));
+  let rim = 1.0 - smoothstep(0.0, max(0.18, 1.4 * px), crystalEdgeDist(h.p, id, kind));
   col += rim * vec3f(0.8, 0.7, 1.0) * (0.3 + 0.7 * lit.keyVis) * (0.3 + 0.7 * lit.ao) * 0.55 * exp(-sigma * 0.08);
   // light scattered by flaws inside the crystal (milky body), tinted by the crystal's own absorption
   // colourless quartz is milky with flaws, amethyst zones are clearer (look.ts crystalMilk)
-  let milk = U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sigma.g));
-  col += exp(-sigma * 0.45) * milk * irradiance(toWorld(nH), max(lit.keyVis, 0.3), max(lit.ao, 0.35)) / PI;
+  let milk = select(U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sigma.g)), U.calcB.x, kind != 0u);
+  // calcite scatters a honey light (the absorption colour, deeper tint than the thin path through the crystal)
+  col += exp(-sigma * select(0.45, 2.5, kind != 0u)) * milk * irradiance(toWorld(nH), max(lit.keyVis, 0.3), max(lit.ao, 0.35)) / PI;
   return col + crystalTransmit(h.p, nH, rd, nMed, id, lit, sigma);
 }
 
