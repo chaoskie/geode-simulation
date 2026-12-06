@@ -169,3 +169,24 @@ Depth is a fluid input only (it sets temperature and pressure; it does not drive
 | `depthScale` | 0.25 to 4 | 1 | numerical dial on every stage depth |
 
 Not done here: boiling and steam fraction (issue 43), depth and gradient dials and the P-T readout (issue 44), amorphous pressure term, calcite pressure or CO2 effects.
+
+## Thunderegg preset (issue 38, `presets/thunderegg.ts`)
+
+Rhyolite nodule (radius 7.5 cm, box 20 cm) with the crack cavity of `tests/cavityFixtures.ts` (`thundereggCavity`) on a dodecahedral partition, slightly changed: cavity radius 6.3 cm (was 6), width 2.9 cm (was 2.8), the other numbers as in the fixture. Coarser than the photos: ref-26 has wide angular wedges, the sim star has narrow points (a wider crack merged the points and gave 3 lobes in the metric, so the fixture width was kept).
+
+| stage | T (°C) | silica (ppm) | years | sources of the tracks |
+|---|---|---|---|---|
+| opal rim | 118 | 1000 | 300 | T: sim choice (see below); silica: sim choice (cap); Fe 20 ppm, pigment 0.15: Staples1965 |
+| banded chalcedony | 152 | 1000 with pulses (2000 yr, low 0.1) and an oscillator (2 per kyr) | 23 000 | T: Gotze2023, Gotze2016; Fe 40 ppm, pigment 0.35: Staples1965; pulse and oscillator: Staples1965 (Liesegang bands), Wang1990, Heaney1995, rates sim choice |
+| quartz centre | 145 to 130 | 380 | 1 500 | T: Gotze2023 (150 °C or lower), silica sim choice |
+
+Preset overrides: `yearsPerStep` 20 (range minimum, the hot rate), `rechargePerKyr` 5 (range maximum), `gravityLayering` 0.9, `gravityThreshold` 1.5, `gravityRamp` 0.1, `opalThreshold` 2, `sealThicknessCm` 8, end mode `drain`. A full run is 1240 steps, about 2 s at n = 128.
+
+Deviations from the roadmap, forced by parameter ranges (params.ts was not changed):
+- The opal rim is at 118 °C, not 170 °C. Silica is capped at 1000 ppm, amorphous solubility at 150 to 170 °C is 620 to 740 ppm, so S_am is at most 1.35 to 1.6, while `opalThreshold` has a minimum of 2. Opal-CT needs S_am above 2, which means T below about 128 °C at 1000 ppm. The temperature track therefore dips for the rim and rises again for the chalcedony. Lowering the minimum of `opalThreshold` to about 1.1 would allow a rim at 170 °C.
+- The chalcedony is at 152 °C, not 160 °C, because gravity layering needs S_am above `gravityThreshold` (minimum 1.5): at 160 °C S_am at 1000 ppm is 1.47, at 152 °C it is 1.58.
+- The supply, not the kinetics, limits the fill at these temperatures (recharge at the wall, depletion per cell), so the stages are long in simulated years (23 kyr) although the hot rate is 100 to 400 times the 25 °C rate. The durations only set how far each stage fills.
+
+Band period: bands thinner than one cell (1.6 mm at n = 128) vanish, so the pulse period (2000 yr) gives bands about 1 to 2 cells wide. Water-level bands come only from `gravityLayering` (floor cells grow up to 2.8 times faster than ceiling cells while S_am is above the threshold, `growth.wgsl`): the bottom lobes of the star show horizontal contour lines, the effect is weak compared with ref-30.
+
+Science targets (`hillclimb/targets.json`): `coreLobes` [3.5, 6], `voidShare` [0, 0.15], `agateShare` [0.5, 1], `opalCm` [0.05, 0.5] and the share of each stage (`stageShare.0`, `.1`, `.2`, a proxy for the order opal, chalcedony, quartz). Seeds 1 to 4 meet all of them (lobes 4 to 5, void 0 to 0.08, agate share 0.56 to 0.57, quartz share 0.35 to 0.43 in [0.1, 0.45]; the quartz centre is a third of the radius as in ref-26).

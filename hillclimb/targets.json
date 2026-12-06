@@ -18,7 +18,8 @@
     "stageShare.N": "median length of solid deposited in stage N / wall distance",
     "interiorAgateShare": "stageShare of the interior stage minus quartzShare: the blue-grey chalcedony interior",
     "bubblePercent": "gas share of the remaining void in percent (100 when drained)",
-    "enhydro": "1 when the run ends as an enhydro (sealed with water), else 0"
+    "enhydro": "1 when the run ends as an enhydro (sealed with water), else 0",
+    "coreLobes": "mean star lobe count over three orthogonal central cuts of the final grid (src/sim/starMetrics.ts)"
   },
   "presets": {
     "parana-amethyst": [
@@ -60,6 +61,15 @@
       { "metric": "agateCm", "range": [0.3, 1.0], "weight": 1, "source": "presets.md section 3 visual signature (chalcedony shell 3-10 mm, sim choice)" },
       { "metric": "voidFraction", "range": [0.2, 0.6], "weight": 0.5, "source": "presets.md section 3 machine table (a visible cavity, sim choice)" },
       { "metric": "crystalLengthCm", "range": [0.2, 0.6], "weight": 0.5, "source": "presets.md section 3 staged timeline (optional quartz lining of small points, sim choice)" }
+    ],
+    "thunderegg": [
+      { "metric": "coreLobes", "range": [3.5, 6], "weight": 1, "source": "Staples1965 (pyritohedral cavity, a 4 or 5 pointed star in section); photo:ref-26, photo:ref-29 (4 to 5 points)", "photo": true },
+      { "metric": "voidShare", "range": [0, 0.15], "weight": 1, "source": "photo:ref-26 (estimated: a small drusy centre, under a sixth of the radius); Staples1965 (quartz only in a void that remains)", "photo": true },
+      { "metric": "agateShare", "range": [0.5, 1.0], "weight": 1, "source": "photo:ref-26, photo:ref-30 (estimated: agate fills most of the core, quartz only a small centre); presets.md section 4 visual signature", "photo": true },
+      { "metric": "opalCm", "range": [0.05, 0.5], "weight": 0.5, "source": "Staples1965 (colloform opal at the rim, thin); one grid cell is 1.5 mm" },
+      { "metric": "stageShare.0", "range": [0.02, 0.3], "weight": 0.5, "source": "Staples1965 (opal first, then chalcedony, then quartz: the opal rim is deposited and is thin)" },
+      { "metric": "stageShare.1", "range": [0.3, 0.95], "weight": 0.5, "source": "Staples1965 (banded chalcedony is the bulk of the infill); photo:ref-26", "photo": true },
+      { "metric": "stageShare.2", "range": [0.1, 0.45], "weight": 0.5, "source": "Staples1965 (euhedral quartz in any remaining void); photo:ref-26 (estimated: the drusy quartz centre about a third of the radius)", "photo": true }
     ]
   }
 }
