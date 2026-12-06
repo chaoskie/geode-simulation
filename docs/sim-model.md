@@ -192,7 +192,25 @@ Depth is a fluid input only (it sets temperature and pressure; it does not drive
 | `fluidPressureRatio` | 1 to 2.7 | 1 | YB2014 (hydrostatic to lithostatic); 2.7 is 2700 / 1000, rock density from memory |
 | `depthScale` | 0.25 to 4 | 1 | numerical dial on every stage depth |
 
-Not done here: boiling and steam fraction (issue 43), depth and gradient dials and the P-T readout (issue 44), amorphous pressure term, calcite pressure or CO2 effects.
+Not done here: depth and gradient dials and the P-T readout (issue 44), amorphous pressure term, calcite pressure or CO2 effects.
+
+## Boiling (issue 43, `water.ts`, `timeline.ts`)
+
+Opt-in per stage: `Stage.boiling = { calciteGain?, src }` (needs a `depthM` track). No preset sets it, so all presets are bit-identical (hashes at seed 1, n = 128: parana aac311b0, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, thunderegg e9cd93bd, septarian-check 44f1bd2d; the thunderegg value is what the base branch gave when this was built).
+
+**Rule.** The stage's temperature (track, or gradient with depth) is the reservoir fluid. Pressure is the hydrostatic value times `fluidPressureRatio`, and is not raised to Psat(T) in a boiling stage. If it is below Psat(T_res) the fluid boils: `tempC` becomes the boiling point at that pressure, `pressureBar` is kept, `Composition.boiling = 1`.
+
+**Equations (IAPWS R7-97(2012), release read in full per the research page).**
+- Boiling point: backward equation (31), same Table 34 coefficients as the saturation pressure. Test values (Table 36: 0.1, 1 and 10 MPa give 372.755919, 453.035632, 584.149488 K) and the round trip with eq. (29b) are in `tests/boiling.test.ts`.
+- Liquid enthalpy: region 1, `h = R T tau gamma_tau`, with the Table 2 coefficients already in `water.ts`. Test values (Table 5, 300 K 3 MPa and 80 MPa, 500 K 3 MPa) are reproduced to 5 decimals. The test values and the form of `gamma_tau` were written from memory of the release and verified by those numbers, not re-opened.
+- Steam fraction: adiabatic flash, `h(T_res, P) = hL(T_b) + x hfg(T_b)`, `x` clamped to 0..0.95.
+- **Simple form, not from the release:** `hfg` by Watson's correlation, `hfg(T) = 2256.4 ((Tc - T) / (Tc - 373.15))^0.38` kJ/kg (anchor and exponent from memory). The release's region 2 enthalpy would give `hg - hf` exactly; it was not extracted. It is 1 to 3 % low from 150 to 300 °C against rounded steam-table values (also from memory), so `x` is about that much high.
+
+**Silica.** The inflow concentration is divided by `1 - x` (all silica stays in the liquid), then the usual excess-over-solubility rule runs at the boiling temperature and pressure. Caveat from the research page: CO2 exsolution can make a fluid silica-undersaturated (Yardley and Bodnar 2014); this is not modelled, there is no CO2 track.
+
+**Calcite (PROXY, UNSOURCED).** `calciteGain` (default 0) adds `calciteGain * x` to the stage's calcite drive. CO2 loss drives calcite (Simmons and Christenson 1994, not obtained; Plummer and Busenberg 1982 covers 0 to 90 °C only); there is no partition law, pH or CO2 budget behind the number. It only scales a visible flush. The boiling test is `P < Psat(T_res)` alone, without a pCO2 term.
+
+**Timeline row 2.** The texture is `TIMELINE_ROWS = 3` high: row 2 holds pressure (bar), depth (m), steam fraction (0 when not boiling) and the carbonate (calcite) drive. Rows 0 and 1 are unchanged and the renderer reads only those. `exportState` still writes 2 rows (row 2 can be recomputed from the preset; `tools/blender` reshapes the file to 2 rows). The importer accepts both: the manifest's optional `timelineRows` (absent means 2) selects the size, and old 2-row exports are padded with a zero row 2 (`tests/importState.test.ts`).
 
 ## Thunderegg preset (issue 38, `presets/thunderegg.ts`)
 

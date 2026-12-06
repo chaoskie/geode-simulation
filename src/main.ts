@@ -20,9 +20,9 @@ import './ui/style.css';
 // Without `?auto=1`, `?test=` or `?preset=` the interface of src/ui starts (those three show no chrome and expose the
 // `window.__geode` automation hooks).
 
-/** Reads the timeline texture back (it has no COPY_SRC usage, so a compute pass copies it): row 0 then row 1, rgba f32. */
+/** Reads the timeline texture back (it has no COPY_SRC usage, so a compute pass copies it): rows 0 and 1, rgba f32. Row 2 (pressure, depth, boiling, carbonate drive) is recomputable from the preset and is not exported, so the export format and its readers (tools/blender) keep their 2 rows. */
 async function readTimeline(device: GPUDevice, tex: GPUTexture): Promise<ArrayBuffer> {
-  const w = tex.width, rows = tex.height;
+  const w = tex.width, rows = Math.min(2, tex.height);
   const module = device.createShaderModule({ label: 'timeline export', code: /* wgsl */ `
     @group(0) @binding(0) var tl: texture_2d<f32>;
     @group(0) @binding(1) var<storage, read_write> out: array<vec4f>;

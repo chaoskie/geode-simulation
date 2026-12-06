@@ -4,7 +4,7 @@
 import { amorphousSilicaSolubilityPpm, quartzSolubilityAtPressurePpm } from './chemistry';
 import { TIMELINE_SAMPLES } from './layout';
 import type { ParamValues } from './params';
-import { WATER_MAX_C, WATER_MIN_C, saturationPressureBar } from './water';
+import { WATER_MAX_C, WATER_MIN_C, boilingPointC, saturationPressureBar, steamFraction } from './water';
 import { PHASE_BIT, presetDurationYears, type Oscillator, type Preset, type Pulse, type Track } from './presets/types';
 
 export interface Composition {
@@ -28,6 +28,10 @@ export interface Composition {
   calciteHabit: number;
   /** 1 when calcite crystals of this stage also nucleate on wall and fringe surfaces (stage calciteSubstrate 'wall'). */
   calciteWall: number;
+  /** Steam mass fraction x of the adiabatic flash when the stage boils (see `Stage.boiling`), 0 when it does not. */
+  steamFraction: number;
+  /** 1 when the fluid is boiling (pressure below the saturation pressure of the reservoir temperature, stage has `boiling`). */
+  boiling: number;
   /** Silica multiplier from the pulse pattern, 0..1 (1 when there is no pulse). */
   pulseWeight: number;
 }
@@ -148,12 +152,27 @@ export function compositionAt(preset: Preset, params: ParamValues, tYears: numbe
   // silica itself, as before
   const depthM = s.depthM ? Math.max(0, evalTrack(s.depthM, f) * params.depthScale) : 0;
   // a temperature track wins; without one the temperature follows the geothermal gradient with depth
-  const tempC = (s.temperatureC ? evalTrack(s.temperatureC, f) : params.surfaceTempC + (params.geothermalGradientCPerKm * depthM) / 1000) + params.temperatureOffsetC;
-  const clampedC = Math.min(WATER_MAX_C, Math.max(WATER_MIN_C, tempC));
-  const pressureBar = s.depthM ? fluidPressureBar(depthM, tempC, params.fluidPressureRatio) : saturationPressureBar(clampedC);
+  const resC = (s.temperatureC ? evalTrack(s.temperatureC, f) : params.surfaceTempC + (params.geothermalGradientCPerKm * depthM) / 1000) + params.temperatureOffsetC;
+  // boiling: the track (or gradient) temperature is the reservoir fluid; below its saturation pressure the fluid flashes and
+  // sits on the boiling curve of the actual pressure. Stages without the option keep the clamp to Psat(T) exactly as before.
+  let tempC = resC, pressureBar: number, steam = 0, boiling = 0;
+  if (s.boiling && s.depthM) {
+    const hydro = (1 + HYDROSTATIC_BAR_PER_M * depthM) * params.fluidPressureRatio;
+    const clampedRes = Math.min(WATER_MAX_C, Math.max(WATER_MIN_C, resC));
+    if (hydro < saturationPressureBar(clampedRes)) {
+      boiling = 1;
+      pressureBar = hydro;
+      tempC = Math.min(WATER_MAX_C, Math.max(WATER_MIN_C, boilingPointC(hydro)));
+      steam = steamFraction(resC, hydro, hydro);
+    } else pressureBar = hydro;
+  } else {
+    const clampedC = Math.min(WATER_MAX_C, Math.max(WATER_MIN_C, tempC));
+    pressureBar = s.depthM ? fluidPressureBar(depthM, tempC, params.fluidPressureRatio) : saturationPressureBar(clampedC);
+  }
   const amorphous = s.phases.some((ph) => ph === 'chalcedony' || ph === 'opal' || ph === 'celadonite');
   const ceq = amorphous ? amorphousSilicaSolubilityPpm(tempC) : quartzSolubilityAtPressurePpm(tempC, pressureBar);
-  const cin = evalTrack(s.silicaPpm, f) * params.silicaScale;
+  // the liquid left after the steam left carries all the silica: concentration by 1 / (1 - x)
+  const cin = (evalTrack(s.silicaPpm, f) * params.silicaScale) / (1 - steam);
   const silica = (cin > ceq ? ceq + (cin - ceq) * osc.m : cin) * (pu.low + (1 - pu.low) * w);
   const oscPigment = s.oscillator?.pigmentOnOscillation ? 0.35 + 0.65 * osc.level : 1;
   return {
@@ -169,16 +188,25 @@ export function compositionAt(preset: Preset, params: ParamValues, tYears: numbe
     alPpm: evalTrack(s.alPpm, f) * params.alScale,
     redox: evalTrack(s.redox, f),
     pigment: evalTrack(s.pigment, f) * (s.pulse?.pigmentOnPulse ? w : 1) * oscPigment,
-    calcite: evalTrack(s.calcite, f),
+    calcite: evalTrack(s.calcite, f) + (s.boiling?.calciteGain ?? 0) * steam,
     calciteHabit: s.calciteHabit === 'scalenohedron' ? 1 : 0,
     calciteWall: s.calciteSubstrate === 'wall' ? 1 : 0,
+    steamFraction: steam,
+    boiling,
     pulseWeight,
   };
 }
 
-/** The 8 floats of timeline column `col` (rows of layout.ts): [T, silica, Fe, Mn] then [Al, redox, pigment, stage]. */
-export function timelineColumn(preset: Preset, params: ParamValues, col: number): { row0: number[]; row1: number[] } {
+/**
+ * The floats of timeline column `col` (rows of layout.ts): [T, silica, Fe, Mn], [Al, redox, pigment, stage] and
+ * [pressure bar, depth m, steam fraction (0 when not boiling), carbonate drive].
+ */
+export function timelineColumn(preset: Preset, params: ParamValues, col: number): { row0: number[]; row1: number[]; row2: number[] } {
   const total = presetDurationYears(preset);
   const c = compositionAt(preset, params, ((col + 0.5) / TIMELINE_SAMPLES) * total);
-  return { row0: [c.tempC, c.silicaPpm, c.fePpm, c.mnPpm], row1: [c.alPpm, c.redox, c.pigment, c.stage] };
+  return {
+    row0: [c.tempC, c.silicaPpm, c.fePpm, c.mnPpm],
+    row1: [c.alPpm, c.redox, c.pigment, c.stage],
+    row2: [c.pressureBar, c.depthM, c.steamFraction, c.calcite],
+  };
 }
