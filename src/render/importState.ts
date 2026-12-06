@@ -3,7 +3,7 @@
 // simulation changed. The files are in hillclimb/runs/export/<preset>-seed<k>/ (gitignored), see docs/blender-reference.md.
 import { CHEM_FE_MAX_PPM, CRYSTAL_BYTES, CRYSTAL_WORDS, Material, TIMELINE_SAMPLES, cellCrystal, cellMaterial, packFeRecord, type GridSpec, type SimGpuState } from '../sim/layout';
 import { LOOKS, type Look } from './look';
-import type { CutPlane, CutStyle } from './cut';
+import type { CutPlane, CutStyle, Halves } from './cut';
 
 /** The part of manifest.json the importer reads (geode-export/1). */
 export interface ExportManifest {
@@ -16,6 +16,8 @@ export interface ExportManifest {
   timelineSamples: number;
   arrays: { cell: string; born: string; crystals: string; timeline: string };
   cut: { plane: CutPlane; style: CutStyle; open: number; water?: boolean } | null;
+  /** Book-opening transforms the frame was rendered with (absent in hand-made manifests). */
+  halves?: Halves | null;
   camera: { orbit: { yaw: number; pitch: number; distance: number; target: [number, number, number]; fovDeg: number } };
   /** 'fe-record' when crystals word 14 is the iron record (exports since issue 28); absent in older exports. */
   crystalRecord?: string;

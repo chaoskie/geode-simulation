@@ -9,7 +9,7 @@ import type { Gpu } from '../gpu';
 import type { SimGpuState } from '../sim/layout';
 import { readBuffer } from '../sim/simulation';
 import { OrbitController, defaultOrbit, orbitBasis, orbitFromView, viewBasis, type OrbitCamera, type ViewCamera } from './camera';
-import { halvesTransform, norm, type CutPlane, type CutStyle, type Mat3 } from './cut';
+import { halvesTransform, norm, type CutPlane, type CutStyle, type Halves, type Mat3 } from './cut';
 import { DistanceField } from './distanceField';
 import { LOOKS, type Look } from './look';
 import { CITRINE_SIGMA, PRASIOLITE_SIGMA, heatColour } from './heat';
@@ -251,6 +251,7 @@ export class Renderer {
    * plane or style changes, not when `open` does, so a caller can animate `open` with the same plane.
    */
   setCut(plane: CutPlane | null, style: CutStyle = 'saw', open = 0, opts: { keep?: 'A' | 'B'; water?: boolean | 'drain' } = {}) {
+    this.halvesFixed = null;
     this.cut = plane ? {
       plane: { normal: norm(plane.normal), offset: plane.offset }, style, open: Math.max(0, Math.min(1, open)), keep: opts.keep,
       water: !!opts.water, drain: opts.water === 'drain',
@@ -318,7 +319,13 @@ export class Renderer {
     return k && st && k.version === st.version && k.cell === st.cell ? k.data : null;
   }
 
-  private halves() {
+  /** Halves transforms stored with an exported state; set after setCut, cleared by the next setCut. */
+  private halvesFixed: Halves | null = null;
+  /** Use exactly these half transforms for the current cut (an imported state keeps the hinge it was exported with). */
+  setHalves(h: Halves | null) { this.halvesFixed = h; }
+
+  private halves(): Halves {
+    if (this.halvesFixed) return this.halvesFixed;
     return halvesTransform(this.cut!.plane, this.cut!.open, 0.42 * this.state!.grid.sizeCm, 0.12, [0, 0, 1]);
   }
 
@@ -614,7 +621,7 @@ export class Renderer {
     v4(25, L.sparkle, L.exteriorRough, performance.now() / 1000, L.crystalMilk);
     v4(26, ...L.background);
     v4(27, ...L.calciteSigma, L.calciteIor);
-    v4(28, L.calciteMilk, L.amethystFeLo, L.amethystFeHi, 0);
+    v4(28, L.calciteMilk, L.amethystFeLo, L.amethystFeHi, L.agateGain);
     const wl = this.waterLevels();
     v4(29, wl ? 1 : 0, (wl?.whole ?? 0) / cm, (wl?.a ?? 0) / cm, (wl?.b ?? 0) / cm);
     const tm = this.tiltMatrix(); // the shader wants the rows of its transpose (world to model)

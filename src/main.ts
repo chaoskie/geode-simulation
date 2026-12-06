@@ -200,8 +200,11 @@ async function boot() {
     }
     renderer.setLook(look);
     renderer.setState(app.state);
-    if (manifest.cut) crack(manifest.cut.plane, manifest.cut.style, manifest.cut.open, { water: manifest.cut.water });
-    else crack(null);
+    if (manifest.cut) {
+      crack(manifest.cut.plane, manifest.cut.style, manifest.cut.open, { water: manifest.cut.water });
+      // the hinge rule changed with issue 26; an export keeps the halves it was rendered with, so Cycles and web still line up
+      if (manifest.halves) renderer.setHalves(manifest.halves);
+    } else crack(null);
     renderer.setCamera(manifest.camera.orbit);
   };
   const importQ = q.get('import');

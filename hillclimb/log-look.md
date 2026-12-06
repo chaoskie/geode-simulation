@@ -279,3 +279,50 @@ Fresh export of today's simulation (secondary nucleation, calcite crystals, iron
 | moroccan-agate | 0.078 |
 
 Parana is further from Cycles than on the v1 export (0.078 there). Seen on the frames: the Cycles cavity is dark violet with pale grey calcite, the web cavity is lighter and its calcite is olive-tan; the web chalcedony rim is a bright smooth white band, the Cycles rim is grey and grainy. Part of the sparkle and texture terms is Cycles noise (no denoiser in this Blender package). These numbers are the baseline for the next Cycles match round, not comparable with the v1 table above.
+
+## Cycles match 3 (2026-12-06)
+
+Start: baseline v2 above (web vs Cycles 0.1622 parana, 0.0778 morocco; photos 0.2649 / 0.3609 / 0.2499 measured again before editing, 1280x720 frames, same export and Cycles frames). Region numbers use one mask for both frames (circles around the cavity centre of the left half, `L*`, `C*`, hue of the mean Lab).
+
+### Causes
+
+1. **The Cycles cavity is dark because of its rim, not its centre.** Cavity core (radius 0 to 100 px) L* 12 against 28 in the web; the ring of cut windows along the cavity wall (radius 112 to 140 px) L* 12, C* 27, hue 311 in Cycles against L* 39, C* 18, hue 324 in the web (the pale grey-pink blocks of the ring are cut windows, `shadeCutFace`; `shadeCavityWall` is only the small green gaps between crystals, checked with a class colour). In the ring the web adds a diffuse milky body (about 10 L*) and the transmitted wall light (about 10 L*). The diffuse key and fill do not matter: halving `lit.E` in the whole cavity moved the cavity L* from 30.5 to 30.0 (so the earlier guess in the task, the diffuse key and fill, is not the cause). Terms that do light the core (removed one at a time, cavity L*): facet reflection of the studio 30.5 to 23.6 (and Cycles distance 0.162 to 0.129, but the photos pay 9 %: they want the reflections), facet edge rim to 25.1, milky body of facets to 27.7, transmit through the facets to 25.4.
+2. **Calcite hue: the honey `calciteSigma`.** On the calcite pixels (mask from a class colour render, 16,000 px) the mean hue is 17 with the honey absorption (0.03 / 0.09 / 0.28 per cm, a camera ray inside a rhombohedron makes up to three segments), 354 with a third of it and 343 with none, which is the hue of the pale Cycles calcite blobs (343). The Cycles builder (`build_geode.py`, `cal_alb`) makes calcite a white scattering volume with albedo 0.94 and no honey absorption, and the look stored in the export is not read for it; so the olive tan is a difference between the models, and with the look of the export fixed the Cycles distance does not see it (a copy of the export with a third and with zero absorption: 0.1545 to 0.1549). The photos prefer the honey (parana +0.6 % when a third). Left as it is; the fix is in the builder (use `calciteSigma`) and needs a re-render. The luminance gap stays too (calcite pixels L* 40 against 53 for the pale blobs): Cycles calcite is a diffuse white blob, the web calcite a transparent crystal.
+3. **Chalcedony rim.** The inner white band of the cut face has L* 64 (peak of the radial profile) against 55 in Cycles, which is 1.6 times the luminance; the outer bands and the host rock agree (36 against 38 at radius 184, host darker in the web). The two-flux layering reaches the band colour, Cycles loses part of it to the layers below and beside it. A gain on the agate radiance (look knob `agateGain`) closes it; the photos of the Moroccan geode like it, the parana photos pay a little. The grain of the Cycles rim (black specks of light that went into the celadonite) is not reproduced.
+4. **Sparkle is not Cycles grain.** Bright pixels well above their 5x5 neighbourhood (the term of `imageFeatures.js`): Cycles 482 in the whole frame and 8 in the cavity, web 1888 and 971. The cavity of Cycles has almost no bright points; the web has them from the studio reflections and the glints (sparkle 0 still leaves 292 in the cavity). Removing the Cycles noise does not change the sparkle term of parana (0.31 raw and 0.31 despeckled).
+
+### Cycles side denoise
+
+`scripts/cycles-check.mjs --denoise R [--denoise-threshold T]` scores a filtered copy of the Cycles frame as well (Cycles side only, the raw score stays the headline). Both were tried on the baseline frames:
+
+| filter on the Cycles frame | parana | morocco |
+|---|---|---|
+| none | 0.1622 | 0.0778 |
+| median 3x3 | 0.1838 | 0.0846 |
+| median 5x5 | 0.2062 | 0.1029 |
+| despeckle 3x3, threshold 24/255 | 0.1603 | 0.0751 |
+| despeckle 3x3, threshold 60/255 | 0.1633 | 0.0776 |
+
+A median removes the grain but also the thin bands (band term 0.20 to 0.29 for parana, 0.01 to 0.10 for morocco), so it makes the distance worse; despeckling only the pixels that are brighter than their median (fireflies) changes the score by 1 to 3 %. The Cycles noise is therefore not what inflates the score; no denoiser is applied by default.
+
+### Steps
+
+Each is added to the kept steps before it; Cycles is parana / morocco from `cycles-check`, photos parana / morocco / quartz from `look.mjs`.
+
+| step | change | Cycles | photos | verdict |
+|---|---|---|---|---|
+| base | head | 0.1622 / 0.0778 | 0.2649 / 0.3609 / 0.2499 | |
+| a | cavity diffuse light x 0.5 (key, fill, rim in the cavity) | 0.1600 / 0.0769 | 0.2671 / 0.3614 / 0.2495 | rejected: no effect on the cavity, as in cause 1 |
+| b | floor of the facet reflection visibility 0.35 to 0.15 / 0 | 0.1515 / 0.0776, 0.1397 / 0.0763 | 0.2740, 0.2900 (+3.4 %, +9.5 %) | rejected: the photos want the reflections |
+| b2 | floor 0 for the studio reflection only, glints keep 0.35 | 0.1545 / 0.0757 | 0.2684 / 0.3601 / 0.2505 | rejected: -4.7 % Cycles for +1.3 % photos, then +3.7 % in the sum with the kept steps |
+| c | cut window: extra tint `WINDOW_BACK_CM` 0 to 3 (and neighbour wall light 0.15 to 0.04, base face wall light 0.3 to 0.1, window body tinted by 4.5 cm: no better) | 0.1398 / 0.0757 (with b2) | 0.2718 / 0.3600 / 0.2498 | kept at 2 cm |
+| c var | windows scaled by 0.5 / 0.3 (darker, not more violet) | 0.1572, 0.1565 | | rejected: lum and colour terms get worse, only radial and band improve |
+| c var | `crystalMilk` 0.08 / 0.04 | 0.1648 / 0.0788, 0.1684 / 0.0858 | | rejected |
+| d | `agateGain` 0.75 / 0.6 (parana and morocco) | 0.1286 / 0.0726, 0.1236 / 0.0751 | 0.2744 / 0.3549 / 0.2497, 0.2771 / 0.3482 / 0.2502 | kept as a knob: parana 0.8, morocco 0.7, quartz 1 |
+| e | `sparkle` 3.0 to 2.0 (1.5 and 0 for Cycles only) | 0.1505, 0.1478, 0.1310 | 0.2725 (parana) | rejected: photos +1.5 %; the knob is the trade between the two references |
+| f | calcite absorption a third / zero (copy of the export) | 0.1549 / 0.1545 | parana +0.6 % | rejected (see cause 2) |
+| final | c (2 cm) and d (0.8 / 0.7 / 1) without b | **0.1391 / 0.0742** | 0.2707 / 0.3538 / 0.2494 | |
+
+Final: Cycles 0.1391 / 0.0742 against 0.1622 / 0.0778 (-14 % / -5 %); photos +2.2 % parana, -2.0 % morocco, -0.2 % quartz. The parana photo cost is above the 2 % line and inside the 3 % one: Cycles gets 14 % closer (despeckled 0.1374 / 0.0713 against 0.1603 / 0.0751 on the base), and the photo terms that move are the cavity and rim luminance of the halves views. With the studio reflection floor (b2) the Cycles distance would be 0.1315 / 0.0725 but the parana photos 3.7 % worse, which I did not accept. Frame time (gpu median, shared GPU, noise about 1.5 ms): parana 14.2 ms, morocco 8.8 to 10 ms, the same as the base (14.2 / 10.0 ms); no call site added.
+
+Open: the pale grey-pink cut windows along the cavity wall remain (ring L* 34 against 12 in Cycles; about 12 L* of the 27 are the diffuse milky body and the wall light behind the crystal); the Cycles ring is smooth dark violet fuzz, probably the long absorption path through the united glass and the base. Calcite colour and luminance need the builder to use `calciteSigma` (cause 2). The sparkle term (0.31 parana) is the trade with the photos.
