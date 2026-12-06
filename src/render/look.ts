@@ -43,7 +43,7 @@ export const LOOKS: Record<string, Look> = {
     exteriorA: [0.2, 0.135, 0.085],
     exteriorB: [0.3, 0.27, 0.19],
     rust: [0.42, 0.2, 0.08],
-    celadonite: [0.07, 0.2, 0.11],
+    celadonite: [0.09, 0.13, 0.1],
     host: [0.2, 0.135, 0.09],
     amethystSigma: [1.4, 2.6, 0.45],
     amethystGain: 12,
