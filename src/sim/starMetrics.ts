@@ -6,7 +6,7 @@
 // material, so the non-host, non-outside set is the original cavity at every time step.
 
 import { countLobes } from './cavity';
-import { Material } from './layout';
+import { isOutsideMat, isRockMat } from './layout';
 
 export interface StarMetrics {
   /** Mean number of star lobes over the three orthogonal central cuts (not an integer in general). */
@@ -19,14 +19,14 @@ export interface StarMetrics {
 
 const isCavity = (c: number) => {
   const m = c & 0xff;
-  return m !== Material.Host && m !== Material.Outside;
+  return !isRockMat(m) && !isOutsideMat(m);
 };
 
 /** Cavity cells over nodule cells (every cell that is not Outside). 0 when there is no nodule. */
 export function crackFraction(cell: Uint32Array): number {
   let cav = 0, nod = 0;
   for (let i = 0; i < cell.length; i++) {
-    if ((cell[i] & 0xff) === Material.Outside) continue;
+    if (isOutsideMat(cell[i] & 0xff)) continue;
     nod++;
     if (isCavity(cell[i])) cav++;
   }
@@ -52,8 +52,8 @@ export function gridRadiusProfile(cell: Uint32Array, n: number, centre: [number,
       const x = Math.floor(p[0]), y = Math.floor(p[1]), z = Math.floor(p[2]);
       if (x < 0 || y < 0 || z < 0 || x >= n || y >= n || z >= n) break;
       const m = cell[x + n * (y + n * z)] & 0xff;
-      if (m === Material.Outside) break;
-      if (m !== Material.Host) hit = t;
+      if (isOutsideMat(m)) break;
+      if (!isRockMat(m)) hit = t;
     }
     out.push(hit);
   }

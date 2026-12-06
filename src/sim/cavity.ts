@@ -2,7 +2,7 @@
 // Frame: the box is centred on the origin, +Y is up (gravity is -Y), cell (x, y, z) has its centre at
 // ((x + 0.5) / n - 0.5) * boxCm. See docs/sim-model.md.
 
-import { Material, cellIndex, packCell, type GridSpec } from './layout';
+import { Material, cellIndex, isOutsideMat, packCell, type GridSpec } from './layout';
 
 export type Vec3 = [number, number, number];
 
@@ -371,7 +371,7 @@ export function cavityIsEnclosed(g: CavityGrid): boolean {
           const xx = x + dx, yy = y + dy, zz = z + dz;
           if (xx < 0 || yy < 0 || zz < 0 || xx >= n || yy >= n || zz >= n) return false;
           const m = g.cell[cellIndex(g.grid, xx, yy, zz)] & 0xff;
-          if (m === Material.Outside) return false;
+          if (isOutsideMat(m)) return false;
         }
       }
   return true;

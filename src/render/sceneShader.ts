@@ -1,11 +1,13 @@
 // The one ray marcher: fullscreen fragment shader rendering rock, agate, crystals, water and the cut.
 // Units: cells, grid centred at the origin ("local" = the frame of one half before it is moved by the book opening).
 import { crystalShapeWgsl } from '../sim/crystalShape';
+import { materialWgsl } from '../sim/materials';
 
 export const UNIFORM_VEC4S = 36;
 
 export function sceneWgsl(): string {
   return /* wgsl */ `
+${materialWgsl()}
 ${crystalShapeWgsl()}
 
 struct Uniforms {
@@ -178,7 +180,7 @@ fn gatherMat(p: vec3f) -> MatS {
   let q = p + U.grid.x * 0.5 - 0.5;
   let i0 = vec3i(floor(q));
   let f = q - floor(q);
-  var acc = array<f32, 9>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  var acc = array<f32, MAT_N>();
   var bsum = 0.0; var bw = 0.0; var qw = 0.0; var cid = 0u;
   for (var c = 0; c < 8; c++) {
     let o = vec3i(c & 1, (c >> 1) & 1, (c >> 2) & 1);
@@ -187,14 +189,14 @@ fn gatherMat(p: vec3f) -> MatS {
     let cv = cellAt(ip);
     let m = cv & 255u;
     acc[m] += w;
-    if (m >= 2u && m <= 6u) {
+    if (isLayer(m) || isCrystalMat(m)) {
       let b = bornBuf[cellIdx(ip)];
       if (b >= 0.0) { bsum += w * b; bw += w; }
     }
-    if ((m == 5u || m == 6u) && w > qw) { qw = w; cid = cv >> 8u; }
+    if (isCrystalMat(m) && w > qw) { qw = w; cid = cv >> 8u; }
   }
   var best = 0u; var bv = -1.0;
-  for (var m = 0u; m < 9u; m++) { if (acc[m] > bv) { bv = acc[m]; best = m; } }
+  for (var m = 0u; m < MAT_N; m++) { if (acc[m] > bv) { bv = acc[m]; best = m; } }
   var r: MatS;
   r.mat = best; r.crystal = cid; r.born = select(-1.0, bsum / max(bw, 1e-4), bw > 1e-4);
   return r;
@@ -209,7 +211,7 @@ fn gatherMatSmooth(p: vec3f, solidOnly: bool) -> MatS {
   let wx = array<f32, 4>((1.0 - t.x) * (1.0 - t.x) * (1.0 - t.x) / 6.0, (3.0 * t3.x - 6.0 * t2.x + 4.0) / 6.0, (-3.0 * t3.x + 3.0 * t2.x + 3.0 * t.x + 1.0) / 6.0, t3.x / 6.0);
   let wy = array<f32, 4>((1.0 - t.y) * (1.0 - t.y) * (1.0 - t.y) / 6.0, (3.0 * t3.y - 6.0 * t2.y + 4.0) / 6.0, (-3.0 * t3.y + 3.0 * t2.y + 3.0 * t.y + 1.0) / 6.0, t3.y / 6.0);
   let wz = array<f32, 4>((1.0 - t.z) * (1.0 - t.z) * (1.0 - t.z) / 6.0, (3.0 * t3.z - 6.0 * t2.z + 4.0) / 6.0, (-3.0 * t3.z + 3.0 * t2.z + 3.0 * t.z + 1.0) / 6.0, t3.z / 6.0);
-  var acc = array<f32, 9>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  var acc = array<f32, MAT_N>();
   var bsum = 0.0; var bw = 0.0; var qw = 0.0; var cid = 0u;
   for (var z = 0; z < 4; z++) { for (var y = 0; y < 4; y++) { for (var x = 0; x < 4; x++) {
     let w = wx[x] * wy[y] * wz[z];
@@ -217,14 +219,14 @@ fn gatherMatSmooth(p: vec3f, solidOnly: bool) -> MatS {
     let cv = cellAt(ip);
     let m = cv & 255u;
     acc[m] += w;
-    if (m >= 2u && m <= 6u) {
+    if (isLayer(m) || isCrystalMat(m)) {
       let b = bornBuf[cellIdx(ip)];
       if (b >= 0.0) { bsum += w * b; bw += w; }
     }
-    if ((m == 5u || m == 6u) && w > qw) { qw = w; cid = cv >> 8u; }
+    if (isCrystalMat(m) && w > qw) { qw = w; cid = cv >> 8u; }
   }}}
   var best = 0u; var bv = -1.0;
-  for (var m = select(0u, 1u, solidOnly); m < select(9u, 7u, solidOnly); m++) { if (acc[m] > bv) { bv = acc[m]; best = m; } }
+  for (var m = 0u; m < MAT_N; m++) { if (solidOnly && !isSolid(m)) { continue; } if (acc[m] > bv) { bv = acc[m]; best = m; } }
   var r: MatS;
   r.mat = best; r.crystal = cid; r.born = select(-1.0, bsum / max(bw, 1e-4), bw > 1e-4);
   return r;
@@ -267,7 +269,7 @@ fn agateMedium(born: f32, mat: u32) -> Med {
   let dark = clamp(tl.a.w / 50.0, 0.0, 1.0);
   alb *= 1.0 - 0.85 * dark;
   m.alb = alb;
-  m.ss = mix(1.6, 20.0, milky) * select(1.0, 1.4, mat == 4u) * (1.0 - 0.6 * clamp(pig, 0.0, 1.0)) + pig * 3.0 + dark * 8.0;
+  m.ss = mix(1.6, 20.0, milky) * select(1.0, 1.4, mat == M_OPALCT) * (1.0 - 0.6 * clamp(pig, 0.0, 1.0)) + pig * 3.0 + dark * 8.0;
   m.sa = vec3f(0.08) + pig * (vec3f(1.0) - iron) * 5.0 + dark * vec3f(4.0);
   return m;
 }
@@ -403,7 +405,7 @@ fn crystalTest(p: vec3f, rd: vec3f, tp: f32) -> CT {
   for (var dz = -1; dz <= 1; dz++) { for (var dy = -1; dy <= 1; dy++) { for (var dx = -1; dx <= 1; dx++) {
     let cv = cellAt(ic + vec3i(dx, dy, dz));
     let mc = cv & 255u;
-    if (mc != 5u && mc != 6u) { continue; }
+    if (!isCrystalMat(mc)) { continue; }
     let id = cv >> 8u;
     if (id == 0u) { continue; }
     var seen = false;
@@ -446,7 +448,7 @@ fn windowOk(q0: vec3f) -> bool {
   let i0 = vec3i(floor(q));
   for (var c = 0; c < 8; c++) {
     let m = cellAt(i0 + vec3i(c & 1, (c >> 1) & 1, (c >> 2) & 1)) & 255u;
-    if (m != 5u && m != 6u && m != 0u && m != 7u && m != 8u) { return false; }
+    if (isSolid(m) && !isCrystalMat(m)) { return false; }
   }
   return true;
 }
@@ -556,7 +558,7 @@ fn traceHalf(ro: vec3f, rd: vec3f, medium0: u32, tStart: f32) -> Hit {
         let q = p - nOut * 0.3;
         if (ct.inside && windowOk(q)) { h.kind = 1u; h.t = t; h.p = p; h.cid = ct.insideId; return h; }
         let mq = gatherMat(q).mat;
-        if (mq == 5u || mq == 6u) {
+        if (isCrystalMat(mq)) {
           t += 0.45; nextCheck = t; crystT = 1e30;
           continue;
         }
@@ -576,7 +578,7 @@ fn traceHalf(ro: vec3f, rd: vec3f, medium0: u32, tStart: f32) -> Hit {
         // wall. Stepping on into the solid instead (the old rule) ended deep inside it as a wall hit with no light: black holes.
         let nW = gradPhi(p);
         let mw = gatherMat(p - nW * 0.6).mat;
-        if (mw == 5u || mw == 6u) {
+        if (isCrystalMat(mw)) {
           let tg = t + max(ct.tg, 0.0);
           if (ct.cidg != 0u && ct.tg < 2.5 && clipFn(ro + rd * tg) > -0.25) {
             h.kind = 3u; h.t = tg; h.p = ro + rd * tg; h.n = ct.ng; h.cid = ct.cidg; return h;
@@ -693,9 +695,9 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal0: u32, h
   let sm = gatherMatSmooth(p - nOut * 0.3, false);
   // a gap of the cut plane between crystal windows (void cells under the plane, the march reached the blurred field surface):
   // crystals overlap there, so it is a window of the neighbouring crystal, not host rock (the brown patches of the cavity)
-  let isVoid = sm.mat == 0u || sm.mat == 7u;
+  let inGap = isVoid(sm.mat);
   var cutCrystal = cutCrystal0;
-  if (cutCrystal == 0u && isVoid) { cutCrystal = sm.crystal; }
+  if (cutCrystal == 0u && inGap) { cutCrystal = sm.crystal; }
   let lit = lightAt(p, n, true);
   let E = lit.E / PI;
   var col = vec3f(0.0);
@@ -720,12 +722,12 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal0: u32, h
   let b2 = gatherMat(p + t2 * e).born - gatherMat(p - t2 * e).born;
   let footprint = h_t * 2.0 * U.proj.y / U.proj.w;
   let bornPerCell = max(abs(b1), abs(b2)) / (2.0 * e);
-  gBornBlur = select(0.0, 0.5 * footprint * bornPerCell, sm.mat == 3u || sm.mat == 4u);
+  gBornBlur = select(0.0, 0.5 * footprint * bornPerCell, isBanded(sm.mat));
   let dirIn = refract(rd, n, 1.0 / 1.53);
   let din = select(normalize(dirIn), -n, dot(dirIn, dirIn) < 0.1);
-  if (sm.mat == 3u || sm.mat == 4u || sm.mat == 2u || sm.mat == 5u || sm.mat == 6u) {
+  if (isLayer(sm.mat) || isCrystalMat(sm.mat)) {
     let steps = 7;
-    let totalCm = select(U.misc.z, U.misc.z * 0.5, sm.mat == 2u);
+    let totalCm = select(U.misc.z, U.misc.z * 0.5, sm.mat == M_CELADONITE);
     let dtCm = totalCm / f32(steps);
     let dtCells = dtCm / cmCell;
     // layers from the surface down (R, T per step), then composed from the deepest up: R = R_i + T_i^2 R_below / (1 - R_i R_below)
@@ -737,13 +739,13 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal0: u32, h
       let q = p + din * (f32(i) + 0.5) * dtCells;
       let m = gatherMatSmooth(q, false);
       var rInf: vec3f; var ss: f32;
-      if (m.mat == 3u || m.mat == 4u) {
+      if (isBanded(m.mat)) {
         let med = agateMedium(m.born, m.mat);
         rInf = med.alb; ss = med.ss;
-      } else if (m.mat == 2u) {
+      } else if (m.mat == M_CELADONITE) {
         rInf = U.cela.rgb; ss = 60.0;
-      } else if (m.mat == 5u || m.mat == 6u) {
-        let sg = select(vec3f(0.02), crystalSigmaFlat(m.crystal), m.mat == 5u);
+      } else if (isCrystalMat(m.mat)) {
+        let sg = select(vec3f(0.02), crystalSigmaFlat(m.crystal), m.mat == M_QUARTZ);
         rInf = vec3f(0.95) * exp(-sg * 0.7); ss = select(4.0, 14.0, crack);
       } else {
         // host rock or void: opaque backing
@@ -758,16 +760,16 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal0: u32, h
     for (var i = used - 1; i >= 0; i--) {
       R = Rl[i] + Tl[i] * Tl[i] * R / max(vec3f(1.0) - Rl[i] * R, vec3f(0.02));
     }
-    let rad = R * E * select(1.0, U.calcB.w, sm.mat == 3u || sm.mat == 4u);
+    let rad = R * E * select(1.0, U.calcB.w, isBanded(sm.mat));
     col = rad;
-    f0 = select(0.045, 0.04, sm.mat == 5u);
+    f0 = select(0.045, 0.04, sm.mat == M_QUARTZ);
   } else {
     // host rock (or anything else): a matte speckled rock
     let sp = fbm3(p * 0.7);
     let speck = smoothstep(0.55, 0.8, vnoise(p * 0.5 + 2.0));
     var a = U.host.rgb * (0.55 + 0.9 * sp);
     a = mix(a, a * 0.35, speck * 0.6);
-    if (isVoid) { a = vec3f(0.03); }
+    if (inGap) { a = vec3f(0.03); }
     col = a * E;
     f0 = 0.03;
     rough = select(0.7, 0.8, crack);
@@ -787,11 +789,11 @@ fn calciteUnder(p0: vec3f, d0: vec3f) -> vec3f {
     q += d * 0.5; depth += 0.5;
     let cv = cellAt(vec3i(floor(q + U.grid.x * 0.5)));
     let m = cv & 255u;
-    if (m == 6u) { continue; }
-    if (m == 5u) { under = exp(-crystalSigmaFlat(cv >> 8u) * 0.8) * 0.6; }
-    else if (m == 3u || m == 4u) { under = agateMedium(bornBuf[cellIdx(vec3i(floor(q + U.grid.x * 0.5)))], m).alb; }
-    else if (m == 2u) { under = U.cela.rgb; }
-    else if (m == 1u) { under = U.host.rgb; }
+    if (m == M_CALCITE) { continue; }
+    if (m == M_QUARTZ) { under = exp(-crystalSigmaFlat(cv >> 8u) * 0.8) * 0.6; }
+    else if (isBanded(m)) { under = agateMedium(bornBuf[cellIdx(vec3i(floor(q + U.grid.x * 0.5)))], m).alb; }
+    else if (m == M_CELADONITE) { under = U.cela.rgb; }
+    else if (m == M_HOST) { under = U.host.rgb; }
     else { under = vec3f(0.12); }
     break;
   }
@@ -804,16 +806,16 @@ fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
   var alb = vec3f(0.8);
   var f0 = 0.04;
   var rough = 0.25;
-  if (sm.mat == 3u || sm.mat == 4u) {
+  if (isBanded(sm.mat)) {
     let med = agateMedium(sm.born, sm.mat);
     alb = mix(med.alb, vec3f(0.85), 0.35 + 0.4 * smoothstep(0.0, 10.0, med.ss));
-  } else if (sm.mat == 5u) {
+  } else if (sm.mat == M_QUARTZ) {
     // a quartz cell that belongs to no crystal has no iron record: neutral colourless to milky quartz, never a part-violet cell
     alb = select(mix(vec3f(0.75), exp(-crystalSigmaFlat(sm.crystal) * 0.8), 0.8), vec3f(0.8, 0.79, 0.78), sm.crystal == 0u);
     rough = 0.1;
-  } else if (sm.mat == 2u) {
+  } else if (sm.mat == M_CELADONITE) {
     alb = U.cela.rgb;
-  } else if (sm.mat == 6u) {
+  } else if (sm.mat == M_CALCITE) {
     // Calcite cells the exact polyhedra did not claim (blur gaps, crystals smaller than a cell) stay a cell surface. Real late
     // calcite is clear to pale honey and transparent, so look through it (refracted, n about 1.6) to the first other material and let that colour show through.
     alb = calciteUnder(p - n * 0.3, refract(rd, n, 1.0 / 1.6));

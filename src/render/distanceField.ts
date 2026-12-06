@@ -7,7 +7,9 @@
 //   b  1 when the cell (or, for solid cells, the nearest void cell) is water (Fluid), else 0.
 //   a  1 when that cell is cavity void (Fluid or Gas), else 0: the space tilted or draining water may occupy.
 //
-// Solid = materials 1..6 (host, celadonite, chalcedony, opal-CT, quartz, calcite). Void = fluid, gas, outside.
+// Solid, void, water and outside are decided by the material class flags of layout.ts (MATERIALS), generated into the shader by materialWgsl().
+
+import { materialWgsl } from '../sim/materials';
 
 const WGSL = /* wgsl */ `
 struct Params { n: u32, step: u32, mode: u32, pad: u32 }
@@ -22,7 +24,7 @@ struct Params { n: u32, step: u32, mode: u32, pad: u32 }
 
 const NONE = 0xffffffffu;
 
-fn isSolid(c: u32) -> bool { let m = c & 255u; return m >= 1u && m <= 6u; }
+fn isSolidCell(c: u32) -> bool { return isSolid(c & 255u); }
 fn pack(p: vec3u) -> u32 { return p.x | (p.y << 10u) | (p.z << 20u); }
 fn unpack(s: u32) -> vec3f { return vec3f(f32(s & 1023u), f32((s >> 10u) & 1023u), f32((s >> 20u) & 1023u)); }
 fn idx(p: vec3u) -> u32 { return p.x + P.n * (p.y + P.n * p.z); }
@@ -30,7 +32,7 @@ fn idx(p: vec3u) -> u32 { return p.x + P.n * (p.y + P.n * p.z); }
 @compute @workgroup_size(4, 4, 4)
 fn init(@builtin(global_invocation_id) g: vec3u) {
   if (g.x >= P.n || g.y >= P.n || g.z >= P.n) { return; }
-  let me = isSolid(cells[idx(g)]);
+  let me = isSolidCell(cells[idx(g)]);
   // mode 0: seeds are solid cells touching void. mode 1: seeds are void cells touching solid.
   var seed = NONE;
   if (me == (P.mode == 0u)) {
@@ -40,7 +42,7 @@ fn init(@builtin(global_invocation_id) g: vec3u) {
       if (k == 0) { d.x = 1; } else if (k == 1) { d.x = -1; } else if (k == 2) { d.y = 1; } else if (k == 3) { d.y = -1; } else if (k == 4) { d.z = 1; } else { d.z = -1; }
       let q = vec3i(g) + d;
       if (any(q < vec3i(0)) || any(q >= vec3i(i32(P.n)))) { continue; }
-      if (isSolid(cells[idx(vec3u(q))]) != me) { touch = true; }
+      if (isSolidCell(cells[idx(vec3u(q))]) != me) { touch = true; }
     }
     if (touch) { seed = pack(g); }
   }
@@ -73,20 +75,20 @@ fn finalize(@builtin(global_invocation_id) g: vec3u) {
   let c = cells[idx(g)];
   let me = vec3f(g);
   var phi = 1000.0; var ext = 0.0; var water = 0.0; var cav = 0.0;
-  if (!isSolid(c)) {
+  if (!isSolidCell(c)) {
     let s = seedC[idx(g)]; // mode 0 result
     if (s != NONE) { phi = length(unpack(s) - me) - 0.5; }
-    ext = select(0.0, 1.0, (c & 255u) == 8u);
-    water = select(0.0, 1.0, (c & 255u) == 0u);
-    cav = select(0.0, 1.0, (c & 255u) == 0u || (c & 255u) == 7u);
+    ext = select(0.0, 1.0, isOutside(c & 255u));
+    water = select(0.0, 1.0, isWater(c & 255u));
+    cav = select(0.0, 1.0, isVoid(c & 255u));
   } else {
     let s = seedD[idx(g)]; // mode 1 result
     if (s != NONE) {
       phi = -(length(unpack(s) - me) - 0.5);
       let vc = cells[idx(vec3u(unpack(s)))] & 255u;
-      ext = select(0.0, 1.0, vc == 8u);
-      water = select(0.0, 1.0, vc == 0u);
-      cav = select(0.0, 1.0, vc == 0u || vc == 7u);
+      ext = select(0.0, 1.0, isOutside(vc));
+      water = select(0.0, 1.0, isWater(vc));
+      cav = select(0.0, 1.0, isVoid(vc));
     } else { phi = -1000.0; }
   }
   textureStore(df, g, vec4f(phi, ext, water, cav));
@@ -146,7 +148,7 @@ export class DistanceField {
     });
     this.scratchView = this.scratch.createView();
     for (let i = 0; i < 4; i++) this.seeds.push(device.createBuffer({ label: 'jfa seeds ' + i, size: n * n * n * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
-    this.module = device.createShaderModule({ label: 'jump flooding', code: WGSL + BLUR_WGSL });
+    this.module = device.createShaderModule({ label: 'jump flooding', code: materialWgsl() + WGSL + BLUR_WGSL });
     const s = GPUShaderStage.COMPUTE;
     this.bgl = device.createBindGroupLayout({
       entries: [

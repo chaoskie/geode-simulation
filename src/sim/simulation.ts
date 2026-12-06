@@ -5,10 +5,12 @@ import { cellsPerStep } from './calibration';
 import { generateCavity, type CavityGrid } from './cavity';
 import { amorphousSilicaSolubilityPpm, enhydroBubbleFraction, quartzSolubilityAtPressurePpm } from './chemistry';
 import {
-  CHEM_AL_MAX_PPM, CHEM_FE_MAX_PPM, CHEM_MN_MAX_PPM, CRYSTAL_BYTES, MAX_CRYSTALS, Material, TIMELINE_SAMPLES,
+  CHEM_AL_MAX_PPM, CHEM_FE_MAX_PPM, CHEM_MN_MAX_PPM, CRYSTAL_BYTES, MATERIALS, MAX_CRYSTALS, MAX_MATERIALS, Material, TIMELINE_SAMPLES,
+  isCrystalMat, isLayerMat, isVoidMat, isWaterMat,
   type GridSpec, type SimGpuState,
 } from './layout';
 import { crystalShapeWgsl } from './crystalShape';
+import { materialWgsl } from './materials';
 import { resolveParams, type ParamOverrides, type ParamValues } from './params';
 import { presetDurationYears, validatePreset, type Preset } from './presets';
 import { compositionAt, timelineColumn } from './timeline';
@@ -45,13 +47,13 @@ export const STAT = {
   PERM: 0, WALL: 1, FLUID: 2, LAYER: 16,
   MODE: 256, CUTY: 257, SEALED: 258, MEANPERM: 259, NFLUID: 260,
   MAT: 288, RIMCNT: 300, RIMSUM: 301, RIMMAX: 302,
-  WORDS: 320, CLEAR_RUN_WORDS: 256, MAT_WORDS: 32,
+  WORDS: 320, CLEAR_RUN_WORDS: 256, MAT_WORDS: MAX_MATERIALS,
 } as const;
 
 function header(): string {
   const struct = `struct U {\n${UNIFORM_FIELDS.map(([n, t]) => `  ${n}: ${t},`).join('\n')}\n};\n@group(0) @binding(0) var<uniform> u: U;\n`;
   const consts = (Object.entries(STAT) as [string, number][]).map(([k, v]) => `const S_${k}: u32 = ${v}u;`).join('\n');
-  return `${struct}\n${consts}\n${commonWgsl}\n`;
+  return `${struct}\n${consts}\n${materialWgsl()}\n${commonWgsl}\n`;
 }
 
 interface KernelDef { src: string; entry: string; shape?: boolean }
@@ -120,7 +122,7 @@ export function widthSpread(widths: number[]): { p: [number, number, number]; sp
 /** A crystal counts as a survivor when it is exposed and owns at least this many cells (a 2 x 2 x 2 block). */
 export const MIN_SURVIVOR_CELLS = 8;
 
-const MATERIAL_NAMES = Object.keys(Material) as (keyof typeof Material)[];
+const MATERIAL_NAMES = MATERIALS.map((m) => m.name);
 
 export async function readBuffer(device: GPUDevice, buffer: GPUBuffer, size: number, offset = 0): Promise<ArrayBuffer> {
   const staging = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -450,8 +452,8 @@ export class Simulation {
     const h3 = this.cellCm ** 3;
     const volumesCm3: Record<string, number> = {};
     MATERIAL_NAMES.forEach((name, i) => { volumesCm3[name] = s[STAT.MAT + i] * h3; });
-    const m = (k: keyof typeof Material) => s[STAT.MAT + Material[k]];
-    const solid = m('Celadonite') + m('Chalcedony') + m('OpalCT') + m('Quartz') + m('Calcite');
+    const matSum = (pred: (id: number) => boolean) => MATERIALS.reduce((a, d) => a + (pred(d.id) ? s[STAT.MAT + d.id] : 0), 0);
+    const solid = matSum((id) => isLayerMat(id) || isCrystalMat(id));
     let alive = 0, surviving = 0, exposed = 0, lenSum = 0, lenMax = 0, lenCount = 0;
     const crf = new Float32Array(crystals);
     const widths: number[] = [];
@@ -474,7 +476,7 @@ export class Simulation {
     const wall = s[STAT.WALL];
     const meanPerm = this.finalized ? sf[STAT.MEANPERM] : wall > 0 ? s[STAT.PERM] / 1024 / wall : 0;
     const sealed = this.finalized ? s[STAT.SEALED] === 1 : wall > 0 && meanPerm < this.params.sealThreshold;
-    const fluid = m('Fluid'), gas = m('Gas');
+    const fluid = matSum(isWaterMat), gas = matSum((id) => isVoidMat(id) && !isWaterMat(id));
     const enhydro = this.finalized && s[STAT.MODE] === 1;
     const comp = compositionAt(this.preset, this.params, this.time);
     return {

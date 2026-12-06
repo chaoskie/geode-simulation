@@ -41,6 +41,29 @@ What the renderer needs to draw calcite exactly (it draws calcite as cell surfac
 - Pulses can be irregular: `jitter` varies each period by a factor `1 + jitter * u` and `ampJitter` the off level, `u` in [-1, 1] from a fixed hash of (stage, pulse number), so a preset stays deterministic and the timeline texture and the kernels agree. Evenly spaced pulses made bands like contour lines.
 - A stage can carry an `oscillator`, a threshold-relaxation oscillator after Wang and Merino 1990 (autocatalytic crystallisation coupled to diffusion) and Heaney and Davis 1995 (depletion at the fibre tips switches growth off until the front fluid recovers): the front silica as a fraction `x` of the inflow relaxes to 1 at `ratePerKyr`; at `threshold` a burst drops it to `reset` (varied by `jitter` from burst to burst); the period `ln((1 - reset) / (1 - threshold)) / rate` is an outcome, not an input. It scales the supersaturation (`c_eq + (c_in - c_eq) * x / threshold`), so it never switches the regime by itself. This is a 0-D (lumped) version: the whole front oscillates in step, which gives wall-parallel bands. The rates are numerical. A period under about four steps is not resolved: one cell holds a single `born` time, but `born` is smooth across the lining and the renderer (and the band section of the check page) interpolates it, so bands finer than a cell show up.
 
+## Material classes (`MATERIALS` in `layout.ts`, `materials.ts`, issue 36)
+
+Kernels and shaders never test material ids against numbers or ranges. Each material has a row in `MATERIALS` (`id`, `name`, `cls`, `flags`; rows are indexed by id, at most `MAX_MATERIALS` = 32, tied to the histogram slots `STAT.MAT_WORDS` in the stats buffer) and a flag word:
+
+| flag | meaning | materials today |
+|---|---|---|
+| `SOLID` | blocks fluid, solid in the distance field and the lining thickness | 1 to 6 |
+| `WALL` | porous substrate: supplies fluid, quartz nucleates on it, wall normal | 1 to 4 |
+| `CRYSTAL` | faceted crystal, cells carry a crystal id, druse supply | 5, 6 |
+| `LAYER` | deposited lining, counted in the rim thickness | 2 to 4 |
+| `VOID` | fluid or gas space (crystal surface touching it is exposed) | 0, 7 |
+| `WATER` | void that is water | 0 |
+| `OUTSIDE` | beyond the nodule | 8 |
+| `BANDED` | layer coloured from the timeline by `born` (agate banding) | 3, 4 |
+
+`OUTSIDE` and `BANDED` are additions to the six flags of the roadmap: the distance field and the cavity checks need "outside" apart from "void", and the renderer needs "banded" apart from "layer" (celadonite is a layer with a flat colour). The host rock is "solid and neither layer nor crystal" (`isRockMat`).
+
+`materialWgsl()` turns the table into WGSL: a constant `M_<NAME>` per row (`M_FLUID`, `M_CELADONITE`, `M_OPALCT`, ...), `MAT_N`, `MAT_FLAGS` (`array<u32, 32>`, unused rows 0), one bit mask per flag (`MASK_SOLID`, ...; bit `m` is set when material `m` has the flag) and the helpers `isSolid(m)`, `isWall`, `isCrystalMat`, `isLayer`, `isVoid`, `isWater`, `isOutside`, `isBanded`, which take the material id (`cell & 255u`). The helpers are a shift and a mask on the constant (no table load) and are false for ids of 32 and up; `matFlags(m)` reads the table when the whole word is wanted. The sim header, `distanceField.ts`, the agate band stats shader in `renderer.ts` and the scene shader all include it, so the sim and the renderer cannot disagree about a class.
+
+Tests that stay by id are the ones that name one material on purpose: the producer of a cell (`growth` writes `M_CHALCEDONY`, `nucleate` writes `M_QUARTZ`), "quartz" in the nucleation test for secondary quartz, calcite spacing, `M_FLUID` for "is a cell the fluid carries silica in", and the per material look of the scene shader (`M_QUARTZ`, `M_CALCITE`, `M_CELADONITE`, `M_HOST`, `M_OPALCT`) until the mineral table (issue 39) moves the optics into data. `tests/materials.test.ts` checks the flags against the old range predicates for ids 0 to 8, the 32 limit, the generated WGSL, and scans the kernels, the scene shader and the distance field for a material variable compared with an integer literal.
+
+Adding a material: one row in `MATERIALS` (and `Material` for the id, appended from 9). Hash, render and the stats histogram need nothing else; a look for it is a scene shader change (until issue 39). The Blender builder `tools/blender/build_geode.py` still names materials by id (it reads the export, not the table).
+
 ## Time calibration (`calibration.ts`)
 
 Rimstidt and Barnes (1980): `log k- = -0.707 - 2598 / T`, `Ea = 49.8 kJ/mol`, `k-(25 C) = 3.8e-10`. formation.md states that the units of `k-` are uncertain, so absolute rates are anchored, not derived:
