@@ -11,9 +11,11 @@ export const quartzGeode: Preset = {
   provisional: true,
   end: 'drain',
   cavity: {
-    boxCm: 19,
-    nodule: { radiiCm: [8.2, 7.8, 8.2], bumpAmp: 0.06, bumpFreq: 2.5 },
-    cavity: { shape: 'ellipsoid', radiiCm: [5.4, 4.9, 5.4], floorLevel: -1, noiseAmp: 0.04, noiseFreq: 3 },
+    // a weathered-out geode: only a thin rind (presets.md section 5 gives a 2 to 5 mm chalcedony rind) remains outside the
+    // lining, not a slab of host mudstone
+    boxCm: 15,
+    nodule: { radiiCm: [6.4, 6.0, 6.4], bumpAmp: 0.06, bumpFreq: 2.5 },
+    cavity: { shape: 'ellipsoid', radiiCm: [5.6, 5.1, 5.6], floorLevel: -1, noiseAmp: 0.04, noiseFreq: 3 },
   },
   stages: [
     stage({
