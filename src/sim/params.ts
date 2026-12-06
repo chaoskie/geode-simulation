@@ -12,8 +12,12 @@
 //   face rate ratios      -> `rateR`, `rateZ` (m is 1 by definition)
 //   c-axis anisotropy A   -> `caxisAnisotropy`
 //   nucleation density    -> `nucleationDensity` (per cell and cell of growth, see docs/sim-model.md)
-//   supply pulses, band period -> preset stage `pulse` (periodYears, duty, low)
-//   gravity layering      -> `gravityLayering`, `gravityThreshold`
+//   sugary quartz         -> `secondaryNucleation`, `secondarySqz`, `secondaryConeDeg` (nuclei on crystal surfaces)
+//   late calcite          -> `calciteNucleation`, `calciteSpacingCm`, stage `calciteHabit`
+//   druse permeability    -> `druseTransmission`
+//   regime blending       -> `regimeBlend`
+//   supply pulses, band period -> preset stage `pulse` (periodYears, duty, low, jitter) and `oscillator` (fine bands)
+//   gravity layering      -> `gravityLayering`, `gravityThreshold`, `gravityRamp`
 //   cavity size and shape -> preset `cavity` spec
 //   Fe, Al in quartz      -> preset stage tracks, plus `feScale`, `alScale`
 //   irradiation dose      -> `irradiationDose` (stored per crystal for the renderer)
