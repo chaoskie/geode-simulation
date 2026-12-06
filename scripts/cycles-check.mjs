@@ -2,7 +2,8 @@
 // Cycles frame presented the web's way (-webtm.png). The state is loaded with `?import=`, the inverse of exportState(),
 // so a later simulation change does not move the geometry. docs/blender-reference.md, hillclimb/log-look.md "Cycles match".
 //
-//   node scripts/cycles-check.mjs [--preset parana-amethyst,moroccan-agate] [--tag name] [--size 1280x720] [--port 5243]
+//   node scripts/cycles-check.mjs [--preset parana-amethyst,moroccan-agate] [--tag name] [--size 1280x720] [--set sparkle:0.5,exposure:1.2] [--port 5243]
+//   --set overrides numeric look knobs after the look stored in the export
 //
 // Reads hillclimb/runs/export/<preset>-seed1/ and hillclimb/runs/blender/<preset>[-<size>]-webtm.png, writes
 // hillclimb/runs/cycles/<tag>/<preset>-<size>.png, prints the compare.mjs distance and the frame time (gpuMs).
@@ -20,6 +21,7 @@ const presets = opt('preset', 'parana-amethyst,moroccan-agate').split(',');
 const tag = opt('tag', 'latest');
 const sizeArg = opt('size', '1280x720');
 const [W, H] = sizeArg.split('x').map(Number);
+const setQ = opt('set', '') ? `&set=${opt('set', '')}` : '';
 const PORT = Number(opt('port', 5243));
 const outDir = join(root, 'hillclimb', 'runs', 'cycles', tag);
 mkdirSync(outDir, { recursive: true });
@@ -39,7 +41,7 @@ try {
     const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
     page.on('console', (m) => { if (m.type() === 'error') { console.log(`[${preset}] console error: ${m.text()}`); failed = true; } });
     page.on('pageerror', (e) => { console.log(`[${preset}] page error: ${e.message}`); failed = true; });
-    await page.goto(`http://127.0.0.1:${PORT}/?import=${preset}-seed1&offscreen=1&scale=1`);
+    await page.goto(`http://127.0.0.1:${PORT}/?import=${preset}-seed1&offscreen=1&scale=1${setQ}`);
     await page.waitForFunction(() => window.__geode, null, { timeout: 20 * 60_000 });
     await page.evaluate(() => window.__geode.ready);
     await page.evaluate(() => window.__geode.renderNow());

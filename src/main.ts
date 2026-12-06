@@ -192,7 +192,13 @@ async function boot() {
     app.sim?.dispose(); app.sim = null;
     app.state = uploadExport(gpu.device, manifest, arrays, ++app.version);
     app.variant = manifest.variant ?? manifest.preset ?? 'parana';
-    renderer.setLook(lookFromExport(manifest, baseLookFor(manifest)));
+    // ?set=sparkle:0.5,exposure:1.2 overrides numeric look knobs after the exported look (look tuning against a Cycles frame)
+    const look = lookFromExport(manifest, baseLookFor(manifest));
+    for (const kv of (q.get('set') ?? '').split(',').filter(Boolean)) {
+      const [k, v] = kv.split(':');
+      if (k in look && typeof look[k as keyof typeof look] === 'number') (look as unknown as Record<string, number>)[k] = Number(v);
+    }
+    renderer.setLook(look);
     renderer.setState(app.state);
     if (manifest.cut) crack(manifest.cut.plane, manifest.cut.style, manifest.cut.open, { water: manifest.cut.water });
     else crack(null);
