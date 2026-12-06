@@ -42,10 +42,9 @@ export function groupedParams(): { category: Category; params: ParamDef[] }[] {
 
 export type ApplyKind = 'regrow' | 'live' | 'inert';
 
-/** `live`: takes effect at once. `inert`: stored but not drawn yet. Everything else needs a new growth run. */
+/** `live`: takes effect at once. `inert`: stored but not drawn yet (none now). Everything else needs a new growth run. */
 export function applyKind(key: string): ApplyKind {
-  if (key === 'yearsPerSecond') return 'live';
-  if (key === 'heatTreatmentC') return 'inert';
+  if (key === 'yearsPerSecond' || key === 'heatTreatmentC') return 'live';
   return 'regrow';
 }
 
@@ -167,6 +166,7 @@ export interface DialDef {
 export const DIALS: DialDef[] = [
   { id: 'temperature', label: 'Temperature offset', hint: 'Warmer fluid grows faster and dissolves more silica.', kind: 'param', key: 'temperatureOffsetC', unit: '°C', step: 0.5 },
   { id: 'silica', label: 'Silica supply', hint: 'More silica means more bands and a faster fill.', kind: 'param', key: 'silicaScale', unit: 'x', step: 0.05 },
+  { id: 'heat', label: 'Heat treatment', hint: 'Heat the finished stone: amethyst pales near 400 °C, goes green or yellow above 420 °C. Applies at once.', kind: 'param', key: 'heatTreatmentC', unit: '°C', step: 5 },
   { id: 'iron', label: 'Iron', hint: 'Iron in the quartz gives amethyst its violet.', kind: 'param', key: 'feScale', unit: 'x', step: 0.05 },
   { id: 'pulses', label: 'Fluid pulses', hint: 'Each pulse of fresh fluid lays down one band.', kind: 'pulses', unit: 'x', step: 0.25 },
   { id: 'cavity', label: 'Cavity size', hint: 'A bigger hollow leaves a thinner wall.', kind: 'cavity', unit: 'x', step: 0.05 },

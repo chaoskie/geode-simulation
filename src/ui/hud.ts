@@ -89,7 +89,7 @@ export function buildHud(on: HudHandlers): Hud {
     return row;
   });
   const regrowBtn = h('button', { class: 'btn primary wide', type: 'button', text: 'Regrow', on: { click: () => on.onRegrow() } });
-  const dialsNote = h('p', { class: 'dial-note', text: 'Changes apply when you regrow: the geode grows again from the start.' });
+  const dialsNote = h('p', { class: 'dial-note', text: 'Changes apply when you regrow: the geode grows again from the start. Heat treatment shows at once.' });
   const dialsBody = h('div', { class: 'dials-body' }, ...dialRows, dialsNote, regrowBtn);
   const dials = h('details', { class: 'dials panel', open: true },
     h('summary', {}, h('span', { text: 'Dials' }), h('span', { class: 'sum-hint', text: 'for this locality' })),
@@ -267,6 +267,7 @@ export function buildHud(on: HudHandlers): Hud {
 function dialText(def: DialDef, preset: Preset, v: number): string {
   const r = dialRange(def, preset);
   if (def.kind === 'pulses') return hasPulses(preset) ? (v === 0 ? 'none' : `about ${plural(pulseCount(preset, v), 'pulse')}`) : 'no pulses here';
+  if (def.id === 'heat') return v <= 0 ? 'off' : `${Math.round(v)} °C`;
   if (def.id === 'temperature') return `${v > 0 ? '+' : ''}${trim(v, 1)} °C`;
   if (def.id === 'seeds') return `${formatValue(v, r.min, r.max)} per cell`;
   return `x${trim(v, 2)}`;

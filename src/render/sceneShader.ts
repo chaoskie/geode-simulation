@@ -2,7 +2,7 @@
 // Units: cells, grid centred at the origin ("local" = the frame of one half before it is moved by the book opening).
 import { crystalShapeWgsl } from '../sim/crystalShape';
 
-export const UNIFORM_VEC4S = 33;
+export const UNIFORM_VEC4S = 36;
 
 export function sceneWgsl(): string {
   return /* wgsl */ `
@@ -27,6 +27,8 @@ struct Uniforms {
   calcB: vec4f,    // calcite milkiness (cleavage and inclusion scatter), amethyst iron ramp lo and hi, unused
   water: vec4f,    // dynamic water (0 baked in the cells, 1 a horizontal surface), level whole, level half A, level half B (world height, cells)
   tilt0: vec4f, tilt1: vec4f, tilt2: vec4f,   // rows of the world to model rotation of a tilted geode (identity when upright)
+  heat0: vec4f,   // heat treatment (src/render/heat.ts): amethyst left, smoky left, citrine, prasiolite
+  heat1: vec4f, heat2: vec4f,   // citrine and prasiolite absorption per cm per unit of amethyst absorption (rgb)
 }
 @group(0) @binding(0) var<uniform> U: Uniforms;
 @group(0) @binding(1) var<storage, read> cells: array<u32>;
@@ -297,7 +299,10 @@ fn calciteSigma(cid: u32) -> vec3f { return U.calcA.rgb * (0.7 + 0.6 * h33(vec3f
 fn quartzSigmaFe(cid: u32, fe: f32, sector: f32) -> vec3f {
   let chem = bitcast<u32>(cr[cid * 16u + 12u]);
   let al = f32((chem >> 8u) & 255u) / 255.0; let dose = f32(chem >> 24u) / 255.0;
-  return U.amethyst.rgb * (amethystFe(fe) * sector * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
+  // heat treatment (heat.ts): the violet and the smoky fade, and the Fe the amethyst had turns the stone yellow or green
+  let am = amethystFe(fe) * sector * dose * U.amethyst.w;
+  return U.amethyst.rgb * (am * U.heat0.x) + U.smoky.rgb * (al * dose * U.smoky.w * U.heat0.y)
+    + (U.heat1.rgb * U.heat0.z + U.heat2.rgb * U.heat0.w) * am;
 }
 // family of the facet that bounds a point of a quartz crystal (the face with the highest gauge), for sectorStrength
 fn crystalFamilyAt(cid: u32, p: vec3f) -> u32 {
