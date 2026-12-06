@@ -172,7 +172,7 @@ async function boot() {
         const sim = app.sim ? await app.sim.metrics() : null;
         return {
           sim,
-          frameMs: t.meanMs, frameMedianMs: t.medianMs, frameP95Ms: t.p95Ms,
+          frameMs: t.meanMs, frameMedianMs: t.medianMs, frameP95Ms: t.p95Ms, frameMinMs: t.minMs,
           canvas: [canvas.width, canvas.height], scale: renderer.scale,
           distanceFieldBuilds: renderer.dfBuilds, grid: app.state?.grid, variant: app.variant,
         };

@@ -1,12 +1,12 @@
 // Headless GPU render check (offscreen frames read back from the GPU, because headless Chrome loses the device on the
 // canvas swap chain here): captures each test volume in three views (exterior, sawn cut face, cracked halves) to
-// hillclimb/runs/render/ (gitignored) and prints frame timings. Starts `npx vite` on port 5199 unless one is running.
+// hillclimb/runs/render/ (gitignored) and prints frame timings. Starts vite on port 5199 unless one is running.
 //
 //   node scripts/render-check.mjs [--only parana] [--preset parana-amethyst,moroccan-agate] [--views exterior,cut-face,halves]
 //                                 [--scale 0.5] [--size 1920x1080] [--water] [--tag name]
 // Test volumes by default; --preset runs the real simulation to the end of its timeline first.
 import { chromium } from 'playwright';
-import { spawn } from 'node:child_process';
+import { createServer } from 'vite';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -30,13 +30,11 @@ const url = `http://localhost:${PORT}`;
 
 async function up() { try { return (await fetch(url)).ok; } catch { return false; } }
 
-let vite = null;
-// npx starts vite as a grandchild, so kill the whole process group
-const killVite = () => { try { if (vite) process.kill(-vite.pid); } catch { /* already gone */ } };
+// Start vite in this process (a spawned `npx vite` leaks its grandchild) unless a dev server is already running.
+let server = null;
 if (!(await up())) {
-  vite = spawn('npx', ['vite', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore', detached: true });
-  for (let i = 0; i < 60 && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
-  if (!(await up())) { killVite(); throw new Error('vite did not start'); }
+  server = await createServer({ root, logLevel: 'error', server: { port: PORT, strictPort: true } });
+  await server.listen();
 }
 
 const browser = await chromium.launch({
@@ -69,12 +67,12 @@ try {
       const dataUrl = await page.evaluate(() => window.__geode.screenshot());
       writeFileSync(file, Buffer.from(dataUrl.split(',')[1], 'base64'));
       const m = await page.evaluate(() => window.__geode.metrics(20));
-      console.log(`${variant}${water ? '+water' : ''} ${view.padEnd(10)} ${m.canvas.join('x')} scale ${m.scale}: frame mean ${m.frameMs.toFixed(2)} ms, median ${m.frameMedianMs.toFixed(2)} ms, p95 ${m.frameP95Ms.toFixed(2)} ms -> ${file}`);
+      console.log(`${variant}${water ? '+water' : ''} ${view.padEnd(10)} ${m.canvas.join('x')} scale ${m.scale}: frame mean ${m.frameMs.toFixed(2)} ms, median ${m.frameMedianMs.toFixed(2)} ms, p95 ${m.frameP95Ms.toFixed(2)} ms, min ${m.frameMinMs.toFixed(2)} ms -> ${file}`);
     }
     await page.close();
   }
 } finally {
   await browser.close();
-  killVite();
+  await server?.close();
 }
 if (failed) process.exitCode = 1;
