@@ -137,3 +137,42 @@ Harness unchanged (`look.mjs`, seed 1, the same photos). The baseline is the bra
 No preset got worse. Moroccan and quartz presets grow no calcite, so their scores are identical. The parana druse view improved from 0.436 to 0.418 on ref-23. Renders (local, gitignored): `hillclimb/runs/look/c19base/` (before), `hillclimb/runs/look/c19b/` (after); the druse view is `parana-amethyst-druse.png`.
 
 Still open: some calcite cells at the druse floor are still grey cell surfaces (polyhedron smaller than the blur); calcite is still more grey-beige than the honey of ref-23 where it sits next to amethyst (the transmitted view shows the dark neighbours); no birefringent ghost.
+
+## Cycle 20 onward: re-tune after the model upgrade
+
+Harness unchanged (`look.mjs`, seed 1). Render-side knobs in `src/render/look.ts` only, inside their documented bounds; `src/sim` untouched. Baseline measured before the first edit: 0.2965 / 0.3731 / 0.3071 (same as cycle 19b). Rule: the target preset improves and no other preset gets worse by more than 2 %. Each step was also looked at by eye against the photos. The judge for this cycle was one reviewer looking at the renders and photos side by side (paired, before vs after, order not known from the file names); it scored by comparison, not with the numeric rubric.
+
+| step | change | distance parana / morocco / quartz | result |
+|---|---|---|---|
+| base | head | 0.2965 / 0.3731 / 0.3071 | |
+| a1 | parana calcite whiter: sigma 0.01, 0.03, 0.1, milk 0.6 | 0.2984 (+0.6 %) | rejected (distance; it did look closer to the white calcite of ref-23, so worth revisiting if the metric changes) |
+| a2 | parana saturation 1.25 / 1.0 | 0.3005 / 0.2969 | rejected (distance) |
+| a3 | parana amethyst gain 16 / 9 | 0.2989 / 0.2916 | 9 better |
+| a4 | parana crystal milk 0.15 | 0.2887 | better |
+| a5 | gain 9 + milk 0.15 / gain 7 + milk 0.08 / gain 7 + milk 0.15 | 0.2847 / 0.2787 / 0.2789 | milk 0.08 made near-black cores (less like ref-01), so gain 7 + milk 0.15 |
+| **20a** | parana gain 12 -> 7, crystal milk 0.3 -> 0.15 | **0.2789 (-5.9 %)** / 0.3731 / 0.3071 | kept |
+| m1 | morocco agate depth 1.0 | 0.3741 | rejected |
+| m2 | morocco silica clear / milky thresholds | no change | the thresholds are replaced by the born-time histogram since cycle 4, so the knobs do nothing |
+| m3 | morocco sparkle 3.0 | no change | cut face has no facets |
+| m4 | morocco saturation 1.35 / 0.95 / 1.18 | 0.4024 / 0.3983 / 0.3839 | rejected, 1.12 is a sharp optimum |
+| m5 | morocco band clear 0.5, 0.55, 0.68; band milky 0.8, 0.78, 0.74 | 0.3740 / 0.3726 | no gain |
+| m6 | morocco exposure 0.8 / 1.2 / 1.3 / 1.5 / 2.0 | 0.3757 / 0.3718 / 0.3713 / 0.3685 / 0.3596 | rejected: the score follows the brightness of the large rind; at 2.0 the bands wash out to pastel and the picture is further from ref-31 and ref-12 |
+| m7 | morocco exterior and host brighter | 0.3838 | rejected |
+| q1 | quartz crystal milk 0.4 / exposure 1.3 / sparkle 3.0 | 0.3038 / 0.3083 / 0.3078 | milk kept |
+| q2 | quartz milk 0.4 + saturation 0.95 | 0.2967 | superseded |
+| **20b** | quartz milk 0.3 -> 0.4, host 0.2, 0.135, 0.09 -> 0.18, 0.15, 0.09 (olive-tan) | 0.2789 / 0.3731 / **0.2496 (-18.7 %)** | kept: the rind now has the olive-tan of ref-16 instead of brown; crystals whiter |
+| q3 | quartz host 0.16, 0.15, 0.08; saturation 0.95 | 0.2491 / 0.2511 | no real change |
+| **20c** | parana sparkle 1.8 -> 3.0, morocco agate depth 0.5 -> 0.25 cm | 0.2757 (-1.1 %) / 0.3711 (-0.5 %) / 0.2496 | kept (small; renders look the same for parana, morocco bands a little darker and crisper) |
+
+Final: 0.2757 / 0.3711 / 0.2496 against the baseline 0.2965 (-7.0 %) / 0.3731 (-0.5 %) / 0.3071 (-18.7 %). Renders (local, gitignored): before `hillclimb/runs/look/c20base/`, after `hillclimb/runs/look/c20final/`.
+
+Paired judge verdicts (before vs after, per preset): parana-amethyst after slightly better (crystals a little more translucent, but darker cores; close to a tie); moroccan-agate after slightly better (agate bands a little darker, more contrast); quartz-geode after clearly better (olive-tan rind like ref-16, whiter crystals).
+
+Knobs moved: parana `amethystGain` 12 -> 7 (bound 4 to 20), `crystalMilk` 0.3 -> 0.15 (0.05 to 0.4), `sparkle` 1.8 -> 3.0 (0.5 to 3); quartz `crystalMilk` 0.3 -> 0.4, `host` olive-tan; morocco `agateDepthCm` 0.5 -> 0.25.
+
+Findings:
+- The blotchy lavender patches on the druse floor are not a shading term. They are unclaimed or small quartz cells drawn as flat cell surfaces, coloured by the timeline iron ramp (9 to 21 ppm) at their `born` time, so a cell at the edge of the ramp is half violet. Fixing it needs per-crystal zoning or larger floor crystals from the simulation.
+- The dark violet of ref-01 and ref-11 is not reachable by gain: a higher gain gave blacker cores and a worse score. The reference crystals are bright violet with sparkle; ours are dark with large flat facets.
+- Moroccan: the cavity is nearly filled and the bands are even, thin contours, so no look knob helps; the look knobs left (saturation, exposure) trade the rind against the bands.
+- Parana calcite still reads tan against the white calcite of ref-23; the white variant (a1) looks closer but scores 0.6 % worse.
+- Needs sim work: the Moroccan open cavity, irregular band geometry and band thickness (ref-12, ref-31), crystal size distribution with a dense carpet of small points (ref-23), violet zoning to the base.
