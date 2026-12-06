@@ -827,42 +827,41 @@ fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit,
   let wallRad = vec3f(1.0, 0.97, 1.0) * wallE;
   let neigh = wallRad * 0.15 * exp(-sigma * 0.25);
   let pg = p + U.grid.x * 0.5;
+  // One trace at the mean index (the green one) with the absorption of all three channels: dispersion between 450 and 650 nm
+  // is a 0.5 % change of the index and was invisible in the Cycles comparison (docs/blender-reference.md item 6), and one
+  // trace is a third of the cost of three.
+  let ior = select(NQ.y, U.calcA.w, kind != 0u);
+  let Fc = fresnelDiel(cosI, nMed / ior);
+  let rt = refract(rd, nH, nMed / ior);
+  var dir = quatRotateInv(q, rt);
+  var pos = quatRotateInv(q, pg - seed);
+  var T = vec3f(1.0 - Fc);
   var trans = vec3f(0.0);
-  for (var c = 0; c < 3; c++) {
-    let ior = select(NQ[c], U.calcA.w + DISP_CAL[c], kind != 0u);
-    let Fc = fresnelDiel(cosI, nMed / ior);
-    let rt = refract(rd, nH, nMed / ior);
-    var dir = quatRotateInv(q, rt);
-    var pos = quatRotateInv(q, pg - seed);
-    var T = 1.0 - Fc;
-    var rad = 0.0;
-    for (var seg = 0; seg < 3; seg++) {
-      let r = crystalRayN(kind, pos + dir * 0.004, dir, sizes);
-      if (!(r.x < r.y) || r.y <= 0.0) { break; }
-      let path = r.y + 0.004;
-      T *= exp(-sigma[c] * path * cmCell);
-      let face = u32(r.w);
-      let nE = crystalFaceNormal(kind, face);
-      let cosT = clamp(dot(dir, nE), 0.0, 1.0);
-      let Fi = fresnelDiel(cosT, ior / nMed);
-      let xpos = pos + dir * r.y;
-      if (Fi < 0.999) {
-        let outC = refract(dir, -nE, ior / nMed);
-        var far = wallRad * 0.3;
-        if (kind != 0u || face != 12u) {
-          let xw = quatRotate(q, xpos) + seed - U.grid.x * 0.5;
-          let ow = quatRotate(q, outC);
-          let v = visFar(xw, ow);
-          far = envW(toWorld(ow), 0.12) * v * 0.9 + neigh * (1.0 - v);
-        }
-        rad += T * (1.0 - Fi) * far[c];
+  for (var seg = 0; seg < 3; seg++) {
+    let r = crystalRayN(kind, pos + dir * 0.004, dir, sizes);
+    if (!(r.x < r.y) || r.y <= 0.0) { break; }
+    let path = r.y + 0.004;
+    T *= exp(-sigma * path * cmCell);
+    let face = u32(r.w);
+    let nE = crystalFaceNormal(kind, face);
+    let cosT = clamp(dot(dir, nE), 0.0, 1.0);
+    let Fi = fresnelDiel(cosT, ior / nMed);
+    let xpos = pos + dir * r.y;
+    if (Fi < 0.999) {
+      let outC = refract(dir, -nE, ior / nMed);
+      var far = wallRad * 0.3;
+      if (kind != 0u || face != 12u) {
+        let xw = quatRotate(q, xpos) + seed - U.grid.x * 0.5;
+        let ow = quatRotate(q, outC);
+        let v = visFar(xw, ow);
+        far = envW(toWorld(ow), 0.12) * v * 0.9 + neigh * (1.0 - v);
       }
-      T *= Fi;
-      if (T < 0.01) { break; }
-      dir = reflect(dir, nE);
-      pos = xpos;
+      trans += T * (1.0 - Fi) * far;
     }
-    trans[c] = rad;
+    T *= Fi;
+    if (max(T.x, max(T.y, T.z)) < 0.01) { break; }
+    dir = reflect(dir, nE);
+    pos = xpos;
   }
   return trans;
 }
