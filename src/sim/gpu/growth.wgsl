@@ -62,6 +62,31 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
   }
   if (nSolid == 0u) { return; }
 
+  // Carbonate fringe: a fluid cell that touches a wall (host, lining or fringe, not a crystal face) lays down fibrous calcite like a
+  // layer. Rate velC * calciteDrive * sqrt(wall neighbours): the driving force is the stage's calcite track (relative supersaturation),
+  // so the cell fills at the carbonate rate with no transport of Ca and no depletion (the track is the supply, docs/sim-model.md).
+  // The fringe takes the cell before the silica regimes (a stage that wants both lists only calciteFringe's phase first).
+  if ((u.phases & PH_FRINGE) != 0u && u.calciteDrive > 0.0) {
+    var nWall = 0u;
+    for (var k = 0u; k < 6u; k++) {
+      let q = p + NB6[k];
+      if (inBounds(q) && isWall(mat(cell[ilin(q)]))) { nWall++; }
+    }
+    if (nWall > 0u) {
+      let r = min(u.velC * u.calciteDrive * sqrt(f32(nWall)), 0.5);
+      let before = fillb[i];
+      if (before + r >= 1.0) {
+        delta[i] = packCell(M_FIBROUSCALCITE, 0u);
+        born[i] = u.time + u.dt * clamp((1.0 - before) / max(r, 1e-9), 0.0, 1.0);
+        thick[i] = newThick(p, false);
+        fillb[i] = 1.0;
+      } else {
+        fillb[i] = before + r;
+      }
+      return;
+    }
+  }
+
   var cc = conc[i];
   let layAllowed = (u.phases & (PH_CEL | PH_CHAL | PH_OPAL)) != 0u;
   let lay = layAllowed && chooseLayer(i, cc);

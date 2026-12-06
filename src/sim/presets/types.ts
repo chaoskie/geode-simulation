@@ -8,10 +8,13 @@ export type { CrackSpec } from '../cavity';
 
 export type CalciteHabit = 'rhombohedron' | 'scalenohedron';
 
-export type PhaseName = 'celadonite' | 'chalcedony' | 'opal' | 'quartz' | 'calcite';
+/** Where calcite crystals may nucleate: only on quartz (today's behaviour), or also on wall and fringe surfaces. */
+export type CalciteSubstrate = 'quartz' | 'wall';
+
+export type PhaseName = 'celadonite' | 'chalcedony' | 'opal' | 'quartz' | 'calcite' | 'calciteFringe';
 
 /** Bit flags handed to the kernels. */
-export const PHASE_BIT: Record<PhaseName, number> = { celadonite: 1, chalcedony: 2, opal: 4, quartz: 8, calcite: 16 };
+export const PHASE_BIT: Record<PhaseName, number> = { celadonite: 1, chalcedony: 2, opal: 4, quartz: 8, calcite: 16, calciteFringe: 32 };
 
 /** A piecewise-linear track over a stage: points are [fraction of stage 0..1, value]. */
 export interface Track {
@@ -83,6 +86,12 @@ export interface Stage {
   calcite: Track;
   /** Habit of calcite growing in this stage (default rhombohedron). Source: presets.md stage notes. */
   calciteHabit?: CalciteHabit;
+  /**
+   * Substrate of the calcite crystals of this stage (default 'quartz': late calcite on quartz only). With 'wall' they also seed on
+   * host, lining and fibrous calcite surfaces, and grow at the carbonate rate (calciteRateScale, calciteEaKJ) instead of the quartz rate.
+   * Source: Hendry2006 (sparry calcite fills the crack on the fringe), presets.md section 8.
+   */
+  calciteSubstrate?: CalciteSubstrate;
   pulse?: Pulse;
   /** Fine self-organised oscillation on top of the pulses (see Oscillator). */
   oscillator?: Oscillator;

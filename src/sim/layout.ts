@@ -11,6 +11,7 @@ export const Material = {
   Calcite: 6,
   Gas: 7,
   Outside: 8,
+  FibrousCalcite: 9,
 } as const;
 export type MaterialId = (typeof Material)[keyof typeof Material];
 
@@ -51,6 +52,9 @@ export const MATERIALS: readonly MaterialDef[] = [
   { id: Material.Calcite, name: 'Calcite', cls: 'crystal', flags: SOLID | CRYSTAL },
   { id: Material.Gas, name: 'Gas', cls: 'void', flags: VOID },
   { id: Material.Outside, name: 'Outside', cls: 'outside', flags: OUTSIDE },
+  // Brown fibrous calcite fringe (septarian, docs/sim-model.md "Carbonate layer"). A layer like chalcedony and a wall (fluid is supplied
+  // through it, crystals may nucleate on it), but not BANDED: it has one colour of its own, not the agate colours read from the timeline.
+  { id: Material.FibrousCalcite, name: 'FibrousCalcite', cls: 'layer', flags: SOLID | WALL | LAYER },
 ];
 /** Flag word of a material id (0 for an id outside the table). */
 export const matFlags = (m: number) => MATERIALS[m]?.flags ?? 0;

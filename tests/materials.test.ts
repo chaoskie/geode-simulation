@@ -50,7 +50,7 @@ describe('material table', () => {
     }
   });
   it('has no flags for an id outside the table', () => {
-    expect(matFlags(9)).toBe(0);
+    expect(matFlags(MATERIALS.length)).toBe(0);
     expect(matFlags(255)).toBe(0);
   });
   it('gives every flag combination a consistent class', () => {

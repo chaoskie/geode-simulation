@@ -22,7 +22,7 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
   if (cntGrow == 0u) { return; }   // not growing: the iron record (word 14) stays as it is
   let mean = f32(sum) / 16.0 / f32(cntGrow);
   let gf = select(1.0, growthFactor(id), cry[b + 3u] == 0u);   // per-crystal rate factor (quartz only, see common.wgsl)
-  let dm = min(u.velQ * mean / REF_DRIVE * gf, 0.4);
+  let dm = min(select(u.velQ, u.velCal, cry[b + 3u] >= 1u) * mean / REF_DRIVE * gf, 0.4);
   let m0 = bitcast<f32>(cry[b + 8u]);
   let m = min(m0 + dm, 90.0);
   // iron record: the layers laid down this step carry the Fe of the fluid now (u.chem low byte). `mean` weights every layer by the

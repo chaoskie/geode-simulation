@@ -15,6 +15,7 @@ const PH_CHAL: u32 = 2u;
 const PH_OPAL: u32 = 4u;
 const PH_QUARTZ: u32 = 8u;
 const PH_CALCITE: u32 = 16u;
+const PH_FRINGE: u32 = 32u;
 
 const NB6 = array<vec3i, 6>(vec3i(1, 0, 0), vec3i(-1, 0, 0), vec3i(0, 1, 0), vec3i(0, -1, 0), vec3i(0, 0, 1), vec3i(0, 0, -1));
 
