@@ -46,7 +46,7 @@ export const paranaAmethyst: Preset = {
     }),
     stage({
       name: 'quartz and amethyst',
-      durationYears: 1_000_000,
+      durationYears: 350_000,
       durationSrc: DUR,
       phases: ['quartz'],
       // 40 to 80 °C with pulses of rising fluid to 80 to 90 °C (Gilg2014)
@@ -65,7 +65,7 @@ export const paranaAmethyst: Preset = {
       phases: ['calcite'],
       temperatureC: ramp(43, 32, 'Gilg2014 (below 45 °C)'),
       silicaPpm: flat(30, 'sim choice'),
-      calcite: flat(1.0, 'Gilg2014'),
+      calcite: flat(0.15, 'Gilg2014'),
       redox: flat(0.8, 'Gilg2014'),
     }),
   ],

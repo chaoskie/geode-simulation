@@ -3,7 +3,7 @@
 // Query: ?preset=id&n=128&seed=1&snap=0.4,0.7 (optional intermediate snapshots as fractions of the timeline).
 
 import { initGpu } from '../gpu';
-import { CELL_CRYSTAL_SHIFT, CHEM_FE_MAX_PPM, Material, MAX_CRYSTALS, CRYSTAL_BYTES } from './layout';
+import { CELL_CRYSTAL_SHIFT, Material } from './layout';
 import { getPreset, type Preset } from './presets';
 import { compositionAt } from './timeline';
 import { readBuffer, Simulation, type SimMetrics } from './simulation';
@@ -40,25 +40,18 @@ interface Snapshot {
   n: number;
   cell: Uint32Array;
   born: Float32Array;
-  feByte: Uint8Array;
   total: number;
   centre: [number, number, number];
   preset: Preset;
   bandAt: (born: number) => RGB;
+  feAt: (born: number) => number;
 }
 
 async function snapshot(sim: Simulation): Promise<Snapshot> {
   const n = sim.grid.n;
   const dev = sim.device;
   const st = sim.state;
-  const [cell, born, cr] = await Promise.all([
-    readBuffer(dev, st.cell, n ** 3 * 4),
-    readBuffer(dev, st.born, n ** 3 * 4),
-    readBuffer(dev, st.crystals, MAX_CRYSTALS * CRYSTAL_BYTES),
-  ]);
-  const crw = new Uint32Array(cr);
-  const feByte = new Uint8Array(MAX_CRYSTALS);
-  for (let i = 0; i < MAX_CRYSTALS; i++) feByte[i] = crw[i * 16 + 12] & 0xff;
+  const [cell, born] = await Promise.all([readBuffer(dev, st.cell, n ** 3 * 4), readBuffer(dev, st.born, n ** 3 * 4)]);
   const params = sim.params;
   // band colour from the recorded fluid composition at the time the cell formed: pigment reddens, weak supply darkens
   const bandAt = (b: number): RGB => {
@@ -67,7 +60,7 @@ async function snapshot(sim: Simulation): Promise<Snapshot> {
     const pig = c.pigment;
     return [(200 + 55 * pig) * k, (205 - 120 * pig) * k, (215 - 150 * pig) * k];
   };
-  return { n, cell: new Uint32Array(cell), born: new Float32Array(born), feByte, total: sim.totalYears, centre: sim.cavity.centreCells, preset: sim.preset, bandAt };
+  return { n, cell: new Uint32Array(cell), born: new Float32Array(born), total: sim.totalYears, centre: sim.cavity.centreCells, preset: sim.preset, bandAt, feAt: (b: number) => compositionAt(sim.preset, params, b).fePpm };
 }
 
 type Mode = 'material' | 'born' | 'band' | 'crystal';
@@ -78,9 +71,9 @@ function colour(s: Snapshot, i: number, mode: Mode): RGB {
   const id = c >>> CELL_CRYSTAL_SHIFT;
   const base = MATERIAL_RGB[m] ?? [255, 0, 255];
   if (mode === 'material') {
-    if ((m === Material.Quartz) && id) {
-      const fe = s.feByte[id] / 255 * CHEM_FE_MAX_PPM;
-      if (fe > 20) return [170, 120, 220]; // amethyst
+    if (m === Material.Quartz && id && s.born[i] >= 0) {
+      // amethyst where the fluid carried more than about 20 ppm Fe when the cell formed (the renderer reads the timeline the same way)
+      if (s.feAt(s.born[i]) > 20) return [170, 120, 220];
     }
     return base;
   }
@@ -179,6 +172,16 @@ function shellCrystalCounts(s: Snapshot, cellCm: number): { rCm: number; crystal
   return bins.map((set, b) => ({ rCm: b + 0.5, crystals: set ? set.size : 0 })).filter((e) => e.crystals > 0);
 }
 
+function fnv(s: Snapshot): string {
+  let h = 0x811c9dc5;
+  const bornBits = new Uint32Array(s.born.buffer, s.born.byteOffset, s.born.length);
+  for (let i = 0; i < s.cell.length; i++) {
+    h = Math.imul(h ^ s.cell[i], 0x01000193) >>> 0;
+    h = Math.imul(h ^ bornBits[i], 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
 export interface CheckResult {
   preset: string;
   n: number;
@@ -188,6 +191,9 @@ export interface CheckResult {
   steps: number;
   msPerStep: number;
   shells: { rCm: number; crystals: number }[];
+  stageLog: string[];
+  /** FNV-1a hash of the final cell and born buffers, for determinism checks. */
+  hash: string;
   images: Record<string, string>;
   error?: string;
 }
@@ -216,27 +222,42 @@ async function main() {
     const t0 = performance.now();
     const chunk = 50;
     let nextSnap = 0;
-    while (!sim.done) {
-      sim.step(chunk);
-      await sim.idle();
-      while (nextSnap < snaps.length && sim.time >= snaps[nextSnap] * sim.totalYears) {
-        const tag = `t${Math.round(snaps[nextSnap] * 100)}`;
-        const sn = await snapshot(sim);
-        images[tag] = montage(sn, 3);
-        images[tag + '-zoom'] = zoomPanel(sn);
+    const stageLog: string[] = [];
+    // step to each stage boundary exactly, then to the end, taking metrics and optional snapshots on the way
+    const bounds: number[] = [];
+    let acc = 0;
+    for (const st of preset.stages) { acc += st.durationYears; bounds.push(Math.min(sim.totalSteps, Math.ceil(acc / sim.yearsPerStep))); }
+    for (let si = 0; si < bounds.length; si++) {
+      while (sim.stepCount < bounds[si]) {
+        const next = Math.min(bounds[si], sim.stepCount + chunk);
+        sim.step(next - sim.stepCount);
+        await sim.idle();
+        while (nextSnap < snaps.length && sim.time >= snaps[nextSnap] * sim.totalYears) {
+          const tag = `t${Math.round(snaps[nextSnap] * 100)}`;
+          const sn = await snapshot(sim);
+          images[tag] = montage(sn, 3);
+          images[tag + '-zoom'] = zoomPanel(sn);
+          const m = await sim.metrics();
+          say(`snapshot ${tag}: fill ${(m.fillFraction * 100).toFixed(1)} %, crystals ${m.crystalsNucleated}/${m.crystalsSurviving}, rim ${m.rimThicknessCm.toFixed(2)} cm, perm ${m.meanWallPermeability.toFixed(3)}`);
+          nextSnap++;
+        }
+      }
+      if (!sim.done) {
         const m = await sim.metrics();
-        say(`snapshot ${tag}: fill ${(m.fillFraction * 100).toFixed(1)} %, crystals ${m.crystalsNucleated}/${m.crystalsSurviving}, rim ${m.rimThicknessCm.toFixed(2)} cm, perm ${m.meanWallPermeability.toFixed(3)}`);
-        nextSnap++;
+        stageLog.push(`end of stage ${si} (${preset.stages[si].name}) at ${(sim.time / 1e3).toFixed(0)} kyr: fill ${(m.fillFraction * 100).toFixed(1)} %, rim ${m.rimThicknessCm.toFixed(2)} cm, crystals ${m.crystalsNucleated}/${m.crystalsSurviving}, perm ${m.meanWallPermeability.toFixed(2)}`);
       }
     }
+    while (!sim.done) sim.step(chunk);
+    await sim.idle();
     const runMs = performance.now() - t0;
+    for (const l of stageLog) say(l);
     const metrics = await sim.metrics();
     const snap = await snapshot(sim);
     images.final = montage(snap, 4);
     images.zoom = zoomPanel(snap);
     const result: CheckResult = {
       preset: presetId, n, seed, metrics, runMs, steps: sim.totalSteps, msPerStep: runMs / sim.totalSteps,
-      shells: shellCrystalCounts(snap, sim.cellCm), images,
+      shells: shellCrystalCounts(snap, sim.cellCm), stageLog, hash: fnv(snap), images,
     };
     say(JSON.stringify({ ...result, images: Object.keys(images) }, null, 1));
     window.__simResult = result;

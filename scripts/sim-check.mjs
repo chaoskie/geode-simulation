@@ -48,7 +48,8 @@ try {
     await page.close();
     if (r.error) { console.log(`${id}: ERROR\n${r.error}`); failed = true; continue; }
     const m = r.metrics;
-    console.log(`\n== ${id} n=${r.n} seed=${r.seed}: ${(r.runMs / 1000).toFixed(1)} s for ${r.steps} steps (${r.msPerStep.toFixed(2)} ms/step)`);
+    console.log(`\n== ${id} n=${r.n} seed=${r.seed} hash=${r.hash}: ${(r.runMs / 1000).toFixed(1)} s for ${r.steps} steps (${r.msPerStep.toFixed(2)} ms/step)`);
+    for (const l of r.stageLog) console.log('   ' + l);
     console.log(`   end: ${m.endMode}, sealed=${m.sealed}, mean wall permeability ${m.meanWallPermeability.toFixed(3)}, water fraction ${m.enhydroWaterFraction.toFixed(3)}`);
     console.log(`   fill ${(m.fillFraction * 100).toFixed(1)} % of ${m.cavityVolumeCm3.toFixed(0)} cm3, rim ${m.rimThicknessCm.toFixed(2)} cm (max ${m.rimThicknessMaxCm.toFixed(2)})`);
     console.log(`   crystals: nucleated ${m.crystalsNucleated}, alive ${m.crystalsAlive}, surviving ${m.crystalsSurviving} (exposed ${m.crystalsExposed}), length mean ${m.meanCrystalLengthCm.toFixed(2)} cm, max ${m.maxCrystalLengthCm.toFixed(2)} cm`);

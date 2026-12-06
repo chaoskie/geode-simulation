@@ -22,7 +22,7 @@ export const moroccanAgate: Preset = {
   stages: [
     stage({
       name: 'celadonite skin',
-      durationYears: 12_000,
+      durationYears: 4_000,
       durationSrc: DUR,
       phases: ['celadonite'],
       temperatureC: flat(90, 'Powolny2024 (below 120 °C)'),
@@ -31,7 +31,7 @@ export const moroccanAgate: Preset = {
     }),
     stage({
       name: 'opal-CT rim',
-      durationYears: 170_000,
+      durationYears: 9_000,
       durationSrc: DUR,
       phases: ['opal'],
       temperatureC: flat(80, 'presets.md section 2 (sim choice 80 °C)'),
@@ -42,7 +42,7 @@ export const moroccanAgate: Preset = {
     }),
     stage({
       name: 'red and yellow bands',
-      durationYears: 560_000,
+      durationYears: 90_000,
       durationSrc: DUR,
       phases: ['chalcedony'],
       temperatureC: flat(74, 'Powolny2024 (Raman thermometer 74 °C)'),
@@ -50,22 +50,22 @@ export const moroccanAgate: Preset = {
       fePpm: flat(60, 'DumanskaSlowik2013'),
       pigment: flat(0.9, 'DumanskaSlowik2013, Powolny2024 (hematite red, goethite yellow)'),
       redox: flat(0.9, 'sim choice'),
-      pulse: { periodYears: 45_000, duty: 0.5, low: 0.55, edge: 0.12, pigmentOnPulse: true, src: 'DumanskaSlowik2013 (band packets 1 to 10 mm), sim choice' },
+      pulse: { periodYears: 12_000, duty: 0.5, low: 0.55, edge: 0.12, pigmentOnPulse: true, src: 'DumanskaSlowik2013 (band packets 1 to 10 mm), sim choice' },
     }),
     stage({
       name: 'blue-grey interior',
-      durationYears: 1_000_000,
+      durationYears: 200_000,
       durationSrc: DUR,
       phases: ['chalcedony', 'quartz'],
       temperatureC: ramp(66, 56, 'presets.md section 2 (sim choice 60 °C)'),
       // chalcedony grades into quartz as the supply weakens: a small drusy quartz centre (Powolny2024)
       silicaPpm: { pts: [[0, 420], [0.7, 340], [0.85, 200], [1, 110]], src: 'Powolny2024, sim choice' },
       redox: flat(0.5, 'sim choice'),
-      pulse: { periodYears: 90_000, duty: 0.7, low: 0.6, edge: 0.15, src: 'DumanskaSlowik2013, sim choice' },
+      pulse: { periodYears: 30_000, duty: 0.7, low: 0.6, edge: 0.15, src: 'DumanskaSlowik2013, sim choice' },
     }),
     stage({
       name: 'calcite',
-      durationYears: 150_000,
+      durationYears: 30_000,
       durationSrc: DUR,
       phases: ['calcite'],
       temperatureC: ramp(45, 35, 'presets.md section 2 (late, low)'),

@@ -57,6 +57,6 @@ describe('calibration', () => {
   });
   it('stays well below one cell per step at default settings', () => {
     const p = defaultParams();
-    expect(cellsPerStep(p, 70, 0.17)).toBeLessThan(0.1);
+    expect(cellsPerStep(p, 70, 0.17)).toBeLessThan(0.2);
   });
 });

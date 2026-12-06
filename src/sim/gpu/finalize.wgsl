@@ -37,7 +37,7 @@ fn decide() {
   let sealed = fluid == 0u || meanPerm < u.sealThr;
   var mode = 0u;
   if (u.endMode == 2u) { mode = 1u; }
-  else if (u.endMode == 0u && sealed && fluid > 0u) { mode = 1u; }
+  else if (u.endMode == 0u && sealed && fluid >= 64u) { mode = 1u; }
   var cutY = u.n;
   if (mode == 1u) {
     let bubble = u32(u.bubbleFrac * f32(fluid) + 0.5);
