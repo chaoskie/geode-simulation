@@ -97,8 +97,8 @@ const SPECS: Record<TestVariant, Spec> = {
     crystalMaxM: 3.3,
     crystalSpacing: 1.5,
     crystalLen: [0.9, 3.2],
-    crystalFe: [150, 225],
-    crystalDose: [190, 245],
+    crystalFe: [6, 12],
+    crystalDose: [128, 128],
     clearFraction: 0.05,
     tiltDeg: 22,
     waterLevel: -0.3,
@@ -124,8 +124,8 @@ const SPECS: Record<TestVariant, Spec> = {
     crystalMaxM: 1.5,
     crystalSpacing: 1.3,
     crystalLen: [0.6, 1.6],
-    crystalFe: [2, 30],
-    crystalDose: [10, 60],
+    crystalFe: [0, 4],
+    crystalDose: [128, 128],
     clearFraction: 0.5,
     tiltDeg: 30,
     waterLevel: -0.2,
@@ -222,14 +222,14 @@ function buildTimeline(spec: Spec, rng: () => number): Float32Array {
       for (const q of pulses) { const g = q.a * Math.exp(-(((u - q.c) / q.w) ** 2)); p += g; pr += g * q.r; }
       for (const q of mn) m += q.a * Math.exp(-(((u - q.c) / q.w) ** 2));
       pigment = Math.min(1, p);
-      mnv = Math.min(1, m) * 30;
+      mnv = Math.min(1, m) * 60;
       fe = 8 + 120 * pigment;
       redox = p > 0.02 ? pr / p : 0.5;
       if (k === 7 || k === 15) stage = 2; // an opal-CT pulse
     } else {
       stage = 3;
       const u = (t - a1) / (1 - a1);
-      silica = 90 - 40 * u; fe = 60 + 90 * u; al = 10; redox = 0.5; T = 60 - 25 * u;
+      silica = 90 - 40 * u; fe = u < 0.25 ? 4 : 4 + 30 * Math.min(1, (u - 0.25) / 0.15); al = 10; redox = 0.8; T = 60 - 25 * u;
     }
     const o0 = i * 4, o1 = (S + i) * 4;
     data[o0] = T; data[o0 + 1] = silica; data[o0 + 2] = fe; data[o0 + 3] = mnv;
@@ -364,8 +364,8 @@ export function generateTestVolume(opts: TestVolumeOptions): TestVolume {
     const rr = dr, zz = dr * (QUARTZ_RATE.z / QUARTZ_RATE.r);
     const apex = rr / COS_R;
     const clear = rng() < spec.clearFraction;
-    const fe = clear ? 8 : spec.crystalFe[0] + (spec.crystalFe[1] - spec.crystalFe[0]) * rng();
-    const dose = clear ? 20 : spec.crystalDose[0] + (spec.crystalDose[1] - spec.crystalDose[0]) * rng();
+    const fe = clear ? 2 : spec.crystalFe[0] + (spec.crystalFe[1] - spec.crystalFe[0]) * rng();
+    const dose = clear ? 10 : spec.crystalDose[0] + (spec.crystalDose[1] - spec.crystalDose[0]) * rng();
     seeds.push({ pos, q, m, r: rr, z: zz, len, apex, fe, al: 12 + rng() * 20, dose, rb: rng() });
     const key = keyOf(bx * BK, by * BK, bz * BK);
     const lst = bucket.get(key);

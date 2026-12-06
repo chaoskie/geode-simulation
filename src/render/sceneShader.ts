@@ -230,7 +230,7 @@ fn agateMedium(born: f32, mat: u32) -> Med {
   var iron = mix(vec3f(0.24, 0.3, 0.1), vec3f(0.78, 0.46, 0.08), smoothstep(0.2, 0.5, rx));
   iron = mix(iron, vec3f(0.62, 0.09, 0.04), smoothstep(0.55, 0.85, rx));
   alb = mix(alb, iron, clamp(pig * 1.3, 0.0, 1.0));
-  let dark = clamp(tl.a.w / 25.0, 0.0, 1.0);
+  let dark = clamp(tl.a.w / 50.0, 0.0, 1.0);
   alb *= 1.0 - 0.85 * dark;
   m.alb = alb;
   m.ss = mix(1.6, 20.0, milky) * select(1.0, 1.4, mat == 4u) * (1.0 - 0.6 * clamp(pig, 0.0, 1.0)) + pig * 3.0 + dark * 8.0;
@@ -238,10 +238,25 @@ fn agateMedium(born: f32, mat: u32) -> Med {
   return m;
 }
 
-fn crystalSigma(cid: u32) -> vec3f {
+// Absorption per cm of a crystal. The crystal word holds the chemistry at nucleation; the iron that was in the fluid when
+// a zone grew comes from the timeline at that zone's born time, so a crystal can be colourless at the base and violet at
+// the tip. 125 ppm is the iron scale of the chemistry word (CHEM_FE_MAX_PPM in layout.ts).
+fn crystalSigma(cid: u32, born: f32) -> vec3f {
+  let chem = bitcast<u32>(cr[cid * 16u + 12u]);
+  var fe = f32(chem & 255u) / 255.0;
+  let al = f32((chem >> 8u) & 255u) / 255.0; let dose = f32(chem >> 24u) / 255.0;
+  if (born >= 0.0) { fe = max(fe, clamp(timelineAt(born).a.z / 125.0, 0.0, 1.0)); }
+  return U.amethyst.rgb * (fe * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
+}
+fn crystalSigmaFlat(cid: u32) -> vec3f {
   let chem = bitcast<u32>(cr[cid * 16u + 12u]);
   let fe = f32(chem & 255u) / 255.0; let al = f32((chem >> 8u) & 255u) / 255.0; let dose = f32(chem >> 24u) / 255.0;
   return U.amethyst.rgb * (fe * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
+}
+// born time of the crystal zone at a hit point (the cell just inside the surface), or the crystal's birth time
+fn crystalBornAt(cid: u32, p: vec3f, n: vec3f) -> f32 {
+  let m = gatherMat(p - n * 0.6);
+  return select(cr[cid * 16u + 11u], m.born, m.mat == 5u && m.born >= 0.0);
 }
 
 // ---------- occlusion ----------
@@ -296,10 +311,10 @@ fn crSeed(id: u32) -> vec3f { let b = id * 16u; return vec3f(cr[b], cr[b + 1u], 
 fn crQuat(id: u32) -> vec4f { let b = id * 16u; return vec4f(cr[b + 4u], cr[b + 5u], cr[b + 6u], cr[b + 7u]); }
 fn crSizes(id: u32) -> vec3f { let b = id * 16u; return vec3f(cr[b + 8u], cr[b + 9u], cr[b + 10u]); }
 
-struct CT { t: f32, n: vec3f, cid: u32, cnt: i32, inside: bool }
+struct CT { t: f32, n: vec3f, cid: u32, cnt: i32, inside: bool, insideId: u32 }
 // nearest crystal polyhedron entry along the ray, among the crystals owning cells next to p
 fn crystalTest(p: vec3f, rd: vec3f) -> CT {
-  var r: CT; r.t = 1e30; r.cid = 0u; r.n = vec3f(0.0); r.cnt = 0; r.inside = false;
+  var r: CT; r.t = 1e30; r.cid = 0u; r.n = vec3f(0.0); r.cnt = 0; r.inside = false; r.insideId = 0u;
   let ic = vec3i(floor(p + U.grid.x * 0.5));
   var ids = array<u32, 10>(0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
   var cnt = 0;
@@ -321,7 +336,7 @@ fn crystalTest(p: vec3f, rd: vec3f) -> CT {
     let rdc = quatRotateInv(q, rd);
     let h = qzRayN(ro, rdc, crSizes(id));
     if (h.x < h.y && h.y > 0.0) {
-      if (h.x <= 0.0) { r.inside = true; }
+      if (h.x <= 0.0) { r.inside = true; r.insideId = id; }
       if (h.x > -2.5 && h.x < r.t) {
         r.t = h.x; r.cid = id;   // raw entry distance, negative when the ray starts inside
         r.n = quatRotate(q, QZ_N[u32(h.z)]);
@@ -393,15 +408,20 @@ fn traceHalf(ro: vec3f, rd: vec3f, medium0: u32, tStart: f32) -> Hit {
     let F = max(phi, -c);
     if (F < 0.02 + 0.0007 * t) {
       // a surface made of crystal cells: the exact polyhedra have the last word
-      let ct = crystalTest(p, rd);
-      if (ct.cnt > 0) {
-        let atCut = gSide != 0.0 && (-c) >= phi - 0.1;
-        if (atCut) {
-          // the saw or fracture plane runs through a crystal: that is a cut face. Beside the polyhedra it is empty.
-          if (ct.inside) { h.kind = 1u; h.t = t; h.p = p; return h; }
+      let atCut = gSide != 0.0 && (-c) >= phi - 0.1;
+      if (atCut) {
+        // a saw or fracture plane: crystal cells are cut by their exact polyhedron, everything else is a cut face
+        let nOut = -gSide * U.cut.xyz;
+        if (gatherMat(p - nOut * 0.3).mat == 5u) {
+          let ctc = crystalTest(p, rd);
+          if (ctc.inside) { h.kind = 1u; h.t = t; h.p = p; h.cid = ctc.insideId; return h; }
           t += 0.45; nextCheck = t; crystT = 1e30;
           continue;
         }
+        h.kind = 1u; h.t = t; h.p = p; return h;
+      }
+      let ct = crystalTest(p, rd);
+      if (ct.cnt > 0) {
         var tc = crystT; var nc = crystN; var ic = crystId;
         let tcand = t + max(ct.t, 0.0);
         if (ct.cid != 0u && tcand < tc && clipFn(ro + rd * (t + ct.t)) > -0.25) { tc = tcand; nc = ct.n; ic = ct.cid; }
@@ -474,7 +494,7 @@ fn specularTerm(p: vec3f, n: vec3f, rd: vec3f, rough: f32, f0: f32, lit: Lit) ->
   return envW(toWorld(r), rough) * F * occ;
 }
 
-fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32) -> vec3f {
+fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32) -> vec3f {
   let crack = U.cutP.x < 1.5;
   var n = nOut;
   var rough = 0.03;
@@ -493,12 +513,13 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32) -> vec3f {
   var col = vec3f(0.0);
   var f0 = 0.04;
   let cmCell = U.grid.y;
-  if (sm.mat == 5u && sm.crystal != 0u) {
+  if (cutCrystal != 0u) {
     // the cut runs through a crystal: a flat window into it
     let cosI = clamp(-dot(rd, n), 0.02, 1.0);
     let Fw = fresnelDiel(cosI, nMed / NQ.y);
-    let body = exp(-crystalSigma(sm.crystal) * 0.45) * 0.12 * lit.E / PI;
-    let win = crystalTransmit(p - n * 0.05, n, rd, nMed, sm.crystal, lit);
+    let sg = crystalSigma(cutCrystal, crystalBornAt(cutCrystal, p, n));
+    let body = exp(-sg * 0.45) * 0.12 * lit.E / PI;
+    let win = crystalTransmit(p - n * 0.05, n, rd, nMed, cutCrystal, lit, sg);
     return body + win + specularTerm(p, n, rd, rough, 0.045, lit) * select(1.0, 0.6, crack);
   }
   let dirIn = refract(rd, n, 1.0 / 1.53);
@@ -520,7 +541,7 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32) -> vec3f {
       } else if (m.mat == 2u) {
         med.alb = U.cela.rgb; med.ss = 60.0; med.sa = vec3f(2.0);
       } else if (m.mat == 5u || m.mat == 6u) {
-        let sg = select(vec3f(0.02), crystalSigma(m.crystal), m.mat == 5u);
+        let sg = select(vec3f(0.02), crystalSigmaFlat(m.crystal), m.mat == 5u);
         med.alb = vec3f(0.95) * exp(-sg * 0.7); med.ss = select(4.0, 14.0, crack);
         med.sa = sg;
       } else {
@@ -561,7 +582,7 @@ fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
     let med = agateMedium(sm.born, sm.mat);
     alb = mix(med.alb, vec3f(0.85), 0.35 + 0.4 * smoothstep(0.0, 10.0, med.ss));
   } else if (sm.mat == 5u) {
-    alb = mix(vec3f(0.75), exp(-crystalSigma(sm.crystal) * 0.3), 0.7);
+    alb = mix(vec3f(0.75), exp(-crystalSigmaFlat(sm.crystal) * 0.3), 0.7);
     rough = 0.1;
   } else if (sm.mat == 2u) {
     alb = U.cela.rgb;
@@ -593,7 +614,7 @@ fn shadeSolid(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   let isCut = gSide != 0.0 && (-c) >= phi - 0.1;
   if (isCut) {
     var nOut = -gSide * U.cut.xyz;
-    return shadeCutFace(p, nOut, rd, nMed);
+    return shadeCutFace(p, nOut, rd, nMed, h.cid);
   }
   var n = gradPhi(p);
   if (dot(n, rd) > 0.0) { n = -n; }
@@ -603,9 +624,8 @@ fn shadeSolid(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
 
 // Light that enters a crystal through a flat facet (or a cut plane) at local point p whose normal nH faces the viewer:
 // per-channel refraction, Beer-Lambert absorption, up to two internal bounces with total internal reflection.
-fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit) -> vec3f {
+fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit, sigma: vec3f) -> vec3f {
   let seed = crSeed(id); let q = crQuat(id); let sizes = crSizes(id);
-  let sigma = crystalSigma(id);
   let cmCell = U.grid.y;
   let cosI = clamp(-dot(rd, nH), 0.02, 1.0);
   // light the wall behind the crystal gives to its interior
@@ -658,7 +678,7 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   let id = h.cid;
   var nH = h.n;
   if (dot(nH, rd) > 0.0) { nH = -nH; }
-  let sigma = crystalSigma(id);
+  let sigma = crystalSigma(id, crystalBornAt(id, h.p, nH));
   let lit = lightAt(h.p, nH, true);
   let cosI = clamp(-dot(rd, nH), 0.02, 1.0);
 
@@ -672,7 +692,7 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   var col = (envW(rw, 0.03) * vR + vec3f(glint) * vR) * Fg;
   // light scattered by flaws inside the crystal (milky body), tinted by the crystal's own absorption
   col += exp(-sigma * 0.45) * 0.3 * irradiance(toWorld(nH), max(lit.keyVis, 0.3), max(lit.ao, 0.35)) / PI;
-  return col + crystalTransmit(h.p, nH, rd, nMed, id, lit);
+  return col + crystalTransmit(h.p, nH, rd, nMed, id, lit, sigma);
 }
 
 fn background(rdW: vec3f) -> vec3f {

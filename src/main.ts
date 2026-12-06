@@ -4,9 +4,12 @@ import { applyHalf, halvesTransform, type CutPlane, type CutStyle, type V3 } fro
 import { LOOKS } from './render/look';
 import { generateTestVolume, uploadTestVolume, type TestVariant } from './render/testVolume';
 import type { SimGpuState } from './sim/layout';
+import { Simulation, readBuffer } from './sim/simulation';
+import { getPreset, presetIds } from './sim/presets';
+import type { ParamOverrides } from './sim/params';
 
-// Thin app shell. Today it boots the renderer on a synthetic test volume; the simulation plugs in by handing
-// `renderer.setState(...)` a SimGpuState instead of `loadTest(...)`.
+// Thin app shell. The renderer takes any SimGpuState: `?preset=parana-amethyst` runs the real simulation to the end of
+// its timeline (add `&live=1` to watch it grow), `?test=parana|morocco` uses the synthetic volumes of render/testVolume.
 
 function fatal(msg: string) {
   document.getElementById('fatal-msg')!.textContent = msg;
@@ -16,13 +19,15 @@ function fatal(msg: string) {
 const q = new URLSearchParams(location.search);
 type ViewName = 'exterior' | 'cut-face' | 'halves' | 'closeup';
 const PRESET_TO_TEST: Record<string, TestVariant> = { 'parana-amethyst': 'parana', 'moroccan-agate': 'morocco', parana: 'parana', morocco: 'morocco' };
+const lookFor = (id: string) => (id === 'moroccan-agate' || id === 'morocco' || id === 'enhydro-agate' ? 'morocco' : 'parana');
 const DEFAULT_PLANE: CutPlane = { normal: [1, 0, 0], offset: 0 };
 
 interface App {
   gpu: Gpu;
   renderer: Renderer;
   state: SimGpuState | null;
-  variant: TestVariant;
+  variant: string;
+  sim: Simulation | null;
   version: number;
   cutStyle: CutStyle;
   cutPlane: CutPlane | null;
@@ -39,17 +44,36 @@ async function boot() {
   }
   const canvas = document.getElementById('stage') as HTMLCanvasElement;
   const renderer = new Renderer(gpu, canvas, { offscreen: q.get('offscreen') === '1' });
-  const app: App = { gpu, renderer, state: null, variant: 'parana', version: 0, cutStyle: 'saw', cutPlane: null, open: 0 };
+  const app: App = { gpu, renderer, state: null, variant: 'parana', sim: null, version: 0, cutStyle: 'saw', cutPlane: null, open: 0 };
   const scale = Number(q.get('scale'));
   if (scale > 0) renderer.scale = scale;
 
   const loadTest = (variant: TestVariant, seed = 1, water = false) => {
+    app.sim?.dispose(); app.sim = null;
     const vol = generateTestVolume({ variant, seed, water });
     app.variant = variant;
     app.state = uploadTestVolume(gpu.device, vol, ++app.version);
     renderer.setLook(LOOKS[variant]);
     renderer.setState(app.state);
     return vol;
+  };
+
+  const loadSim = async (id: string, seed = 1, overrides: ParamOverrides = {}) => {
+    app.sim?.dispose();
+    const sim = await Simulation.create(gpu.device, getPreset(id), seed, overrides);
+    app.sim = sim; app.variant = id;
+    app.state = sim.state;
+    renderer.setLook(LOOKS[lookFor(id)]);
+    renderer.setState(app.state);
+    return sim;
+  };
+  const runToEnd = async () => {
+    const sim = app.sim;
+    if (!sim) return;
+    while (!sim.done) { sim.step(64); await sim.idle(); }
+    app.state = sim.state;
+    renderer.setState(app.state);
+    await renderer.idle();
   };
 
   const sizeCm = () => app.state?.grid.sizeCm ?? 10;
@@ -76,7 +100,21 @@ async function boot() {
     renderer.setCut(plane, style, open);
   };
 
-  loadTest(PRESET_TO_TEST[q.get('test') ?? 'parana'] ?? 'parana', Number(q.get('seed') ?? 1), q.get('water') === '1');
+  const seed = Number(q.get('seed') ?? 1);
+  const presetQ = q.get('preset');
+  if (presetQ) {
+    if (!presetIds().includes(presetQ)) { fatal(`Unknown preset "${presetQ}". Known: ${presetIds().join(', ')}`); return; }
+    const sim = await loadSim(presetQ, seed);
+    if (q.get('live') === '1') {
+      const perFrame = Math.max(1, Math.ceil(sim.totalSteps / 600));
+      const tick = () => {
+        if (!sim.done) { sim.step(perFrame); app.state = sim.state; renderer.setState(app.state); requestAnimationFrame(tick); }
+      };
+      requestAnimationFrame(tick);
+    } else if (q.get('run') !== '0') await runToEnd();
+  } else {
+    loadTest(PRESET_TO_TEST[q.get('test') ?? 'parana'] ?? 'parana', seed, q.get('water') === '1');
+  }
   const cutQ = q.get('cut');
   if (cutQ === 'crack' || cutQ === 'saw') crack(DEFAULT_PLANE, cutQ, Number(q.get('open') ?? 1));
   setView((q.get('view') as ViewName) ?? 'exterior');
@@ -84,20 +122,40 @@ async function boot() {
 
   const first = new Promise<void>((res) => requestAnimationFrame(() => { renderer.render(); renderer.idle().then(res); }));
 
-  if (q.get('auto') === '1' || q.has('test')) {
+  if (q.get('auto') === '1' || q.has('test') || q.has('preset')) {
     (window as unknown as { __geode: unknown }).__geode = {
       ready: first,
-      // Test volumes only for now: `preset` picks the variant, `overrides.water` adds a pool.
-      async load(preset: string, seed = 1, overrides: { water?: boolean } = {}) {
-        loadTest(PRESET_TO_TEST[preset] ?? 'parana', seed, !!overrides.water);
+      /** A simulation preset id resets the real simulation; `test:parana`, `test:morocco` (overrides.water) load a synthetic volume. */
+      async load(preset: string, seed = 1, overrides: ParamOverrides & { water?: boolean } = {}) {
+        if (preset.startsWith('test:')) loadTest(PRESET_TO_TEST[preset.slice(5)] ?? 'parana', seed, !!overrides.water);
+        else { const { water: _w, ...o } = overrides; void _w; await loadSim(preset, seed, o); }
         crack(null); setView('exterior');
         await renderer.idle();
       },
-      async runToEnd() { /* the test volume is already at the end of its timeline */ },
+      /** Steps the simulation to the end of its timeline (a test volume is already there). */
+      runToEnd,
       crack(plane?: CutPlane | null, style: CutStyle = 'crack') { crack(plane === undefined ? DEFAULT_PLANE : plane, style); },
       setCamera: setView,
       async renderNow() { renderer.render(); await renderer.idle(); },
       setScale(s: number) { renderer.scale = s; },
+      /** Mean crystal chemistry bytes (Fe, Al, Mn, dose, 0..255) and sizes in cells, for tuning the amethyst colour. */
+      async crystalStats() {
+        const st = app.state;
+        if (!st) return null;
+        const count = new Uint32Array(await readBuffer(gpu.device, st.crystalCount, 4))[0];
+        const raw = await readBuffer(gpu.device, st.crystals, (count + 1) * 64);
+        const f = new Float32Array(raw), u = new Uint32Array(raw);
+        const acc = { fe: 0, al: 0, mn: 0, dose: 0, m: 0, r: 0, z: 0 };
+        let feMax = 0, feHigh = 0;
+        for (let i = 1; i <= count; i++) {
+          const c = u[i * 16 + 12];
+          acc.fe += c & 255; acc.al += (c >>> 8) & 255; acc.mn += (c >>> 16) & 255; acc.dose += c >>> 24;
+          feMax = Math.max(feMax, c & 255); if ((c & 255) > 40) feHigh++;
+          acc.m += f[i * 16 + 8]; acc.r += f[i * 16 + 9]; acc.z += f[i * 16 + 10];
+        }
+        const k = Math.max(1, count);
+        return { count, fe: acc.fe / k, al: acc.al / k, mn: acc.mn / k, dose: acc.dose / k, m: acc.m / k, r: acc.r / k, z: acc.z / k, feMax, feHighFraction: feHigh / k };
+      },
       /** PNG data URL of the current frame (needs ?offscreen=1). */
       async screenshot() {
         const { width, height, data } = await renderer.capture();
@@ -108,7 +166,9 @@ async function boot() {
       },
       async metrics(frames = 20) {
         const t = await renderer.benchmark(frames);
+        const sim = app.sim ? await app.sim.metrics() : null;
         return {
+          sim,
           frameMs: t.meanMs, frameMedianMs: t.medianMs, frameP95Ms: t.p95Ms,
           canvas: [canvas.width, canvas.height], scale: renderer.scale,
           distanceFieldBuilds: renderer.dfBuilds, grid: app.state?.grid, variant: app.variant,

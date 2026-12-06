@@ -2,7 +2,9 @@
 // canvas swap chain here): captures each test volume in three views (exterior, sawn cut face, cracked halves) to
 // hillclimb/runs/render/ (gitignored) and prints frame timings. Starts `npx vite` on port 5199 unless one is running.
 //
-//   node scripts/render-check.mjs [--only parana] [--views exterior,cut-face,halves] [--scale 0.5] [--size 1920x1080] [--water]
+//   node scripts/render-check.mjs [--only parana] [--preset parana-amethyst,moroccan-agate] [--views exterior,cut-face,halves]
+//                                 [--scale 0.5] [--size 1920x1080] [--water] [--tag name]
+// Test volumes by default; --preset runs the real simulation to the end of its timeline first.
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -21,7 +23,8 @@ const scale = Number(opt('scale', 1));
 const [W, H] = opt('size', '1920x1080').split('x').map(Number);
 const tag = opt('tag', '');
 const water = args.includes('--water');
-const variants = (only ? [only] : ['parana', 'morocco']);
+const presets = opt('preset', null);
+const variants = presets ? presets.split(',') : only ? [only] : ['parana', 'morocco'];
 const PORT = 5199;
 const url = `http://localhost:${PORT}`;
 
@@ -45,9 +48,10 @@ try {
     const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
     page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) { console.log(`[${variant}] console ${m.type()}: ${m.text()}`); if (m.type() === 'error') failed = true; } });
     page.on('pageerror', (e) => { console.log(`[${variant}] page error: ${e.message}`); failed = true; });
-    await page.goto(`${url}/?auto=1&test=${variant}&offscreen=1&scale=${scale}${water ? '&water=1' : ''}`);
-    await page.waitForFunction(() => window.__geode, null, { timeout: 60000 });
+    await page.goto(`${url}/?auto=1&${presets ? 'preset' : 'test'}=${variant}&offscreen=1&scale=${scale}${water ? '&water=1' : ''}`);
+    await page.waitForFunction(() => window.__geode, null, { timeout: presets ? 15 * 60_000 : 60_000 });
     await page.evaluate(() => window.__geode.ready);
+    if (presets) console.log(variant, 'crystals', JSON.stringify(await page.evaluate(() => window.__geode.crystalStats())));
     for (const view of views) {
       await page.evaluate(({ view }) => {
         const g = window.__geode;

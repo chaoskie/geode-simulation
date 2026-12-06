@@ -90,10 +90,13 @@ describe('synthetic test volume', () => {
       expect(u[o + 3]).toBe(0);
       expect(f[o + 8]).toBeGreaterThan(0.5);
     }
-    // most amethyst crystals carry iron
-    let fe = 0;
-    for (let id = 1; id <= vol.crystalCount; id++) if ((u[id * CRYSTAL_WORDS + 12] & 255) > 100) fe++;
-    expect(fe / vol.crystalCount).toBeGreaterThan(0.7);
+    // like the simulation: little iron at nucleation (the iron of later zones comes from the timeline), half dose
+    let dose = 0;
+    for (let id = 1; id <= vol.crystalCount; id++) if ((u[id * CRYSTAL_WORDS + 12] >>> 24) === 128) dose++;
+    expect(dose / vol.crystalCount).toBeGreaterThan(0.9);
+    // the timeline carries the iron that makes the late zones violet (about 34 ppm at the end, like the parana preset)
+    const lastFe = vol.timeline[(4096 - 1) * 4 + 2];
+    expect(lastFe).toBeGreaterThan(25);
   });
 
   it('puts water at the bottom of the cavity when asked', () => {

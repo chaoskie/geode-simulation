@@ -49,6 +49,9 @@ export class Renderer {
   private raf = 0;
   private onFrame: (() => void) | null = null;
   lastFrameMs = 0;
+  /** Silica (ppm) that maps to a clear and to a milky agate band, measured from the timeline of the current state. */
+  private silicaRange: [number, number] | null = null;
+  private statsPipeline: GPUComputePipeline | null = null;
   /** How many times the distance field was rebuilt. */
   dfBuilds = 0;
 
@@ -129,6 +132,7 @@ export class Renderer {
       this.dfVersion = state.version;
       this.dfCell = state.cell;
       this.dfBuilds++;
+      void this.analyzeTimeline(state);
     }
     this.sceneBg = device.createBindGroup({
       layout: this.sceneBgl,
@@ -142,6 +146,44 @@ export class Renderer {
         { binding: 6, resource: this.sampler },
       ],
     });
+    this.requestFrame();
+  }
+
+  /**
+   * The silica values in a timeline depend on the preset, so band opacity is normalised to the 20th..92nd percentile of
+   * the silica in the timeline (read back once per structure change; the Look thresholds are used until it arrives).
+   */
+  private async analyzeTimeline(state: SimGpuState) {
+    const { device } = this.gpu;
+    if (!this.statsPipeline) {
+      const module = device.createShaderModule({ label: 'timeline stats', code: /* wgsl */ `
+        @group(0) @binding(0) var tl: texture_2d<f32>;
+        @group(0) @binding(1) var<storage, read_write> out: array<f32>;
+        @compute @workgroup_size(256) fn main(@builtin(global_invocation_id) g: vec3u) {
+          if (g.x < 4096u) { out[g.x] = textureLoad(tl, vec2i(i32(g.x), 0), 0).y; }
+        }` });
+      this.statsPipeline = device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'main' } });
+    }
+    const out = device.createBuffer({ size: 4096 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const rb = device.createBuffer({ size: 4096 * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const bg = device.createBindGroup({ layout: this.statsPipeline.getBindGroupLayout(0), entries: [
+      { binding: 0, resource: state.timeline.createView() },
+      { binding: 1, resource: { buffer: out } },
+    ] });
+    const enc = device.createCommandEncoder();
+    const pass = enc.beginComputePass();
+    pass.setPipeline(this.statsPipeline);
+    pass.setBindGroup(0, bg);
+    pass.dispatchWorkgroups(16);
+    pass.end();
+    enc.copyBufferToBuffer(out, 0, rb, 0, 4096 * 4);
+    device.queue.submit([enc.finish()]);
+    await rb.mapAsync(GPUMapMode.READ);
+    const vals = Array.from(new Float32Array(rb.getMappedRange().slice(0))).filter((v) => v > 0.5 && Number.isFinite(v)).sort((a, b) => a - b);
+    rb.unmap(); rb.destroy(); out.destroy();
+    if (state !== this.state || vals.length < 16) return;
+    const lo = vals[Math.floor(vals.length * 0.2)], hi = vals[Math.floor(vals.length * 0.92)];
+    this.silicaRange = hi - lo > 1 ? [lo + 0.15 * (hi - lo), lo + 0.85 * (hi - lo)] : null;
     this.requestFrame();
   }
 
@@ -328,7 +370,7 @@ export class Renderer {
     v4(21, ...L.smokySigma, L.smokyGain);
     v4(22, ...L.bandClear);
     v4(23, ...L.bandMilky);
-    v4(24, L.silicaClear, L.silicaMilky, L.agateDepthCm, L.exposure);
+    v4(24, this.silicaRange?.[0] ?? L.silicaClear, this.silicaRange?.[1] ?? L.silicaMilky, L.agateDepthCm, L.exposure);
     v4(25, L.sparkle, L.exteriorRough, performance.now() / 1000, 0);
     v4(26, ...L.background);
   }
