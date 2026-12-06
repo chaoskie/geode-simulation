@@ -268,3 +268,14 @@ Result (parana halves, cavity mean L* / C* / hue / pixels darker than 30/255):
 | web | 40.7 / 10.4 / 350 / 7.5 % | 30.4 / 15.7 / 328 / 23.3 % | 17.5 / 17.4 / 318 / 52 % |
 
 Cycles distance 0.0974 to 0.0782 (-20 %) for parana, 0.0937 to 0.0940 for morocco (unchanged: the steps act on the parana look and on violet quartz windows, the Moroccan cavity is nearly colourless); photos 0.2820 to 0.2634 (-6.6 %), 0.3600 to 0.3609 (+0.3 %), 0.2518 to 0.2499 (-0.8 %). Frame time unchanged (gpu median 10.6 ms parana, 5.8 to 7.7 ms morocco; no call site added, cold compile 37 s). Still open: the cavity is too light (L* 30 against 17 to 20; windows 32 against 19, facets 23 against 9, the light in the web cavity is a diffuse key and fill, Cycles gets only what reaches it through the crystal mass), the calcite crystals are olive-tan against pale grey, and the Moroccan red zone (not touched here). The reference builder should get the same iron ramp as the web (or the web the builder's formula) before the next Cycles comparison; until then the colour term of the parana comparison measures that difference as well.
+
+## Cycles baseline v2 (2026-12-06, current model)
+
+Fresh export of today's simulation (secondary nucleation, calcite crystals, iron record, open Moroccan cavity) and a fresh Cycles render with the builder's amethyst iron ramp, 1280x720, 128 samples, `--dispersion none`, CPU. The first exports and frames are kept locally in `hillclimb/runs/export-v1` and `blender-v1`.
+
+| preset | web vs Cycles (cycles-check.mjs) |
+|---|---|
+| parana-amethyst | 0.162 (lum 0.17, color 0.12, radial 0.19, band 0.20, sparkle 0.31, texture 0.16) |
+| moroccan-agate | 0.078 |
+
+Parana is further from Cycles than on the v1 export (0.078 there). Seen on the frames: the Cycles cavity is dark violet with pale grey calcite, the web cavity is lighter and its calcite is olive-tan; the web chalcedony rim is a bright smooth white band, the Cycles rim is grey and grainy. Part of the sparkle and texture terms is Cycles noise (no denoiser in this Blender package). These numbers are the baseline for the next Cycles match round, not comparable with the v1 table above.
