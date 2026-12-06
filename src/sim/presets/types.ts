@@ -4,6 +4,8 @@
 import type { CavitySpec } from '../cavity';
 import type { ParamOverrides } from '../params';
 
+export type { CrackSpec } from '../cavity';
+
 export type CalciteHabit = 'rhombohedron' | 'scalenohedron';
 
 export type PhaseName = 'celadonite' | 'chalcedony' | 'opal' | 'quartz' | 'calcite';
@@ -148,6 +150,11 @@ export function validatePreset(p: Preset): string[] {
       if (!o.src) bad.push(`${where}: oscillator has no source`);
     }
   });
+  if (p.cavity.cavity.shape === 'crack') {
+    const c = p.cavity.cavity.crack;
+    if (!c) bad.push(`${p.id}: crack cavity without a crack spec`);
+    else if (!(c.widthCm > 0 && c.taperExp > 0 && c.reachFrac > 0 && c.reachFrac <= 1 && c.coreRadiusCm >= 0)) bad.push(`${p.id}: invalid crack spec`);
+  }
   if (!p.cavity.boxCm || p.cavity.nodule.radiiCm.some((r) => r * 2 >= p.cavity.boxCm)) bad.push(`${p.id}: nodule does not fit the box`);
   return bad;
 }
