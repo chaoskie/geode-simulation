@@ -10,6 +10,7 @@
     "fillFraction": "solid share of the cavity volume",
     "crystalLengthCm": "mean c-axis length of surviving crystals",
     "crystalLengthRel": "crystalLengthCm / median wall distance",
+    "sizeSpread": "p90 / p10 of the prism width (2 m) of the surviving quartz crystals (exposed, at least 8 cells): how wide the size distribution of the points is",
     "survivorRatio": "crystalsSurviving / crystalsNucleated (geometric selection)",
     "shellFalloff": "distinct crystals in the 1 cm shell just inside the most populated shell, divided by that peak count (fewer crystals inward)",
     "calciteFraction": "calcite volume / cavity volume",
@@ -29,6 +30,7 @@
       { "metric": "crystalLengthCm", "range": [0.5, 3.0], "weight": 0.5, "source": "presets.md section 1 machine table (amethyst point length 5-30 mm, sim choice)" },
       { "metric": "crystalLengthRel", "range": [0.08, 0.3], "weight": 0.5, "source": "photo:ref-01 (estimated: amethyst crust about a tenth of the radius), photo:ref-23", "photo": true },
       { "metric": "survivorRatio", "range": [0.1, 0.5], "weight": 1, "source": "Kolmogorov1949; ArduinRode2025 (mm-scale anhedral quartz coarsening inward to euhedral points). Qualitative, the range is a sim choice" },
+      { "metric": "sizeSpread", "range": [2.5, 6], "weight": 0.5, "source": "photo:ref-01, photo:ref-11, photo:ref-23 (estimated by eye: many small points among larger ones, the largest tips about three to six times the width of the smallest; no scale in the photos, so the ratio is rough); Randolph1977 and Ulrich1989 (size spread of crystals of one age)", "photo": true },
       { "metric": "shellFalloff", "range": [0.2, 0.6], "weight": 0.5, "source": "Kolmogorov1949 (fewer, larger crystals inward); range from the x1.5 size per shell sim choice of presets.md section 5" },
       { "metric": "calciteFraction", "range": [0.005, 0.1], "weight": 0.5, "source": "Gilg2014 (late calcite), photo:ref-23 (a few calcite crystals on the amethyst)" }
     ],
@@ -49,6 +51,7 @@
       { "metric": "voidShare", "range": [0.3, 0.6], "weight": 0.5, "source": "photo:ref-19, photo:ref-02 (estimated: hollow 0.3-0.5 of the radius)", "photo": true },
       { "metric": "voidFraction", "range": [0.15, 0.5], "weight": 1, "source": "IGS-EM3 (hollow geodes); photo:ref-19 (estimated)", "photo": true },
       { "metric": "survivorRatio", "range": [0.1, 0.5], "weight": 1, "source": "IGS-EM3 (points larger and fewer toward the centre); Kolmogorov1949. Qualitative, the range is a sim choice" },
+      { "metric": "sizeSpread", "range": [2, 5], "weight": 0.5, "source": "photo:ref-19, photo:ref-02 (estimated by eye: short and long points side by side, the longest about two to five times the width of the smallest; rough)", "photo": true },
       { "metric": "shellFalloff", "range": [0.2, 0.6], "weight": 0.5, "source": "IGS-EM3; presets.md section 5 machine table (quartz size x1.5 per shell, sim choice)" }
     ],
     "enhydro-agate": [

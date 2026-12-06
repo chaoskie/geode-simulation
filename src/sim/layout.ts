@@ -82,6 +82,7 @@ export const GRID_UP = [0, 1, 0] as const;
  * that started in cell (x, y, z) is (x + 0.5, y + 0.5, z + 0.5). Orientation, sizes and shape are in crystalShape.ts.
  * Word 15 (frontier cell count, u32) is written by the simulation. Word 14 used to hold the mean frontier driving force (f32 ppm,
  * read by nothing); since the zoning work it holds the iron record, an additive change that costs no new word.
+ * The per-crystal growth rate factor (`growthDispersion`) is not stored: it is a hash of the crystal id and the seed (growthFactor in common.wgsl).
  * The crystalCount buffer holds the number of crystals in word 0 (ids 1..count); words 1 and 2 are simulation internal.
  */
 

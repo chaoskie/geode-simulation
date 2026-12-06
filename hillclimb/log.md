@@ -456,3 +456,35 @@ Seed 1, n = 128: `hillclimb/runs/sim/upgrade/<preset>-final.png` and `-zoom.png`
 ## Issue 28 (sim zoning, Moroccan cavity)
 
 Not a climb: a manual change checked with `science.mjs --eval --seeds 1,2,3,4`. Parana, quartz geode and enhydro scores are identical to before (0.0434, 0.0306, 0.0372, 0.0344 for Parana at seeds 1 to 4). Moroccan: with the old targets 0 became 0.12 to 0.16 (void share 0.22 to 0.25 against 0 to 0.1, fill 0.95 to 0.96); the targets `voidShare` and `interiorAgateShare` were moved to the photos (ref-31, ref-12) and the score is 0 again. A try of `secondarySqz` 3 to 2 for Parana scored 0.070 / 0.055 / 0.063 / 0.055 and was rejected.
+
+## Issue 28 (crystal size spread)
+
+Model change: per-crystal log-normal growth rate factor (`growthDispersion`, 0.35) and a late secondary nucleation channel (`lateNucleation`, 0.01); new metric `sizeSpread` = p90 / p10 of the prism width of the surviving quartz crystals, photo targets Parana [2.5, 6] and quartz geode [2, 5] (weight 0.5, rough). Details and sources: `docs/sim-model.md`, "Crystal size spread". This section is written by hand (`--relog` drops it).
+
+### Scores (`science.mjs --eval --seeds 1,2,3,4`, per seed 1 to 4)
+
+| preset | before, old targets | before, with the new target | after |
+|---|---|---|---|
+| parana-amethyst | 0.0434 / 0.0306 / 0.0372 / 0.0344 | 0.0620 / 0.0503 / 0.0562 / 0.0539 | 0.0434 / 0.0311 / 0.0359 / 0.0315 |
+| moroccan-agate | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+| quartz-geode | 0.0190 / 0.0232 / 0.0246 / 0.0261 | 0.0297 / 0.0336 / 0.0341 / 0.0358 | 0 / 0 / 0 / 0 |
+| enhydro-agate | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+
+Parana is equal on the old targets and better than the same state scored with the new target. Still out of range at Parana: `shellFalloff` 0.79 to 0.86 (known, unchanged), `voidFraction` 0.193 to 0.197 against 0.2 (new, small), `sizeSpread` 2.50 to 2.75 (seed 3 at 2.499, on the edge of the range).
+
+### Size distribution, surviving quartz crystals (prism width cm, p10 / p50 / p90, p90 / p10), seed 1
+
+| preset | before | after |
+|---|---|---|
+| parana-amethyst | 0.57 / 0.64 / 0.74 (1.3) | 0.36 / 0.67 / 0.98 (2.75) |
+| moroccan-agate | 0.20 / 0.25 / 0.36 (1.8) | 0.24 / 0.30 / 0.46 (1.95) |
+| quartz-geode | 0.73 / 0.92 / 1.11 (1.5) | 0.35 / 0.66 / 1.15 (3.26) |
+| enhydro-agate | 0.24 / 0.30 / 0.39 (1.6) | 0.22 / 0.29 / 0.42 (1.92) |
+
+### Short climb on the new parameters
+
+`--cycles 1 --only growthDispersion,lateNucleation` (seeds 1 and 2, confirmed on 3 and 4), 4 trials: growthDispersion 0.35 to 0.51 rejected (Parana 0.0589 summed score to 0.2955), to 0.19 rejected (Parana worse by more than 5 %), lateNucleation 0.01 to 0.05 rejected, 0.01 to 0 accepted (0.0589 to 0.0535). Not applied: 0 is the lower edge of the range, switches the late channel off and takes the Parana spread back to about 2.0, so it works against the new target; its gain came from the quartz geode filling, which a shorter stage fixes without losing the spread. A second climb `--only quartz-geode:dur1,parana-amethyst:dur1` proposed quartz geode quartz stage x0.59 (620 to 367 kyr, applied, not at the edge 0.5, quartz geode 0.022 to 0 on seeds 1 and 2, 0 on 3 and 4) and Parana agate rim stage x1.69 (not applied: not a size parameter, and it lowered the spread to 2.34 and the hollow fraction to 0.178).
+
+### Determinism and sections
+
+Hash twice per preset, seed 1, n = 128, identical: parana-amethyst aac311b0, moroccan-agate 0a29b473, quartz-geode 321505ee, enhydro-agate c615a30d (before: 91e73534, c0fed037, b4dce476, dd5e2dd2; with both new parameters at 0 the old hashes are reproduced). Section images (local, gitignored): written by `node scripts/sim-check.mjs --seed 1 --out <dir>` as `<preset>-final.png` and `-zoom.png`, before and after. Reading: Parana crystals now differ visibly in size along the wall, with small points between larger ones; the quartz geode lining is thicker and rougher, the hollow more ragged with a few long points.

@@ -13,6 +13,7 @@
 //   c-axis anisotropy A   -> `caxisAnisotropy`
 //   nucleation density    -> `nucleationDensity` (per cell and cell of growth, see docs/sim-model.md)
 //   sugary quartz         -> `secondaryNucleation`, `secondarySqz`, `secondaryConeDeg` (nuclei on crystal surfaces)
+//   crystal size spread   -> `growthDispersion` (per-crystal log-normal rate factor), `lateNucleation` (low-rate nucleation that never stops)
 //   late calcite          -> `calciteNucleation`, `calciteSpacingCm`, stage `calciteHabit`
 //   druse permeability    -> `druseTransmission`
 //   regime blending       -> `regimeBlend`
@@ -61,6 +62,8 @@ export const PARAMS = [
   { key: 'nucleationDensity', label: 'Nucleation density', unit: 'seeds per cell of growth', min: 0.005, max: 1, default: 0.0512, source: 'TODO(no source, cosmetic)', uncertain: true, scope: 'physical' }, // hill-climb cycle 2, see hillclimb/log.md (was 0.02)
   { key: 'secondaryNucleation', label: 'Secondary nucleation on crystal surfaces', unit: 'seeds per surface cell of growth', min: 0, max: 1, default: 0.8, source: 'ArduinRode2025 (sugary quartz), Sunagawa1999 (nucleation recurs at high sigma), numerical', uncertain: true, scope: 'physical' },
   { key: 'secondarySqz', label: 'S_qz above which secondary nucleation starts', unit: 'S_qz', min: 1, max: 10, default: 3, source: 'Sunagawa1999 (qualitative), numerical', uncertain: true, scope: 'physical' },
+  { key: 'growthDispersion', label: 'Growth rate dispersion: log-normal sigma of the per-crystal quartz growth rate factor', unit: 'ln units', min: 0, max: 0.8, default: 0.35, source: 'Randolph1977, Garside1976, Zumstein1987, Ulrich1989, Ristic1990 (rate spread between crystals of one size; the magnitude is from memory, see docs/sim-model.md), numerical', uncertain: true, scope: 'physical' },
+  { key: 'lateNucleation', label: 'Late secondary nucleation on crystal surfaces at any supersaturation', unit: 'seeds per surface cell of growth', min: 0, max: 0.2, default: 0.01, source: 'Garside1980 (secondary nucleation rate is a power law of the supersaturation, nonzero above 1), numerical', uncertain: true, scope: 'physical' },
   { key: 'secondaryConeDeg', label: 'Cone half angle of secondary nuclei around the crystal surface normal', unit: '°', min: 30, max: 90, default: 90, source: 'ArduinRode2025 (randomly oriented sugary quartz), numerical', uncertain: true, scope: 'physical' },
   { key: 'cAxisConeDeg', label: 'c-axis cone half angle around the wall normal', unit: '°', min: 10, max: 90, default: 50, source: 'Kolmogorov1949 (initial orientations are free)', uncertain: true, scope: 'physical' }, // hill climb proposed 18 (cycle 2), kept at 50: a narrow cone pre-orients crystals and hides the geometric selection the survivor targets ask for
   { key: 'gravityLayering', label: 'Gravity layering strength', unit: '0..1', min: 0, max: 1, default: 0.5, source: 'Gotze2020', uncertain: true, scope: 'physical' },

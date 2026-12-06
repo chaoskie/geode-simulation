@@ -29,7 +29,8 @@ fn candidate(i: u32) -> u32 {
   if ((u.phases & PH_QUARTZ) != 0u && cc > u.ceqQ) {
     pQ = u.nucDensity * u.velQ * (cc - u.ceqQ) / REF_DRIVE;
     // secondary nucleation on crystal surfaces only above S_qz = secSqz (sugary quartz, ArduinRode2025; Sunagawa1999: at high driving force nucleation recurs in front of the tips)
-    pS = u.secNuc * u.velQ * max(cc - u.ceqQ * u.secSqz, 0.0) / REF_DRIVE;
+    pS = u.secNuc * u.velQ * max(cc - u.ceqQ * u.secSqz, 0.0) / REF_DRIVE
+       + u.lateNuc * u.velQ * (cc - u.ceqQ) / REF_DRIVE;   // late channel: a low rate at any S_qz above 1, so new points keep appearing between the first ones (power-law secondary nucleation, Garside and Davey 1980)
   }
   if ((u.phases & PH_CALCITE) != 0u && u.calciteDrive > 0.0) { pC = u.calNuc * u.velQ * u.calciteDrive; }
   let p = pQ + pS + pC;
