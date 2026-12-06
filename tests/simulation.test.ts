@@ -67,7 +67,7 @@ describe('time scale of the presets', () => {
       const cellCm = p.cavity.boxCm / params.gridN;
       let worst = 0;
       // per 120 ppm of excess; the kernels also cap fibrous growth at 0.5 cell per step
-      for (const s of p.stages) for (const [, t] of s.temperatureC.pts) worst = Math.max(worst, cellsPerStep(params, t, cellCm));
+      for (const s of p.stages) for (const [, t] of s.temperatureC!.pts) worst = Math.max(worst, cellsPerStep(params, t, cellCm));
       expect(worst, p.id).toBeLessThan(1);
     }
   });

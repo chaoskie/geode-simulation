@@ -67,7 +67,10 @@ export interface Stage {
   durationYears: number;
   durationSrc: string;
   phases: PhaseName[];
-  temperatureC: Track;
+  /** Fluid temperature. Optional when `depthM` is given: then T = surfaceTempC + gradient * depth (docs/sim-model.md). */
+  temperatureC?: Track;
+  /** Burial depth in metres. Sets the fluid pressure, and the temperature of a stage without `temperatureC`. */
+  depthM?: Track;
   silicaPpm: Track;
   fePpm: Track;
   mnPpm: Track;
@@ -106,7 +109,7 @@ export const ramp = (from: number, to: number, src: string): Track => ({ pts: [[
 export const track = (src: string, ...pts: [number, number][]): Track => ({ pts, src });
 
 /** Stage with defaults: no impurities, no pigment, no calcite. */
-export function stage(s: Partial<Stage> & Pick<Stage, 'name' | 'durationYears' | 'durationSrc' | 'phases' | 'temperatureC' | 'silicaPpm'>): Stage {
+export function stage(s: Partial<Stage> & Pick<Stage, 'name' | 'durationYears' | 'durationSrc' | 'phases' | 'silicaPpm'>): Stage {
   const none = flat(0, 'none');
   return { fePpm: none, mnPpm: none, alPpm: none, redox: flat(0.5, 'TODO(presets.md)'), pigment: none, calcite: none, ...s };
 }
@@ -117,15 +120,17 @@ export const presetDurationYears = (p: Preset) => p.stages.reduce((a, s) => a + 
 export function validatePreset(p: Preset): string[] {
   const bad: string[] = [];
   if (p.stages.length === 0) bad.push('no stages');
-  const tracks = ['temperatureC', 'silicaPpm', 'fePpm', 'mnPpm', 'alPpm', 'redox', 'pigment', 'calcite'] as const;
+  const tracks = ['temperatureC', 'depthM', 'silicaPpm', 'fePpm', 'mnPpm', 'alPpm', 'redox', 'pigment', 'calcite'] as const;
   p.stages.forEach((s, si) => {
     const where = `${p.id}/${s.name}`;
     if (!(s.durationYears > 0)) bad.push(`${where}: duration must be positive`);
     if (!s.durationSrc) bad.push(`${where}: duration has no source`);
     if (s.phases.length === 0) bad.push(`${where}: no phases`);
     if (si > 0 && p.stages[si - 1].name === s.name) bad.push(`${where}: duplicate stage name`);
+    if (!s.temperatureC && !s.depthM) bad.push(`${where}: needs a temperatureC or a depthM track`);
     for (const t of tracks) {
       const tr = s[t];
+      if (!tr) continue;
       if (!tr.src) bad.push(`${where}.${t}: no source key`);
       if (tr.pts.length < 1) bad.push(`${where}.${t}: no points`);
       for (let i = 0; i < tr.pts.length; i++) {
@@ -135,7 +140,8 @@ export function validatePreset(p: Preset): string[] {
         if (!Number.isFinite(v)) bad.push(`${where}.${t}: non-finite value`);
       }
     }
-    for (const [, v] of s.temperatureC.pts) if (v < 0 || v > 230) bad.push(`${where}.temperatureC: ${v} outside 0..230 (Gotze2020)`);
+    for (const [, v] of s.temperatureC?.pts ?? []) if (v < 0 || v > 230) bad.push(`${where}.temperatureC: ${v} outside 0..230 (Gotze2020)`);
+    for (const [, v] of s.depthM?.pts ?? []) if (v < 0 || v > 15000) bad.push(`${where}.depthM: ${v} outside 0..15000 m`);
     for (const [, v] of s.silicaPpm.pts) if (v < 0 || v > 1000) bad.push(`${where}.silicaPpm: ${v} outside 0..1000`);
     for (const t of ['redox', 'pigment'] as const) for (const [, v] of s[t].pts) if (v < 0 || v > 1) bad.push(`${where}.${t}: ${v} outside 0..1`);
     if (s.pulse) {

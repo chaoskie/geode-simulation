@@ -5,7 +5,8 @@
 // Mapping of the "Simulation parameters" table in formation.md:
 //   T                     -> preset stage temperature track, plus `temperatureOffsetC`
 //   c_SiO2                -> preset stage silica track, plus `silicaScale`
-//   c_eq,qz / c_eq,am     -> chemistry.ts (no parameter, equations)
+//   c_eq,qz / c_eq,am     -> chemistry.ts (no parameter, equations; quartz also depends on pressure, see below)
+//   depth, pressure       -> preset stage `depthM` track, plus `geothermalGradientCPerKm`, `surfaceTempC`, `fluidPressureRatio`, `depthScale`
 //   Ea_precip             -> `activationEnergyKJ`
 //   S_am threshold        -> `samThreshold` (and `opalThreshold` for opal-CT)
 //   S_qz window           -> regime logic in the kernels (no parameter)
@@ -47,6 +48,10 @@ export interface ParamDef {
 
 export const PARAMS = [
   { key: 'temperatureOffsetC', label: 'Temperature offset', unit: '°C', min: -20, max: 20, default: 0, source: 'Gotze2020, Moxon2020, Gilg2014', uncertain: true, scope: 'physical' },
+  { key: 'geothermalGradientCPerKm', label: 'Geothermal gradient (temperature from depth)', unit: '°C/km', min: 15, max: 50, default: 30, source: 'Tester2006 (15 to more than 50, mean 25 to 30; see docs/research/pressure-temperature.md section 6)', uncertain: true, scope: 'physical' },
+  { key: 'surfaceTempC', label: 'Surface temperature (depth zero)', unit: '°C', min: 0, max: 30, default: 10, source: 'TODO(no source, a mean land surface value)', uncertain: false, scope: 'physical' },
+  { key: 'fluidPressureRatio', label: 'Fluid pressure relative to hydrostatic (1 hydrostatic, about 2.7 lithostatic)', unit: 'x', min: 1, max: 2.7, default: 1, source: 'YB2014 (qualitative); the 2.7 is rho_rock 2700 / rho_w 1000, rock density from memory', uncertain: true, scope: 'physical' },
+  { key: 'depthScale', label: 'Depth scale (multiplies every stage depth)', unit: 'x', min: 0.25, max: 4, default: 1, source: 'numerical', uncertain: false, scope: 'physical' },
   { key: 'silicaScale', label: 'Silica supply scale', unit: 'x', min: 0.5, max: 2, default: 1, source: 'Rimstidt1997, Gunnarsson2000', uncertain: true, scope: 'physical' },
   { key: 'activationEnergyKJ', label: 'Activation energy of silica precipitation', unit: 'kJ/mol', min: 45, max: 55, default: 49.8, source: 'Rimstidt1980', uncertain: false, scope: 'physical' },
   { key: 'samThreshold', label: 'Amorphous saturation ratio for chalcedony', unit: 'S_am', min: 0.9, max: 1.5, default: 0.988, source: 'Williams1985b, Sunagawa1999', uncertain: true, scope: 'physical' }, // hill-climb cycle 5, see hillclimb/log.md (was 1)

@@ -148,3 +148,24 @@ ppm SiO2 (mg/kg):
 | 250 | 1907.8 | 1326.5 | 1245.1 | 1522.0 | 1326.5 |
 
 Effect on the presets (seed 1, n = 128): quartz-geode (at most 70 °C), enhydro-agate (50 °C) and Parana (aac311b0; its 86 °C pulse is a quartz-only stage, so the amorphous solubility does not enter) keep their hashes. Moroccan agate runs at 90 and 80 °C in its first two stages, so its hash changes (0a29b473 to a9fcea23); see `hillclimb/log.md`.
+
+## Depth, pressure and quartz solubility (issue 42, `water.ts`, `chemistry.ts`, `timeline.ts`)
+
+Depth is a fluid input only (it sets temperature and pressure; it does not drive cracking). Everything is computed on the CPU once per step, so no kernel, header or uniform field changes: `packUniform` just writes a different `ceqQ`.
+
+**Water (`water.ts`).** IAPWS-IF97 region 4 (saturation pressure, eqs. 29b and 30) and region 1 (liquid specific volume, eq. 7), coefficients copied from `docs/research/pressure-temperature.md` section 3. `tests/pressure.test.ts` checks the release's own test values (Tables 35 and 5) to the printed digits and five NIST points within 0.1 %.
+
+**Quartz.** `quartzSolubilityAtPressurePpm(T, P) = Rimstidt(T) * FP(T, V(T, P)) / FP(T, V(T, Psat(T)))`, with FP the Fournier and Potter 1982 equation `log m = A + B log V + C (log V)^2`. The pressure is raised to at least Psat(T); at or below Psat the function returns Rimstidt's value exactly, so every preset without depth is bit-identical. FP is only used as a ratio, because its absolute level sits 36 % below Rimstidt at 25 °C. The constant term of A is taken as negative (-4.66206): the only copy opened prints a plus sign, which gives log m = +5.4 at 25 °C; the minus sign agrees with Manning 1994 and Rimstidt 1997 (research page, unresolved item 1; the primary paper is still unchecked). The result reproduces the research table (+1.3 % at 100 bar to +9 % at 500 bar, 200 °C) within 0.2 percentage points. T is clamped to 0..350 °C and P to 1000 bar for the ratio (region 1 range).
+
+**Amorphous silica has no pressure term.** The research gives two points only (Fournier and Rowe along saturation and at 1034 bar), not a form that can be applied between them, so `ceqA` stays pressure-free.
+
+**Stage tracks.** `Stage.depthM` (metres, optional) and `Stage.temperatureC` (now optional); a stage needs at least one (`validatePreset`). Without `temperatureC`: `T = surfaceTempC + geothermalGradientCPerKm * depth / 1000` (plus `temperatureOffsetC`). A `temperatureC` track wins; depth then sets only the pressure. Pressure is `(1 bar + rho_w g z) * fluidPressureRatio` with rho_w = 1000 kg/m^3 (0.0980665 bar/m), at least Psat(T). A stage without depth has `pressureBar = Psat(T)` and `depthM = 0` in the `Composition`.
+
+| Parameter | Range | Default | Source |
+|---|---|---|---|
+| `geothermalGradientCPerKm` | 15 to 50 | 30 | Tester2006 (15 to more than 50, mean 25 to 30). The roadmap's 60 has no source and is not used. |
+| `surfaceTempC` | 0 to 30 | 10 | no source, a typical land surface value |
+| `fluidPressureRatio` | 1 to 2.7 | 1 | YB2014 (hydrostatic to lithostatic); 2.7 is 2700 / 1000, rock density from memory |
+| `depthScale` | 0.25 to 4 | 1 | numerical dial on every stage depth |
+
+Not done here: boiling and steam fraction (issue 43), depth and gradient dials and the P-T readout (issue 44), amorphous pressure term, calcite pressure or CO2 effects.

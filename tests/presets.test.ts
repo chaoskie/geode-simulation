@@ -15,8 +15,8 @@ describe('presets', () => {
     const p = getPreset('parana-amethyst');
     expect(p.stages.map((s) => s.phases[0])).toEqual(['celadonite', 'chalcedony', 'quartz', 'calcite']);
     const calcite = p.stages[3];
-    for (const [, t] of calcite.temperatureC.pts) expect(t).toBeLessThan(45);
-    for (const s of p.stages) for (const [, t] of s.temperatureC.pts) {
+    for (const [, t] of calcite.temperatureC!.pts) expect(t).toBeLessThan(45);
+    for (const s of p.stages) for (const [, t] of s.temperatureC!.pts) {
       expect(t).toBeGreaterThanOrEqual(15); // presets.md: Parana 15 to 80 °C, pulses to 90 °C
       expect(t).toBeLessThanOrEqual(90);
     }

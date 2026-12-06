@@ -1,9 +1,10 @@
 // Fluid composition as a function of simulated time, from a preset's stages. Pure and CPU only: the simulation
 // evaluates it once per step and uploads the values as uniforms and into the timeline texture.
 
-import { amorphousSilicaSolubilityPpm, quartzSolubilityPpm } from './chemistry';
+import { amorphousSilicaSolubilityPpm, quartzSolubilityAtPressurePpm } from './chemistry';
 import { TIMELINE_SAMPLES } from './layout';
 import type { ParamValues } from './params';
+import { WATER_MAX_C, WATER_MIN_C, saturationPressureBar } from './water';
 import { PHASE_BIT, presetDurationYears, type Oscillator, type Preset, type Pulse, type Track } from './presets/types';
 
 export interface Composition {
@@ -12,6 +13,10 @@ export interface Composition {
   /** Bit flags from PHASE_BIT. */
   phases: number;
   tempC: number;
+  /** Burial depth in metres after `depthScale`, 0 for a stage without a depth track. */
+  depthM: number;
+  /** Fluid pressure in bar: from depth when the stage has a depth track, else the saturation pressure at tempC. */
+  pressureBar: number;
   silicaPpm: number;
   fePpm: number;
   mnPpm: number;
@@ -101,6 +106,15 @@ export function oscillatorAt(o: Oscillator, tIn: number, salt = 0): { m: number;
   }
 }
 
+/** Hydrostatic pressure gradient used for depth: rho_w g with rho_w = 1000 kg/m^3 (docs/research/pressure-temperature.md section 6). */
+export const HYDROSTATIC_BAR_PER_M = (1000 * 9.80665) / 1e5;
+
+/** Fluid pressure in bar at depth z metres: (1 bar + rho_w g z) times the fluid pressure ratio, at least Psat(T). */
+export function fluidPressureBar(depthM: number, tempC: number, fluidPressureRatio: number): number {
+  const psat = saturationPressureBar(Math.min(WATER_MAX_C, Math.max(WATER_MIN_C, tempC)));
+  return Math.max((1 + HYDROSTATIC_BAR_PER_M * depthM) * fluidPressureRatio, psat);
+}
+
 export function stageStarts(preset: Preset): number[] {
   const out: number[] = [];
   let t = 0;
@@ -130,9 +144,13 @@ export function compositionAt(preset: Preset, params: ParamValues, tYears: numbe
   // the fine oscillation is an oscillation of the supersaturation (front depletion), so it scales the excess over the
   // solubility of the phase the stage grows and never takes the fluid below saturation by itself; supply pulses scale the
   // silica itself, as before
-  const tempC = evalTrack(s.temperatureC, f) + params.temperatureOffsetC;
+  const depthM = s.depthM ? Math.max(0, evalTrack(s.depthM, f) * params.depthScale) : 0;
+  // a temperature track wins; without one the temperature follows the geothermal gradient with depth
+  const tempC = (s.temperatureC ? evalTrack(s.temperatureC, f) : params.surfaceTempC + (params.geothermalGradientCPerKm * depthM) / 1000) + params.temperatureOffsetC;
+  const clampedC = Math.min(WATER_MAX_C, Math.max(WATER_MIN_C, tempC));
+  const pressureBar = s.depthM ? fluidPressureBar(depthM, tempC, params.fluidPressureRatio) : saturationPressureBar(clampedC);
   const amorphous = s.phases.some((ph) => ph === 'chalcedony' || ph === 'opal' || ph === 'celadonite');
-  const ceq = amorphous ? amorphousSilicaSolubilityPpm(tempC) : quartzSolubilityPpm(tempC);
+  const ceq = amorphous ? amorphousSilicaSolubilityPpm(tempC) : quartzSolubilityAtPressurePpm(tempC, pressureBar);
   const cin = evalTrack(s.silicaPpm, f) * params.silicaScale;
   const silica = (cin > ceq ? ceq + (cin - ceq) * osc.m : cin) * (pu.low + (1 - pu.low) * w);
   const oscPigment = s.oscillator?.pigmentOnOscillation ? 0.35 + 0.65 * osc.level : 1;
@@ -141,6 +159,8 @@ export function compositionAt(preset: Preset, params: ParamValues, tYears: numbe
     stageName: s.name,
     phases: s.phases.reduce((a, ph) => a | PHASE_BIT[ph], 0),
     tempC,
+    depthM,
+    pressureBar,
     silicaPpm: silica,
     fePpm: evalTrack(s.fePpm, f) * params.feScale,
     mnPpm: evalTrack(s.mnPpm, f),
