@@ -87,14 +87,16 @@ A fullscreen ray marcher over the grid, following `docs/research/rendering.md`:
 
 Blender Cycles renders of the same geometry are the ground truth for tuning shaders (see the issue tracker).
 
+How the renderer is built, its API and how to run and check it: `docs/renderer.md`.
+
 ## App hooks for automation
 
 The app exposes `window.__geode` when loaded with `?auto=1`:
 
 - `load(preset, seed, overrides)`: reset to a preset with parameter overrides.
 - `runToEnd()`: step the simulation deterministically to the end of the timeline, resolves when done.
-- `crack(plane, style)`: open the geode along a plane, style `"crack"` or `"saw"`.
-- `setCamera(view)`: one of the named views (`cut-face`, `exterior`, `halves`).
+- `crack(plane, style, opts)`: open the geode along a plane, style `"crack"` or `"saw"`; `opts` has `open` (0 to 1), `keep` (`"A"` or `"B"` for a cut-away) and `water`. `crack(null)` closes it again.
+- `setCamera(view)`: one of the named views (`cut-face`, `exterior`, `halves`, `closeup`) or orbit parameters.
 - `metrics()`: numbers for hill climbing (fill fraction, rim thickness, crystal counts and sizes, band count, enhydro volume, timings).
 - `ready`: a promise that resolves after the first frame.
 

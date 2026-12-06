@@ -47,6 +47,7 @@ async function boot() {
   const app: App = { gpu, renderer, state: null, variant: 'parana', sim: null, version: 0, cutStyle: 'saw', cutPlane: null, open: 0 };
   const scale = Number(q.get('scale'));
   if (scale > 0) renderer.scale = scale;
+  const autoScale = q.get('scale') === 'auto';
 
   const loadTest = (variant: TestVariant, seed = 1, water = false) => {
     app.sim?.dispose(); app.sim = null;
@@ -95,9 +96,9 @@ async function boot() {
       renderer.setCamera({ yaw: 0, pitch: 0.12, distance: 1.9 * sizeCm(), target, fovDeg: 35 });
     }
   };
-  const crack = (plane: CutPlane | null = DEFAULT_PLANE, style: CutStyle = 'crack', open = 1) => {
+  const crack = (plane: CutPlane | null = DEFAULT_PLANE, style: CutStyle = 'crack', open = 1, opts: { keep?: 'A' | 'B'; water?: boolean } = {}) => {
     app.cutPlane = plane; app.cutStyle = style; app.open = open;
-    renderer.setCut(plane, style, open);
+    renderer.setCut(plane, style, open, opts);
   };
 
   const seed = Number(q.get('seed') ?? 1);
@@ -119,6 +120,7 @@ async function boot() {
   if (cutQ === 'crack' || cutQ === 'saw') crack(DEFAULT_PLANE, cutQ, Number(q.get('open') ?? 1));
   setView((q.get('view') as ViewName) ?? 'exterior');
   renderer.start();
+  if (autoScale) await renderer.autoScale();
 
   const first = new Promise<void>((res) => requestAnimationFrame(() => { renderer.render(); renderer.idle().then(res); }));
 
@@ -134,7 +136,8 @@ async function boot() {
       },
       /** Steps the simulation to the end of its timeline (a test volume is already there). */
       runToEnd,
-      crack(plane?: CutPlane | null, style: CutStyle = 'crack') { crack(plane === undefined ? DEFAULT_PLANE : plane, style); },
+      /** Opens the geode along `plane` (default: through the centre, normal +X); null closes it. opts.open 0..1, opts.keep 'A'|'B' for a cut-away. */
+      crack(plane?: CutPlane | null, style: CutStyle = 'crack', opts: { open?: number; keep?: 'A' | 'B'; water?: boolean } = {}) { crack(plane === undefined ? DEFAULT_PLANE : plane, style, opts.open ?? 1, opts); },
       setCamera: setView,
       async renderNow() { renderer.render(); await renderer.idle(); },
       setScale(s: number) { renderer.scale = s; },

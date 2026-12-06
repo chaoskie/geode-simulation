@@ -40,7 +40,7 @@ export class Renderer {
 
   private orbit: OrbitCamera = defaultOrbit();
   private viewOverride: ViewCamera | null = null;
-  private cut: { plane: CutPlane; style: CutStyle; open: number } | null = null;
+  private cut: { plane: CutPlane; style: CutStyle; open: number; keep?: 'A' | 'B'; water: boolean } | null = null;
   private look: Look = LOOKS.parana;
   /** Fraction of the canvas resolution the marcher renders at (upsampled when presenting). */
   scale = 1;
@@ -187,9 +187,13 @@ export class Renderer {
     this.requestFrame();
   }
 
-  /** Cut along a plane (cm from the grid centre) or pass null for the whole geode. `open` 0..1 opens the halves like a book. */
-  setCut(plane: CutPlane | null, style: CutStyle = 'saw', open = 0) {
-    this.cut = plane ? { plane: { normal: norm(plane.normal), offset: plane.offset }, style, open: Math.max(0, Math.min(1, open)) } : null;
+  /**
+   * Cut along a plane (cm from the grid centre) or pass null for the whole geode. `open` 0..1 opens the halves like a book.
+   * `keep` draws only half A (dot(normal, p) > offset) or half B, for a cut-away view; `water` keeps the water pool in the
+   * cut geode (by default a cut geode has spilled it).
+   */
+  setCut(plane: CutPlane | null, style: CutStyle = 'saw', open = 0, opts: { keep?: 'A' | 'B'; water?: boolean } = {}) {
+    this.cut = plane ? { plane: { normal: norm(plane.normal), offset: plane.offset }, style, open: Math.max(0, Math.min(1, open)), keep: opts.keep, water: !!opts.water } : null;
     this.requestFrame();
   }
   getCut() { return this.cut; }
@@ -317,6 +321,16 @@ export class Renderer {
     return { frames, meanMs: mean, medianMs: times[Math.floor(times.length / 2)], p95Ms: times[Math.min(times.length - 1, Math.floor(times.length * 0.95))], minMs: times[0], maxMs: times[times.length - 1] };
   }
 
+  /** Picks the largest render scale (1, 0.75, 0.5) whose median GPU frame time stays under `targetMs` for the current view. */
+  async autoScale(targetMs = 14): Promise<number> {
+    for (const s of [1, 0.75]) {
+      this.scale = s;
+      if ((await this.benchmark(8, 3)).medianMs <= targetMs) return s;
+    }
+    this.scale = 0.5;
+    return 0.5;
+  }
+
   dispose() {
     this.stop();
     this.controller.destroy();
@@ -356,8 +370,8 @@ export class Renderer {
     } else {
       v4(6, 0, 1, 0, 0);
     }
-    v4(7, style, open, fracAmp, this.cut ? 0 : 1);
-    v4(8, hinge[0], hinge[1], hinge[2], 0);
+    v4(7, style, open, fracAmp, !this.cut || this.cut.water ? 1 : 0);
+    v4(8, hinge[0], hinge[1], hinge[2], this.cut?.keep === 'A' ? 1 : this.cut?.keep === 'B' ? 2 : 0);
     for (let r = 0; r < 3; r++) v4(9 + r, rtA[r * 3], rtA[r * 3 + 1], rtA[r * 3 + 2]);
     for (let r = 0; r < 3; r++) v4(12 + r, rtB[r * 3], rtB[r * 3 + 1], rtB[r * 3 + 2]);
     const L = this.look;

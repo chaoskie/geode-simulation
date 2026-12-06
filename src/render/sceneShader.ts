@@ -752,11 +752,14 @@ fn setFrame(which: u32) {
     setFrame(1u);
     let roA = vec3f(dot(gRt0, roW - hp), dot(gRt1, roW - hp), dot(gRt2, roW - hp)) + hp;
     let rdA = toLocal(rdW);
-    let hA = traceHalf(roA, rdA, 0u, 0.0);
+    var hA: Hit; hA.kind = 0u; hA.t = 1e30;
+    let keep = u32(U.hinge.w + 0.5);
+    if (keep != 2u) { hA = traceHalf(roA, rdA, 0u, 0.0); }
     setFrame(2u);
     let roB = vec3f(dot(gRt0, roW - hp), dot(gRt1, roW - hp), dot(gRt2, roW - hp)) + hp;
     let rdB = toLocal(rdW);
-    let hB = traceHalf(roB, rdB, 0u, 0.0);
+    var hB: Hit; hB.kind = 0u; hB.t = 1e30;
+    if (keep != 1u) { hB = traceHalf(roB, rdB, 0u, 0.0); }
     if (hA.kind != 0u && (hB.kind == 0u || hA.t <= hB.t)) {
       setFrame(1u);
       col = shadeHit(hA, rdA, 1.0); alpha = 1.0;

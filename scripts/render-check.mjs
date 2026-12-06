@@ -60,6 +60,7 @@ try {
         else if (view === 'halves') { g.crack({ normal: [1, 0, 0], offset: 0 }, 'crack'); g.setCamera('halves'); }
         else if (view === 'halves-saw') { g.crack({ normal: [1, 0, 0], offset: 0 }, 'saw'); g.setCamera('halves'); }
         else if (view === 'closeup') { g.crack({ normal: [1, 0, 0], offset: 0 }, 'saw'); g.setCamera('closeup'); }
+        else if (view === 'water-cutaway') { g.crack({ normal: [0, 1, 0], offset: 0 }, 'saw', { open: 0, keep: 'B', water: true }); g.setCamera({ yaw: 0.5, pitch: 1.0, distance: 14, target: [0, -0.5, 0], fovDeg: 35 }); }
         else if (view === 'crack-face') { g.crack({ normal: [1, 0, 0], offset: 0 }, 'crack'); g.setCamera('cut-face'); }
       }, { view });
       const file = join(outDir, `${variant}${water ? '-water' : ''}-${view}${tag ? '-' + tag : ''}.png`);
