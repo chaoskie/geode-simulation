@@ -392,7 +392,7 @@ class Fields:
         tl = self.ex.tl
         sil = tl[0, :, 1]
         vals = np.sort(sil[(sil > 0.5) & np.isfinite(sil)])
-        lo_hi = (L['silicaClear'], L['silicaMilky'])
+        lo_hi = (L.get('silicaClear', 240.0), L.get('silicaMilky', 520.0))  # web DEFAULT_SILICA_RANGE; the knobs were removed from look.ts
         if len(vals) >= 16:
             lo, hi = vals[int(len(vals) * 0.2)], vals[int(len(vals) * 0.92)]
             if hi - lo > 1:
