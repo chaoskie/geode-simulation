@@ -85,7 +85,7 @@ A fullscreen ray marcher over the grid, following `docs/research/rendering.md`:
 - **Water.** Enhydro water renders with IOR 1.333, which makes quartz under water nearly invisible (Fresnel F0 drops from 0.046 to 0.005).
 - **Light.** Image-based lighting with a studio environment, then tone mapping (AgX).
 
-Blender Cycles renders of the same geometry are the ground truth for tuning shaders (see the issue tracker).
+Blender Cycles renders of the same geometry are the ground truth for tuning shaders: `blender-reference.md`.
 
 How the renderer is built, its API and how to run and check it: `docs/renderer.md`.
 
