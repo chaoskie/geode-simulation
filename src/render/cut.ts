@@ -29,7 +29,7 @@ export function rotationAbout(axis: V3, angle: number): Mat3 {
 export interface Halves {
   normal: V3; // unit plane normal
   offset: number;
-  hinge: V3; // a point on the spine line (cm)
+  hinge: V3; // a point on the spine line (cm), on the far side of the plane as seen from `facing`
   hingeAxis: V3; // spine direction, in the plane
   facing: V3; // direction both cut faces point to when fully open (the viewer sits on this side)
   /** Rotation of half A (the side dot(n, p) > offset) and half B, local to world about the hinge. */
@@ -41,6 +41,12 @@ export interface Halves {
  * Opening like a book: half A (n.p > offset) rotates +open*90 degrees about the spine, half B -open*90 degrees, so at
  * open = 1 both cut faces point along `facing` and the halves lie side by side. `radius` is the nodule radius: the spine
  * sits at the edge of the plane, radius * (1 + gap) from its centre.
+ *
+ * Definition of A and B (issue 26): A is always the half on the positive side of the plane normal, B the negative side, and
+ * the opened halves stay on their own sides: A ends up at +n of the spine, B at -n, for every normal (flipping the normal
+ * swaps the labels, never the physical half). The spine is on the far side of the plane (-facing), seen from the viewer who
+ * sits on `facing`. The first version put it on the near side, which swung each half across to the opposite side and made
+ * `keep: 'A'` show the half at the left or the right depending on the sign of the normal.
  */
 export function halvesTransform(plane: CutPlane, open: number, radius: number, gap = 0.12, up: V3 = [0, 1, 0]): Halves {
   const n = norm(plane.normal);
@@ -49,7 +55,7 @@ export function halvesTransform(plane: CutPlane, open: number, radius: number, g
   hh = norm(hh);
   const facing = norm(cross(n, hh));
   const rho = radius * (1 + gap);
-  const hinge = add(scale(n, plane.offset), scale(facing, rho));
+  const hinge = sub(scale(n, plane.offset), scale(facing, rho));
   const ang = Math.max(0, Math.min(1, open)) * (Math.PI / 2);
   return { normal: n, offset: plane.offset, hinge, hingeAxis: hh, facing, rotA: rotationAbout(hh, ang), rotB: rotationAbout(hh, -ang) };
 }

@@ -3,7 +3,7 @@ import { orbitBasis, type OrbitCamera } from '../src/render/camera';
 import { dot, halvesTransform, type V3 } from '../src/render/cut';
 import {
   cameraDirection, defaultPlaneNormal, exteriorGoal, fitDistance, halvesGoal, lerpCamera, outlinePoints, planeFrom, planeReach,
-  projectToPixels, rotateNormal, shortestAngle, xrayPlane, easeInOutCubic,
+  projectToPixels, rotateNormal, shortestAngle, xrayPlane, easeInOutCubic, NO_TILT, tiltByDrag, xrayPlaneTilted,
 } from '../src/ui/plane';
 
 const cam: OrbitCamera = { yaw: 0.6, pitch: 0.3, distance: 36, target: [0, 0, 0], fovDeg: 35 };
@@ -106,5 +106,38 @@ describe('camera views', () => {
     expect(easeInOutCubic(1)).toBe(1);
     expect(easeInOutCubic(0.5)).toBeCloseTo(0.5, 9);
     expect(easeInOutCubic(0.25)).toBeLessThan(0.25);
+  });
+});
+
+describe('tilting an enhydro', () => {
+  const rot = (m: number[], v: V3): V3 => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+  const orthonormal = (m: number[]) => {
+    const rows: V3[] = [[m[0], m[1], m[2]], [m[3], m[4], m[5]], [m[6], m[7], m[8]]];
+    rows.forEach((a, i) => rows.forEach((b, j) => expect(dot(a, b)).toBeCloseTo(i === j ? 1 : 0, 9)));
+  };
+  it('a right drag rolls the top toward the right of the screen, a down drag toward the viewer', () => {
+    for (const yaw of [0, 0.7, -2.1]) {
+      const b = orbitBasis({ ...cam, yaw, pitch: 0 });
+      const right = tiltByDrag(NO_TILT, { yaw }, 30, 0);
+      const top = rot(right, [0, 1, 0]); // where the model top points in the world
+      expect(dot(top, b.right)).toBeGreaterThan(0.1);
+      expect(Math.abs(top[1])).toBeLessThan(1);
+      const down = rot(tiltByDrag(NO_TILT, { yaw }, 0, 30), [0, 1, 0]);
+      expect(dot(down, cameraDirection({ yaw, pitch: 0 }))).toBeGreaterThan(0.1);
+    }
+  });
+  it('stays a rotation over a long drag and is the identity for no drag', () => {
+    let t = NO_TILT;
+    for (let i = 0; i < 500; i++) t = tiltByDrag(t, { yaw: 0.4 }, 3, -2);
+    orthonormal(t);
+    expect(tiltByDrag(NO_TILT, { yaw: 0.4 }, 0, 0).map((v) => Math.round(v * 1e9) / 1e9 + 0)).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  });
+  it('the x-ray window in the model frame is the camera facing plane of the world', () => {
+    const t = tiltByDrag(tiltByDrag(NO_TILT, cam, 40, 25), cam, -10, 60);
+    const p = xrayPlaneTilted(cam, t);
+    const world = rot(t, p.normal);
+    const want = cameraDirection(cam);
+    world.forEach((v, i) => expect(v).toBeCloseTo(want[i], 9));
+    xrayPlaneTilted(cam, NO_TILT).normal.forEach((v, i) => expect(v).toBeCloseTo(xrayPlane(cam).normal[i], 12));
   });
 });

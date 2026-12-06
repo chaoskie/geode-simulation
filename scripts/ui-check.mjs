@@ -3,7 +3,7 @@
 // (gitignored). Starts vite in this process on port 5230 and stops it afterwards.
 //
 //   node scripts/ui-check.mjs [--sizes 1440x900,390x844] [--preset parana-amethyst] [--only start,growing,workshop,plane,opened]
-//                             [--grow-seconds 6] [--flow regrow,close,plane,crack,newgeode] [--port 5230]
+//                             [--grow-seconds 6] [--flow regrow,close,plane,tilt,crack,newgeode] [--port 5230]
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -88,8 +88,28 @@ try {
     await until('grown');
     await shot('plane');
 
+    if (flow.includes('tilt')) {
+      // an enhydro only: "Tilts the geode" shows a cut-away window, a drag tilts the geode and the bubble moves
+      const tiltBtn = page.getByRole('button', { name: 'Tilts the geode' });
+      await tiltBtn.waitFor({ state: 'visible', timeout: 30_000 });
+      await tiltBtn.click();
+      await wait(600);
+      await shot('tilt-level');
+      const box = await page.locator('.drag-surface').boundingBox();
+      const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+      for (const [name, dx, dy] of [['tilt-a', 110, 0], ['tilt-b', 90, 70]]) {
+        await page.mouse.move(cx, cy);
+        await page.mouse.down();
+        await page.mouse.move(cx + dx, cy + dy, { steps: 8 });
+        await page.mouse.up();
+        await shot(name);
+      }
+      await page.getByRole('button', { name: 'Level it' }).click();
+      await page.getByRole('button', { name: 'Turns the plane' }).click();
+    }
     await page.getByRole('button', { name: 'Saw and polish' }).click();
     await until('opened', 60_000);
+    if (flow.includes('tilt')) { await wait(300); await shot('opened-early'); await wait(4500); await shot('opened-drained'); }
     await shot('opened');
     if (flow.includes('close')) {
       await page.getByRole('button', { name: 'Close it again' }).click();

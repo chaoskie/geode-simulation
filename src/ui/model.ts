@@ -6,7 +6,8 @@
 
 export type Phase = 'boot' | 'start' | 'loading' | 'growing' | 'grown' | 'opening' | 'opened' | 'closing' | 'fatal';
 export type CutKind = 'crack' | 'saw';
-export type DragMode = 'plane' | 'camera';
+/** What a drag on the geode does: turn the cut plane, move the camera, or (enhydros only) tilt the geode to move the bubble. */
+export type DragMode = 'plane' | 'camera' | 'tilt';
 
 export interface Model {
   phase: Phase;

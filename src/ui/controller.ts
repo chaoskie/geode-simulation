@@ -3,7 +3,8 @@
 
 import { orbitBasis } from '../render/camera';
 import type { CutKind } from './model';
-import type { CutPlane, V3 } from '../render/cut';
+import type { CutPlane, Mat3, V3 } from '../render/cut';
+import { IDENTITY } from '../render/water';
 import { paramDef } from '../sim/params';
 import type { Preset } from '../sim/presets/types';
 import type { SimMetrics, Simulation } from '../sim/simulation';
@@ -15,7 +16,7 @@ import { buildHud } from './hud';
 import { canCut, initialModel, reduce, showsHud, showsXray, type Event, type Model } from './model';
 import {
   clamp, defaultPlaneNormal, easeInOutCubic, exteriorGoal, halvesGoal, lerpCamera, planeFrom, planeReach, projectOutline, rotateNormal,
-  NO_INSETS, xrayPlane, type CameraGoal, type Insets,
+  NO_INSETS, tiltByDrag, xrayPlane, xrayPlaneTilted, type CameraGoal, type Insets,
 } from './plane';
 import { buildFatal, buildLoading, buildStart } from './screens';
 import {
@@ -58,6 +59,10 @@ export function startUi(engine: Engine, opts: UiOptions) {
   let planeFraction = 0;
   let startCam: CameraGoal | null = null;
   let autoScaled = new URLSearchParams(location.search).has('scale');
+  /** The finished geode trapped water under a sealed wall (an enhydro): it can be tilted, and cutting it lets the water run out. */
+  let enhydro = false;
+  /** Tilt of the whole geode while the tilt drag is on (model to world). */
+  let tilt: Mat3 = IDENTITY;
   let viewSig = '';
   let flying: Promise<void> = Promise.resolve();
 
@@ -79,7 +84,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
     onDial: (id, v) => { const d = DIALS.find((x) => x.id === id); if (d) setTweaks(setDial(d, base, tweaks, v)); },
     onRegrow: () => regrow(),
     onPlane: (f) => { planeFraction = f; render(); },
-    onFacePlane: () => { planeNormal = defaultPlaneNormal(renderer.getCamera()); render(); },
+    onFacePlane: () => { if (dragModeNow() === 'tilt') { tilt = IDENTITY; viewSig = ''; } else planeNormal = defaultPlaneNormal(renderer.getCamera()); render(); },
     onDragMode: (mode) => dispatch({ type: 'setDragMode', mode }),
     onCut: (kind) => { void cut(kind); },
     onClose: () => { void close(); },
@@ -144,6 +149,10 @@ export function startUi(engine: Engine, opts: UiOptions) {
     (hud.el.querySelector('.topbar .btn') as HTMLElement | null)?.focus();
   }
 
+  /** The drag mode in force: tilting only exists for an enhydro. */
+  const dragModeNow = () => (model.dragMode === 'tilt' && !(enhydro && canCut(model)) ? 'plane' : model.dragMode);
+  const tiltOn = () => canCut(model) && enhydro && model.dragMode === 'tilt';
+
   function render() {
     const m = model;
     root.dataset.phase = m.phase;
@@ -161,11 +170,11 @@ export function startUi(engine: Engine, opts: UiOptions) {
     const reach = planeReach(running.cavity.nodule.radiiCm);
     hud.sync({
       model: m, preset: base, tweaks, pending, yearsPerSecond: yps, limitedTo, finishing,
-      planeFraction, planeOffsetCm: planeFraction * reach,
+      planeFraction, planeOffsetCm: planeFraction * reach, canTilt: enhydro && canCut(m), dragMode: dragModeNow(),
     });
     workshop.update(base, tweaks, pending, m.seed, m.phase === 'growing' || m.phase === 'grown');
-    const planeMode = canCut(m) && m.dragMode === 'plane';
-    hud.dragSurface.classList.toggle('active', planeMode);
+    const dragMode = dragModeNow();
+    hud.dragSurface.classList.toggle('active', canCut(m) && (dragMode === 'plane' || dragMode === 'tilt'));
     renderer.requestFrame();
   }
 
@@ -198,7 +207,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
     loading.setText(`Growing a ${base.label.toLowerCase()}`, 'Compiling the growth kernels. This takes a few seconds.');
     try {
       while (busy) await new Promise((r) => setTimeout(r, 16));
-      finishing = false; metrics = null; acc = 0; limitedTo = null;
+      finishing = false; metrics = null; acc = 0; limitedTo = null; enhydro = false; tilt = IDENTITY;
       const preset = buildPreset(base, tweaks);
       sim = await engine.loadSim(preset, model.seed, overridesFor(tweaks));
       running = preset;
@@ -258,6 +267,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
       if (s.done) {
         finishing = false;
         metrics = s.metrics();
+        void metrics.then((r) => { if (s === sim) { enhydro = r.endMode === 'enhydro'; render(); } });
         planeNormal = defaultPlaneNormal(renderer.getCamera());
         planeFraction = 0;
         dispatch({ type: 'finished' });
@@ -282,7 +292,12 @@ export function startUi(engine: Engine, opts: UiOptions) {
         if (sig !== viewSig) { viewSig = sig; renderer.setCut(xrayPlane(cam), 'saw', 0, { keep: 'B', water: true }); }
       } else if (viewSig !== 'whole') { viewSig = 'whole'; renderer.setCut(null); }
     } else if (m.phase === 'grown') {
-      if (viewSig !== 'whole') { viewSig = 'whole'; renderer.setCut(null); }
+      if (tiltOn()) {
+        // the rock is opaque, so a tilted enhydro is shown as a cut-away window facing the camera, water level in the world
+        const cam = renderer.getCamera();
+        const sig = `t${cam.yaw.toFixed(4)},${cam.pitch.toFixed(4)},${tilt.map((v) => v.toFixed(4)).join(',')}`;
+        if (sig !== viewSig) { viewSig = sig; renderer.setTiltMatrix(tilt); renderer.setCut(xrayPlaneTilted(cam, tilt), 'saw', 0, { keep: 'B', water: true }); }
+      } else if (viewSig !== 'whole') { viewSig = 'whole'; renderer.setTiltMatrix(IDENTITY); renderer.setCut(null); }
     }
   }
 
@@ -309,13 +324,16 @@ export function startUi(engine: Engine, opts: UiOptions) {
     const size = sim.grid.sizeCm;
     const from: CameraGoal = { ...renderer.getCamera() };
     startCam = from;
+    tilt = IDENTITY;
+    renderer.setTiltMatrix(IDENTITY); // the halves are opened upright
+    const water = enhydro ? 'drain' : false;
     dispatch({ type: 'crack', kind });
     const goal = halvesGoal(plane, size, aspectNow(), measureInsets());
     viewSig = 'cut';
-    renderer.setCut(plane, kind, 0, { water: false });
+    renderer.setCut(plane, kind, 0, { water });
     await frames(openMs(), (t) => {
       const e = easeInOutCubic(t);
-      renderer.setCut(plane, kind, e, { water: false });
+      renderer.setCut(plane, kind, e, { water });
       renderer.setCamera(lerpCamera(from, goal, e));
     });
     const m = await (metrics ?? sim.metrics());
@@ -336,7 +354,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
     dispatch({ type: 'close' });
     await frames(openMs() * 0.8, (t) => {
       const e = easeInOutCubic(t);
-      renderer.setCut(plane, kind, 1 - e, { water: false });
+      renderer.setCut(plane, kind, 1 - e, { water: enhydro ? 'drain' : false });
       renderer.setCamera(lerpCamera(from, to, e));
     });
     renderer.setCut(null);
@@ -346,7 +364,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
 
   function newGeode() {
     if (model.phase !== 'growing' && model.phase !== 'grown' && model.phase !== 'opened') return;
-    sim = null; finishing = false;
+    sim = null; finishing = false; enhydro = false; tilt = IDENTITY;
     dispatch({ type: 'newGeode' });
     tweaks = noTweaks(); applied = noTweaks();
     engine.showBackdrop(backdropFor(base.id));
@@ -361,7 +379,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
   let outlineSig = '';
   function drawOutline() {
     const w = outline.clientWidth, hh = outline.clientHeight;
-    if (!sim || model.phase !== 'grown') {
+    if (!sim || model.phase !== 'grown' || tiltOn()) {
       if (outlineSig !== '') { octx.clearRect(0, 0, outline.width, outline.height); outlineSig = ''; }
       return;
     }
@@ -405,7 +423,8 @@ export function startUi(engine: Engine, opts: UiOptions) {
     if (!drag || drag.id !== e.pointerId) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY;
-    planeNormal = rotateNormal(planeNormal, orbitBasis(renderer.getCamera()), dx, dy);
+    if (tiltOn()) tilt = tiltByDrag(tilt, renderer.getCamera(), dx, dy);
+    else planeNormal = rotateNormal(planeNormal, orbitBasis(renderer.getCamera()), dx, dy);
   });
   const endDrag = (e: PointerEvent) => { if (drag && drag.id === e.pointerId) drag = null; };
   surface.addEventListener('pointerup', endDrag);
@@ -425,7 +444,8 @@ export function startUi(engine: Engine, opts: UiOptions) {
     const v = d[e.key];
     if (!v) return;
     e.preventDefault();
-    planeNormal = rotateNormal(planeNormal, orbitBasis(renderer.getCamera()), v[0], v[1]);
+    if (tiltOn()) tilt = tiltByDrag(tilt, renderer.getCamera(), v[0], v[1]);
+    else planeNormal = rotateNormal(planeNormal, orbitBasis(renderer.getCamera()), v[0], v[1]);
   });
 
   // ----- the frame loop -----

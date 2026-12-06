@@ -92,7 +92,8 @@ exactly where the smoothed wall is, and their absorption is switched off there t
 **Halves, camera, studio, output.**
 
 - The two halves are the body and quartz meshes of each side, parented to an empty with the web `rotA` / `rotB` about
-  the hinge (`cut.ts`), so the book opening is identical.
+  the hinge (`cut.ts`), so the book opening is identical. (The spine is on the far side of the plane and each half stays on its own side, issue 26; the manifest
+  carries the hinge and rotations, so nothing here depends on that choice.)
 - Camera: the exported orbit basis (eye, right, up, forward) and the vertical field of view (35 degrees), sensor fit
   vertical. Rims and outlines line up with the web frame to the pixel.
 - World: the web's `envW` at roughness 0 (gradient plus key, fill and rim softboxes, camera relative) baked into a

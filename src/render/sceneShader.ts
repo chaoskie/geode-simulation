@@ -2,7 +2,7 @@
 // Units: cells, grid centred at the origin ("local" = the frame of one half before it is moved by the book opening).
 import { crystalShapeWgsl } from '../sim/crystalShape';
 
-export const UNIFORM_VEC4S = 29;
+export const UNIFORM_VEC4S = 33;
 
 export function sceneWgsl(): string {
   return /* wgsl */ `
@@ -25,6 +25,8 @@ struct Uniforms {
   bg: vec4f,
   calcA: vec4f,    // calcite absorption per cm (rgb), mean refractive index
   calcB: vec4f,    // calcite milkiness (cleavage and inclusion scatter), amethyst iron ramp lo and hi, unused
+  water: vec4f,    // dynamic water (0 baked in the cells, 1 a horizontal surface), level whole, level half A, level half B (world height, cells)
+  tilt0: vec4f, tilt1: vec4f, tilt2: vec4f,   // rows of the world to model rotation of a tilted geode (identity when upright)
 }
 @group(0) @binding(0) var<uniform> U: Uniforms;
 @group(0) @binding(1) var<storage, read> cells: array<u32>;
@@ -52,8 +54,11 @@ var<private> gWater: bool;
 var<private> gKeyCav: f32;   // 1 inside the cavity (diffuse key swings toward the viewing axis), 0 on the rind and the cut face
 var<private> gBornBlur: f32;    // born-time half width the agate bands are averaged over (anti-aliasing of fine bands)
 
-fn toLocal(d: vec3f) -> vec3f { return vec3f(dot(gRt0, d), dot(gRt1, d), dot(gRt2, d)); }
-fn toWorld(d: vec3f) -> vec3f { return gRt0 * d.x + gRt1 * d.y + gRt2 * d.z; }
+// the tilt of the whole geode (Renderer.setTilt) sits outside the book opening: world = tilt * (half frame)
+fn tiltToModel(d: vec3f) -> vec3f { return vec3f(dot(U.tilt0.xyz, d), dot(U.tilt1.xyz, d), dot(U.tilt2.xyz, d)); }
+fn tiltToWorld(d: vec3f) -> vec3f { return U.tilt0.xyz * d.x + U.tilt1.xyz * d.y + U.tilt2.xyz * d.z; }
+fn toLocal(d0: vec3f) -> vec3f { let d = tiltToModel(d0); return vec3f(dot(gRt0, d), dot(gRt1, d), dot(gRt2, d)); }
+fn toWorld(d: vec3f) -> vec3f { return tiltToWorld(gRt0 * d.x + gRt1 * d.y + gRt2 * d.z); }
 
 // ---------- noise ----------
 fn h31(p: vec3f) -> f32 {
@@ -453,6 +458,25 @@ fn waterNormal(p: vec3f) -> vec3f {
   return -g / l; // points toward the air
 }
 
+// World height (cells) of a point of the current half frame.
+fn worldHeight(p: vec3f) -> f32 { return tiltToWorld(U.hinge.xyz).y + toWorld(p - U.hinge.xyz).y; }
+fn waterLevel() -> f32 { return select(select(U.water.z, U.water.w, gSide < 0.0), U.water.y, gSide == 0.0); }
+// 1 when the void sample s at p is water. Mode 0 reads the Fluid cells of the simulation. Mode 1 puts water in the cavity
+// below a horizontal world plane (tilt and draining); only the kept side of a cut holds any.
+fn waterAt(p: vec3f, s: vec4f) -> u32 {
+  if (U.water.x < 0.5) { return select(0u, 1u, s.z > 0.5); }
+  if (s.w < 0.5) { return 0u; }
+  if (gSide != 0.0 && gSide * (dot(p, U.cut.xyz) - U.cut.w) < 0.0) { return 0u; }
+  return select(0u, 1u, worldHeight(p) < waterLevel());
+}
+// Normal of a water surface point: the field gradient for baked water; the level plane (world up) or the section of the cut
+// (a flat window into the water) for dynamic water, whichever the point is closer to.
+fn waterNormalAt(p: vec3f) -> vec3f {
+  if (U.water.x < 0.5) { return waterNormal(p); }
+  if (gSide != 0.0 && abs(dot(p, U.cut.xyz) - U.cut.w) < abs(worldHeight(p) - waterLevel())) { return -gSide * U.cut.xyz; }
+  return toLocal(vec3f(0.0, 1.0, 0.0));
+}
+
 fn traceHalf(ro: vec3f, rd: vec3f, medium0: u32, tStart: f32) -> Hit {
   var h: Hit; h.kind = 0u; h.t = 1e30; h.cid = 0u; h.n = vec3f(0.0); h.p = ro;
   let hb = U.grid.x * 0.5 - 0.6;
@@ -479,16 +503,16 @@ fn traceHalf(ro: vec3f, rd: vec3f, medium0: u32, tStart: f32) -> Hit {
       // Only void samples can be water: the flag of a solid cell is that of the nearest void cell, and a long step through
       // the removed half of a cut (or any step ending inside a wall) would read it as a water surface at the wall, drawn
       // with the terraced normal of a 0/1 field (the moire rings and speckle of the growing view). Walls are found below.
-      let w = select(wState, select(0u, 1u, s.z > 0.5), s.x > 0.0);
+      let w = select(wState, waterAt(p, s), s.x > 0.0);
       if (w != wState) {
         var a = tPrev; var b = t;
         for (var k = 0; k < 7; k++) {
           let m = 0.5 * (a + b);
           let sm = dfS(ro + rd * m);
-          let wm = select(wState, select(0u, 1u, sm.z > 0.5), sm.x > 0.0);
+          let wm = select(wState, waterAt(ro + rd * m, sm), sm.x > 0.0);
           if (wm == wState) { a = m; } else { b = m; }
         }
-        h.kind = 2u; h.t = b; h.p = ro + rd * b; h.n = waterNormal(h.p);
+        h.kind = 2u; h.t = b; h.p = ro + rd * b; h.n = waterNormalAt(h.p);
         return h;
       }
     }
@@ -954,8 +978,11 @@ fn shadeHit(h0: Hit, rd: vec3f, nMed: f32) -> vec3f {
     var col = envW(toWorld(r), 0.02) * F * visDir(h0.p + n * 0.6, r);
     let rt = refract(rd, n, 1.0 / N_WATER);
     let h2 = traceHalf(h0.p + rt * 0.08, rt, 1u, 0.0);
-    if (h2.kind == 1u) { col += (1.0 - F) * shadeSolid(h2, rt, N_WATER); }
-    else if (h2.kind == 3u) { col += (1.0 - F) * shadeCrystal(h2, rt, N_WATER); }
+    // faint blue-green tint along the path under water (about 0.5, 0.12, 0.04 per cm: pure water absorbs far less, this only
+    // makes a clear pool readable next to the air above it)
+    let tint = exp(-vec3f(0.5, 0.12, 0.04) * U.grid.y * min(h2.t, 400.0));
+    if (h2.kind == 1u) { col += (1.0 - F) * tint * shadeSolid(h2, rt, N_WATER); }
+    else if (h2.kind == 3u) { col += (1.0 - F) * tint * shadeCrystal(h2, rt, N_WATER); }
     else if (h2.kind == 2u) { col += (1.0 - F) * 0.2 * envW(toWorld(reflect(rt, -h2.n)), 0.3); }
     return col;
   }
@@ -985,20 +1012,22 @@ fn setFrame(which: u32) {
   var alpha = 0.0;
   gBornBlur = 0.0; gKeyCav = 0.0;
   gWater = U.cutP.w > 0.5;
+  let roM = tiltToModel(roW);
   if (U.cutP.x < 0.5) {
     setFrame(0u);
-    let h = traceHalf(roW, rdW, 0u, 0.0);
-    if (h.kind != 0u) { col = shadeHit(h, rdW, 1.0); alpha = 1.0; }
+    let rdM = toLocal(rdW);
+    let h = traceHalf(roM, rdM, 0u, 0.0);
+    if (h.kind != 0u) { col = shadeHit(h, rdM, 1.0); alpha = 1.0; }
   } else {
     let hp = U.hinge.xyz;
     setFrame(1u);
-    let roA = vec3f(dot(gRt0, roW - hp), dot(gRt1, roW - hp), dot(gRt2, roW - hp)) + hp;
+    let roA = vec3f(dot(gRt0, roM - hp), dot(gRt1, roM - hp), dot(gRt2, roM - hp)) + hp;
     let rdA = toLocal(rdW);
     var hA: Hit; hA.kind = 0u; hA.t = 1e30;
     let keep = u32(U.hinge.w + 0.5);
     if (keep != 2u) { hA = traceHalf(roA, rdA, 0u, 0.0); }
     setFrame(2u);
-    let roB = vec3f(dot(gRt0, roW - hp), dot(gRt1, roW - hp), dot(gRt2, roW - hp)) + hp;
+    let roB = vec3f(dot(gRt0, roM - hp), dot(gRt1, roM - hp), dot(gRt2, roM - hp)) + hp;
     let rdB = toLocal(rdW);
     var hB: Hit; hB.kind = 0u; hB.t = 1e30;
     if (keep != 1u) { hB = traceHalf(roB, rdB, 0u, 0.0); }

@@ -39,6 +39,10 @@ export interface HudView {
   finishing: boolean;
   planeFraction: number;
   planeOffsetCm: number;
+  /** An enhydro (water trapped under a sealed wall) can be tilted to move its bubble. */
+  canTilt: boolean;
+  /** What a drag does now (the model's choice, with tilt only for an enhydro). */
+  dragMode: DragMode;
 }
 
 const svg = (path: string, extra = '') =>
@@ -123,6 +127,7 @@ export function buildHud(on: HudHandlers): Hud {
   planeRange.addEventListener('input', () => on.onPlane(Number(planeRange.value) / 100));
   const dragPlane = h('button', { class: 'seg-btn', type: 'button', text: 'Turns the plane', 'aria-pressed': 'true', on: { click: () => on.onDragMode('plane') } });
   const dragCamera = h('button', { class: 'seg-btn', type: 'button', text: 'Moves the camera', 'aria-pressed': 'false', on: { click: () => on.onDragMode('camera') } });
+  const dragTilt = h('button', { class: 'seg-btn', type: 'button', text: 'Tilts the geode', title: 'Tilt it to watch the bubble in the water move (shown as a cut-away)', 'aria-pressed': 'false', hidden: true, on: { click: () => on.onDragMode('tilt') } });
   const faceBtn = h('button', { class: 'link', type: 'button', text: 'Face the camera', on: { click: () => on.onFacePlane() } });
   const crackBtn = h('button', { class: 'btn primary', type: 'button', text: 'Crack it open', title: 'A rough, natural break', on: { click: () => on.onCut('crack') } });
   const sawBtn = h('button', { class: 'btn primary', type: 'button', text: 'Saw and polish', title: 'A flat, glossy cut', on: { click: () => on.onCut('saw') } });
@@ -132,7 +137,7 @@ export function buildHud(on: HudHandlers): Hud {
       faceBtn),
     h('div', { class: 'cut-main' },
       h('div', { class: 'speed' }, h('label', { for: 'plane-pos', text: 'Plane position' }), planeRange, planeText),
-      h('div', { class: 'seg', role: 'group', 'aria-label': 'Dragging on the geode' }, h('span', { class: 'seg-label', text: 'Drag' }), dragPlane, dragCamera),
+      h('div', { class: 'seg', role: 'group', 'aria-label': 'Dragging on the geode' }, h('span', { class: 'seg-label', text: 'Drag' }), dragPlane, dragCamera, dragTilt),
       h('div', { class: 'cut-buttons' }, crackBtn, sawBtn)));
 
   // ----- opened controls -----
@@ -231,8 +236,11 @@ export function buildHud(on: HudHandlers): Hud {
       speedRange.value = String(Math.round(toSlider(v.yearsPerSecond, sp, true) * 1000));
       speedText.textContent = v.limitedTo !== null && !v.finishing && m.playing ? `${formatRate(v.yearsPerSecond)} (this GPU manages ${formatYearsShort(v.limitedTo)}/s)` : formatRate(v.yearsPerSecond);
       // cut panel
-      dragPlane.setAttribute('aria-pressed', String(m.dragMode === 'plane'));
-      dragCamera.setAttribute('aria-pressed', String(m.dragMode === 'camera'));
+      dragPlane.setAttribute('aria-pressed', String(v.dragMode === 'plane'));
+      dragCamera.setAttribute('aria-pressed', String(v.dragMode === 'camera'));
+      dragTilt.hidden = !v.canTilt;
+      dragTilt.setAttribute('aria-pressed', String(v.dragMode === 'tilt'));
+      faceBtn.textContent = v.dragMode === 'tilt' ? 'Level it' : 'Face the camera';
       planeText.textContent = Math.abs(v.planeOffsetCm) < 0.05 ? 'through the centre' : `${trim(Math.abs(v.planeOffsetCm), 1)} cm off centre`;
       if (document.activeElement !== planeRange) planeRange.value = String(Math.round(v.planeFraction * 100));
       // dials
