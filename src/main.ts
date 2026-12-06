@@ -3,7 +3,8 @@ import { Renderer } from './render/renderer';
 import { applyHalf, halvesTransform, type CutPlane, type CutStyle, type V3 } from './render/cut';
 import { LOOKS } from './render/look';
 import { generateTestVolume, uploadTestVolume, type TestVariant } from './render/testVolume';
-import type { SimGpuState } from './sim/layout';
+import { CRYSTAL_BYTES, TIMELINE_SAMPLES, type SimGpuState } from './sim/layout';
+import { orbitBasis } from './render/camera';
 import { Simulation, readBuffer } from './sim/simulation';
 import { getPreset, presetIds } from './sim/presets';
 import type { ParamOverrides } from './sim/params';
@@ -17,6 +18,34 @@ import './ui/style.css';
 // its timeline (add `&live=1` to watch it grow), `?test=parana|morocco` uses the synthetic volumes of render/testVolume.
 // Without `?auto=1`, `?test=` or `?preset=` the interface of src/ui starts (those three show no chrome and expose the
 // `window.__geode` automation hooks).
+
+/** Reads the timeline texture back (it has no COPY_SRC usage, so a compute pass copies it): row 0 then row 1, rgba f32. */
+async function readTimeline(device: GPUDevice, tex: GPUTexture): Promise<ArrayBuffer> {
+  const w = tex.width, rows = tex.height;
+  const module = device.createShaderModule({ label: 'timeline export', code: /* wgsl */ `
+    @group(0) @binding(0) var tl: texture_2d<f32>;
+    @group(0) @binding(1) var<storage, read_write> out: array<vec4f>;
+    @compute @workgroup_size(256) fn main(@builtin(global_invocation_id) g: vec3u) {
+      if (g.x < ${w}u * ${rows}u) { out[g.x] = textureLoad(tl, vec2i(i32(g.x % ${w}u), i32(g.x / ${w}u)), 0); }
+    }` });
+  const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'main' } });
+  const size = w * rows * 16;
+  const out = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const bg = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
+    { binding: 0, resource: tex.createView() },
+    { binding: 1, resource: { buffer: out } },
+  ] });
+  const enc = device.createCommandEncoder();
+  const pass = enc.beginComputePass();
+  pass.setPipeline(pipeline);
+  pass.setBindGroup(0, bg);
+  pass.dispatchWorkgroups(Math.ceil((w * rows) / 256));
+  pass.end();
+  device.queue.submit([enc.finish()]);
+  const data = await readBuffer(device, out, size);
+  out.destroy();
+  return data;
+}
 
 function fatal(msg: string) {
   document.getElementById('fatal-msg')!.textContent = msg;
@@ -220,6 +249,35 @@ async function boot() {
         c.width = width; c.height = height;
         c.getContext('2d')!.putImageData(new ImageData(data, width, height), 0, 0);
         return c.toDataURL('image/png');
+      },
+      /**
+       * Everything an offline renderer needs to rebuild the current frame (scripts/export-geode.mjs, tools/blender):
+       * the cell, born, crystal and timeline arrays as raw little-endian buffers, the grid spec, the cut and the
+       * book-opening transforms of the two halves, the camera and the look. Arrays are copies; nothing is modified.
+       */
+      async exportState() {
+        const st = app.state;
+        if (!st) return null;
+        const cells = st.grid.n ** 3;
+        const count = new Uint32Array(await readBuffer(gpu.device, st.crystalCount, 4))[0];
+        const [cell, born, crystals, timeline] = await Promise.all([
+          readBuffer(gpu.device, st.cell, cells * 4),
+          readBuffer(gpu.device, st.born, cells * 4),
+          readBuffer(gpu.device, st.crystals, (count + 1) * CRYSTAL_BYTES),
+          readTimeline(gpu.device, st.timeline),
+        ]);
+        const cut = renderer.getCut();
+        const orbit = renderer.getCamera();
+        const basis = orbitBasis(orbit);
+        const halves = cut ? halvesTransform(cut.plane, cut.open, 0.42 * st.grid.sizeCm, 0.12, [0, 0, 1]) : null;
+        return {
+          variant: app.variant, grid: st.grid, totalYears: st.totalYears, version: st.version,
+          crystalCount: count, timelineSamples: TIMELINE_SAMPLES,
+          cell, born, crystals, timeline,
+          cut, halves,
+          camera: { orbit, eye: basis.eye, right: basis.right, up: basis.up, fwd: basis.fwd, tanHalfFov: basis.tanHalfFov, width: canvas.width, height: canvas.height, scale: renderer.scale },
+          look: renderer.getLook(),
+        };
       },
       async metrics(frames = 20) {
         const t = await renderer.benchmark(frames);
