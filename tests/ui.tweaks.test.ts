@@ -91,7 +91,7 @@ describe('dials', () => {
       expect(v).toBeGreaterThanOrEqual(r.min);
       expect(v).toBeLessThanOrEqual(r.max);
     }
-    expect(dialValue(DIALS.find((d) => d.id === 'seeds')!, parana, noTweaks())).toBe(0.02);
+    expect(dialValue(DIALS.find((d) => d.id === 'seeds')!, parana, noTweaks())).toBe(resolveParams(parana.params).nucleationDensity);
   });
   it('write through to params, pulses and cavity', () => {
     let t = setDial(DIALS.find((d) => d.id === 'iron')!, parana, noTweaks(), 2);
