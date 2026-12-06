@@ -355,6 +355,12 @@ class Fields:
         bq = ex.born[q]
         fe_t = np.clip(self.timeline_at(bq)[0][:, 2] / 125.0, 0, 1)
         fe = np.where(bq >= 0, np.maximum(fe, fe_t), fe)
+        # colour centres ramp in with iron as in the web's amethystFe (smoothstep from amethystFeLo to amethystFeHi);
+        # exports made before the knobs existed get the web defaults
+        lo = float(L.get('amethystFeLo', 0.07))
+        hi = max(float(L.get('amethystFeHi', 0.17)), lo + 1e-4)
+        t = np.clip((fe - lo) / (hi - lo), 0.0, 1.0)
+        fe = fe * t * t * (3.0 - 2.0 * t)
         sig = (np.array(L['amethystSigma'])[None] * (fe * dose * L['amethystGain'])[:, None]
                + np.array(L['smokySigma'])[None] * (al * dose * L['smokyGain'])[:, None])
         qs = np.zeros((n, n, n, 3), np.float32)

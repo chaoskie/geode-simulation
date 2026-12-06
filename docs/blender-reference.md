@@ -80,7 +80,7 @@ exactly where the smoothed wall is, and their absorption is switched off there t
 - Glass BSDF, roughness 0.015, n_o per channel 1.5421 / 1.5460 / 1.5525 (650, 550, 450 nm, Ghosh 1999).
 - Beer-Lambert absorption from the same formula as the web `crystalSigma`, evaluated per cell: crystal chemistry word
   (Fe, Al, dose) and the timeline iron at that cell's `born`, so a crystal is zoned along its length. The web uses one
-  value per hit; Cycles integrates the zoning along the actual path.
+  value per hit; Cycles integrates the zoning along the actual path. Iron passes through the same colour-centre ramp as the web (`amethystFe`, smoothstep from `amethystFeLo` to `amethystFeHi`); renders made before this was added had no ramp, so their Parana amethyst is too violet against the web.
 - **Dispersion.** Blender 5.2.2 has no dispersion input on the Glass or Principled BSDF (checked: Glass has Color,
   Roughness, IOR, Normal, Weight, Thin Film; Principled has no Dispersion socket). Two ways are implemented. The
   default `channels` renders three passes with one IOR each and keeps the red channel of the 1.5421 pass, the green
