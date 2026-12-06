@@ -78,6 +78,8 @@ export function derive(r) {
     interiorAgateShare: Math.max(0, (pr.stageShare[3] ?? 0) - pr.share.quartz),
     bubblePercent: m.endMode === 'enhydro' ? (1 - m.enhydroWaterFraction) * 100 : 100,
     enhydro: m.endMode === 'enhydro' ? 1 : 0,
+    coreLobes: r.star ? r.star.coreLobes : 0,
+    crackFraction: r.star ? r.star.crackFraction : 0,
   };
   pr.stageShare.forEach((v, i) => { d[`stageShare.${i}`] = v; });
   return d;

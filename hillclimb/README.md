@@ -32,3 +32,5 @@ The background is the median colour of the image border, so photos and renders s
 Targets in `targets.json` estimated from reference photos are marked `"photo": true`; they are rough (one specimen, perspective) and carry lower weights.
 
 Runs (`runs/`) are local and gitignored; `log.md` keeps the history of every accepted and rejected step.
+
+`derive()` also returns `coreLobes` (mean star lobe count over three orthogonal central cuts of the final grid) and `crackFraction` (cavity volume over nodule volume). They come from `src/sim/starMetrics.ts` through `CheckResult.star` and can be used as target metrics in `targets.json`; no preset targets them yet. Definitions in `docs/sim-model.md`.

@@ -56,6 +56,7 @@ try {
     console.log(`   crystals: nucleated ${m.crystalsNucleated}, alive ${m.crystalsAlive}, surviving ${m.crystalsSurviving} (exposed ${m.crystalsExposed}), length mean ${m.meanCrystalLengthCm.toFixed(2)} cm, max ${m.maxCrystalLengthCm.toFixed(2)} cm, surviving prism width cm p10/p50/p90 ${m.crystalWidthCm.map((v) => v.toFixed(2)).join('/')} (spread p90/p10 ${m.crystalSizeSpread.toFixed(2)})`);
     console.log('   volumes cm3: ' + Object.entries(m.volumesCm3).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', '));
     console.log('   distinct crystals per 1 cm shell (r from centre): ' + r.shells.map((s) => `${s.rCm.toFixed(1)}:${s.crystals}`).join(' '));
+    if (r.star) console.log(`   star: coreLobes ${r.star.coreLobes.toFixed(2)} (cuts x/y/z ${r.star.lobesPerCut.join('/')}), crackFraction ${r.star.crackFraction.toFixed(4)}`);
     const cs = r.crystalStats;
     console.log(`   quartz cells ${cs.quartzCells}, without crystal id ${cs.unclaimedQuartz}; alive quartz crystals ${cs.alive} (under 8 cells: ${cs.tiny}), prism width cm p10/p50/p90/max ${cs.widthCm.map((v) => v.toFixed(2)).join('/')}, histogram per 0.25 cm: ${cs.widthHist.join(' ')}`);
     console.log(`   iron record of alive crystals, ppm p10/p50/p90: core ${cs.feCore.map((v) => v.toFixed(0)).join('/')}, front ${cs.feFront.map((v) => v.toFixed(0)).join('/')}, mean ${cs.feMean.map((v) => v.toFixed(0)).join('/')}`);
