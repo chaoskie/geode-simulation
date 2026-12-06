@@ -9,6 +9,7 @@ import { Simulation, readBuffer } from './sim/simulation';
 import { getPreset, presetIds } from './sim/presets';
 import type { ParamOverrides } from './sim/params';
 import type { Preset } from './sim/presets/types';
+import { baseLookFor, fetchExport, lookFromExport, uploadExport, type ExportArrays, type ExportManifest } from './render/importState';
 import { startUi } from './ui/controller';
 import { showFatalScreen } from './ui/screens';
 import type { Engine } from './ui/engine';
@@ -69,7 +70,7 @@ const mirrorOffscreen = async (renderer: Renderer, canvas: HTMLCanvasElement, pa
 
 const q = new URLSearchParams(location.search);
 /** The interface shows unless a capture or automation mode asked for a clean canvas. */
-const chrome = !(q.get('auto') === '1' || q.has('test') || q.has('preset'));
+const chrome = !(q.get('auto') === '1' || q.has('test') || q.has('preset') || q.has('import'));
 type ViewName = 'exterior' | 'cut-face' | 'halves' | 'closeup';
 const PRESET_TO_TEST: Record<string, TestVariant> = { 'parana-amethyst': 'parana', 'moroccan-agate': 'morocco', parana: 'parana', morocco: 'morocco' };
 const lookFor = (id: string) => (id === 'moroccan-agate' || id === 'morocco' || id === 'enhydro-agate' ? 'morocco' : id === 'quartz-geode' ? 'quartz' : 'parana');
@@ -186,7 +187,28 @@ async function boot() {
     startUi(engine, { start: q.get('start'), seed });
     return;
   }
-  if (presetQ) {
+  /** Inverse of exportState(): shows an exported state with its look, cut and camera (docs/blender-reference.md). */
+  const importState = (manifest: ExportManifest, arrays: ExportArrays) => {
+    app.sim?.dispose(); app.sim = null;
+    app.state = uploadExport(gpu.device, manifest, arrays, ++app.version);
+    app.variant = manifest.variant ?? manifest.preset ?? 'parana';
+    // ?set=sparkle:0.5,exposure:1.2 overrides numeric look knobs after the exported look (look tuning against a Cycles frame)
+    const look = lookFromExport(manifest, baseLookFor(manifest));
+    for (const kv of (q.get('set') ?? '').split(',').filter(Boolean)) {
+      const [k, v] = kv.split(':');
+      if (k in look && typeof look[k as keyof typeof look] === 'number') (look as unknown as Record<string, number>)[k] = Number(v);
+    }
+    renderer.setLook(look);
+    renderer.setState(app.state);
+    if (manifest.cut) crack(manifest.cut.plane, manifest.cut.style, manifest.cut.open, { water: manifest.cut.water });
+    else crack(null);
+    renderer.setCamera(manifest.camera.orbit);
+  };
+  const importQ = q.get('import');
+  if (importQ) {
+    const { manifest, arrays } = await fetchExport(`/hillclimb/runs/export/${importQ.replace(/[^\w.-]/g, '')}`);
+    importState(manifest, arrays);
+  } else if (presetQ) {
     if (!presetIds().includes(presetQ)) { fatal(`Unknown preset "${presetQ}". Known: ${presetIds().join(', ')}`); return; }
     const sim = await loadSim(presetQ, seed);
     if (q.get('live') === '1') {
@@ -199,15 +221,15 @@ async function boot() {
   } else {
     loadTest(PRESET_TO_TEST[q.get('test') ?? 'parana'] ?? 'parana', seed, q.get('water') === '1');
   }
-  const cutQ = q.get('cut');
+  const cutQ = importQ ? null : q.get('cut');
   if (cutQ === 'crack' || cutQ === 'saw') crack(DEFAULT_PLANE, cutQ, Number(q.get('open') ?? 1));
-  setView((q.get('view') as ViewName) ?? 'exterior');
+  if (!importQ) setView((q.get('view') as ViewName) ?? 'exterior');
   renderer.start();
   if (autoScale) await renderer.autoScale();
 
   const first = new Promise<void>((res) => requestAnimationFrame(() => { renderer.render(); renderer.idle().then(res); }));
 
-  if (q.get('auto') === '1' || q.has('test') || q.has('preset')) {
+  if (q.get('auto') === '1' || q.has('test') || q.has('preset') || q.has('import')) {
     (window as unknown as { __geode: unknown }).__geode = {
       ready: first,
       /** A simulation preset id resets the real simulation; `test:parana`, `test:morocco` (overrides.water) load a synthetic volume. */
@@ -215,6 +237,12 @@ async function boot() {
         if (preset.startsWith('test:')) loadTest(PRESET_TO_TEST[preset.slice(5)] ?? 'parana', seed, !!overrides.water);
         else { const { water: _w, ...o } = overrides; void _w; await loadSim(preset, seed, o); }
         crack(null); setView('exterior');
+        await renderer.idle();
+      },
+      /** Loads an exported state: a directory name under hillclimb/runs/export (served by vite), or { manifest, arrays }. Sets look, cut and camera. */
+      async importState(src: string | { manifest: ExportManifest; arrays: ExportArrays }) {
+        const { manifest, arrays } = typeof src === 'string' ? await fetchExport(`/hillclimb/runs/export/${src}`) : src;
+        importState(manifest, arrays);
         await renderer.idle();
       },
       /** Steps the simulation to the end of its timeline (a test volume is already there). */
@@ -282,7 +310,7 @@ async function boot() {
         const halves = cut ? halvesTransform(cut.plane, cut.open, 0.42 * st.grid.sizeCm, 0.12, [0, 0, 1]) : null;
         return {
           variant: app.variant, grid: st.grid, totalYears: st.totalYears, version: st.version,
-          crystalCount: count, timelineSamples: TIMELINE_SAMPLES,
+          crystalCount: count, timelineSamples: TIMELINE_SAMPLES, crystalRecord: 'fe-record',
           cell, born, crystals, timeline,
           cut, halves,
           camera: { orbit, eye: basis.eye, right: basis.right, up: basis.up, fwd: basis.fwd, tanHalfFov: basis.tanHalfFov, width: canvas.width, height: canvas.height, scale: renderer.scale },

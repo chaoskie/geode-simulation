@@ -286,6 +286,10 @@ material from `gatherMatSmooth(p - n * 0.6)` and everything that is not agate, q
 gas or fluid, so the wall gets the host colour. Change: take the argmax over the solid materials only (ids 1 to 6) in
 that gather, or step the sample point in until it is solid.
 
+## Rendering the web frame from an export
+
+The simulation changes after an export is made, so the web frame to compare is rendered from the exported state, not from a fresh run: `node scripts/cycles-check.mjs` (see `renderer.md`, "Running it", Import). Exports from before the per-crystal iron record get their record rebuilt from the timeline. The changes made for the items above and their effect are in `hillclimb/log-look.md`, "Cycles match".
+
 ## Limits
 
 - CPU only and no denoiser (see "Blender build and GPU"): the renders keep visible grain, mostly in the celadonite

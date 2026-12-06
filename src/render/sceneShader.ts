@@ -94,9 +94,9 @@ fn envW(d: vec3f, rough: f32) -> vec3f {
 fn irradiance(n: vec3f, keyVis: f32, ao: f32) -> vec3f {
   let up = dot(n, U.camU.xyz);
   let amb = mix(vec3f(0.1, 0.1, 0.115), vec3f(0.27, 0.28, 0.31), 0.5 + 0.5 * up) * ao;
-  let key = vec3f(1.0, 0.97, 0.92) * (max(dot(n, keyD()), 0.0) * 3.6) * keyVis;
-  let fill = vec3f(0.85, 0.92, 1.0) * (max(dot(n, fillW()) * 0.8 + 0.2, 0.0) * 1.1) * mix(ao, 1.0, 0.3);
-  let rim = vec3f(1.0) * (max(dot(n, rimW()), 0.0) * 0.8) * ao;
+  let key = vec3f(1.0, 0.97, 0.92) * (max(dot(n, keyD()), 0.0) * 4.4) * keyVis;
+  let fill = vec3f(0.85, 0.92, 1.0) * (max(dot(n, fillW()) * 0.8 + 0.2, 0.0) * 1.6) * mix(ao, 1.0, 0.3);
+  let rim = vec3f(1.0) * (max(dot(n, rimW()), 0.0) * 1.0) * ao;
   return amb + key + fill + rim;
 }
 
@@ -356,6 +356,18 @@ fn visDir(p: vec3f, d: vec3f) -> f32 {
   return v;
 }
 
+// Long range version of visDir for rays that leave a crystal (issue 29): a ray from the inside of a half geode only sees the
+// studio when nothing blocks it for the whole 60 cells or so to the opening; visDir stops at about 26 cells, so the wall of a
+// cavity 40 cells away counted as open sky.
+fn visFar(p: vec3f, d: vec3f) -> f32 {
+  var v = 1.0;
+  for (var i = 0; i < 4; i++) {
+    let t = 4.0 + 7.0 * f32(i) + 3.0 * f32(i * i * i);
+    v = min(v, clamp(fieldFlat(p + d * t) / (0.3 * t), 0.0, 1.0));
+  }
+  return v;
+}
+
 // ---------- crystals ----------
 fn crSeed(id: u32) -> vec3f { let b = id * 16u; return vec3f(cr[b], cr[b + 1u], cr[b + 2u]); }
 fn crQuat(id: u32) -> vec4f { let b = id * 16u; return vec4f(cr[b + 4u], cr[b + 5u], cr[b + 6u], cr[b + 7u]); }
@@ -579,11 +591,25 @@ fn bumpNormal(p: vec3f, n: vec3f, amt: f32) -> vec3f {
   return normalize(n - gt * amt);
 }
 
+// How open the line from a cavity point to the cut opening is, at long range (0 blocked, 1 free). ambientOcc reaches about 35
+// cells and sees the blurred field; light reaches the inside of a half geode only through the cut, so a point deep behind the
+// crystals of the far wall must be darker than one near the rim (issue 29). Whole geodes (no cut) have no opening: 1.
+fn openToCut(p: vec3f) -> f32 {
+  if (gSide == 0.0) { return 1.0; }
+  let d = -gSide * U.cut.xyz;
+  var v = 1.0;
+  for (var i = 0; i < 4; i++) {
+    let t = 6.0 + 18.0 * f32(i);
+    v = min(v, clamp(fieldFlat(p + d * t) / (0.3 * t), 0.0, 1.0));
+  }
+  return v;
+}
 struct Lit { E: vec3f, keyVis: f32, ao: f32 }
 fn lightAt(p: vec3f, n: vec3f, withShadow: bool) -> Lit {
   var l: Lit;
   let pn = p + n * 1.3;
   l.ao = ambientOcc(pn, n);
+  if (gKeyCav > 0.5) { l.ao *= openToCut(pn); }
   l.keyVis = 1.0;
   if (withShadow) { l.keyVis = softShadow(pn, toLocal(keyD())); }
   l.E = irradiance(toWorld(n), l.keyVis, l.ao);
@@ -597,6 +623,23 @@ fn specularTerm(p: vec3f, n: vec3f, rd: vec3f, rough: f32, f0: f32, lit: Lit) ->
   let vis = visDir(p + n * 0.7, r);
   let occ = vis * mix(lit.ao, 1.0, 0.5 * lit.keyVis);
   return envW(toWorld(r), rough) * F * occ;
+}
+
+// Two-flux (Kubelka-Munk) layer of thickness d cm: scattering per cm S, and the absorption that makes a thick layer reflect
+// the band colour R_inf (K / S = (1 - R_inf)^2 / (2 R_inf)), so a thick band keeps its look colour and a thin one lets what lies
+// under it through, as in Cycles (docs/blender-reference.md item 5). Returns (R, T) per channel packed as two vec3f.
+struct KM { r: vec3f, t: vec3f }
+fn kmLayer(rInf: vec3f, S: f32, d: f32) -> KM {
+  let ri = clamp(rInf, vec3f(0.01), vec3f(0.98));
+  let a = 1.0 + (1.0 - ri) * (1.0 - ri) / (2.0 * ri);
+  let b = sqrt(a * a - 1.0);
+  let x = b * S * d;
+  let sh = sinh(x); let ch = cosh(x);
+  var k: KM;
+  let den = a * sh + b * ch;
+  k.r = sh / den;
+  k.t = b / den;
+  return k;
 }
 
 fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_t: f32) -> vec3f {
@@ -623,7 +666,9 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_
     let cosI = clamp(-dot(rd, n), 0.02, 1.0);
     let Fw = fresnelDiel(cosI, nMed / crIor(crKind(cutCrystal)));
     let sg = crystalSigma(cutCrystal, p, 3u);
-    let body = exp(-sg * 0.45) * 0.12 * lit.E / PI;
+    // milky body of the window: the same haze knob as the facets (look.ts crystalMilk), amethyst zones keep a third
+    let haze = select(U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sg.g)), U.calcB.x, crKind(cutCrystal) != 0u);
+    let body = exp(-sg * 0.45) * haze * lit.E / PI;
     let win = crystalTransmit(p - n * 0.05, n, rd, nMed, cutCrystal, lit, sg);
     return body + win + specularTerm(p, n, rd, rough, 0.045, lit) * select(1.0, 0.6, crack);
   }
@@ -634,41 +679,46 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_
   let b1 = gatherMat(p + t1 * e).born - gatherMat(p - t1 * e).born;
   let b2 = gatherMat(p + t2 * e).born - gatherMat(p - t2 * e).born;
   let footprint = h_t * 2.0 * U.proj.y / U.proj.w;
-  gBornBlur = select(0.0, 0.5 * footprint * max(abs(b1), abs(b2)) / (2.0 * e), sm.mat == 3u || sm.mat == 4u);
+  let bornPerCell = max(abs(b1), abs(b2)) / (2.0 * e);
+  gBornBlur = select(0.0, 0.5 * footprint * bornPerCell, sm.mat == 3u || sm.mat == 4u);
   let dirIn = refract(rd, n, 1.0 / 1.53);
   let din = select(normalize(dirIn), -n, dot(dirIn, dirIn) < 0.1);
   if (sm.mat == 3u || sm.mat == 4u || sm.mat == 2u || sm.mat == 5u || sm.mat == 6u) {
-    var T = vec3f(1.0); var rad = vec3f(0.0);
     let steps = 7;
     let totalCm = select(U.misc.z, U.misc.z * 0.5, sm.mat == 2u);
     let dtCm = totalCm / f32(steps);
     let dtCells = dtCm / cmCell;
-    var alive = true;
+    // layers from the surface down (R, T per step), then composed from the deepest up: R = R_i + T_i^2 R_below / (1 - R_i R_below)
+    var Rl = array<vec3f, 7>(vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0), vec3f(0.0));
+    var Tl = array<vec3f, 7>(vec3f(1.0), vec3f(1.0), vec3f(1.0), vec3f(1.0), vec3f(1.0), vec3f(1.0), vec3f(1.0));
+    var below = 0.1 * U.bandClear.rgb;
+    var used = 0;
     for (var i = 0; i < steps; i++) {
-      if (!alive) { break; }
       let q = p + din * (f32(i) + 0.5) * dtCells;
       let m = gatherMatSmooth(q, false);
-      var med: Med;
+      var rInf: vec3f; var ss: f32;
       if (m.mat == 3u || m.mat == 4u) {
-        med = agateMedium(m.born, m.mat);
+        let med = agateMedium(m.born, m.mat);
+        rInf = med.alb; ss = med.ss;
       } else if (m.mat == 2u) {
-        med.alb = U.cela.rgb; med.ss = 60.0; med.sa = vec3f(2.0);
+        rInf = U.cela.rgb; ss = 60.0;
       } else if (m.mat == 5u || m.mat == 6u) {
         let sg = select(vec3f(0.02), crystalSigmaFlat(m.crystal), m.mat == 5u);
-        med.alb = vec3f(0.95) * exp(-sg * 0.7); med.ss = select(4.0, 14.0, crack);
-        med.sa = sg;
+        rInf = vec3f(0.95) * exp(-sg * 0.7); ss = select(4.0, 14.0, crack);
       } else {
         // host rock or void: opaque backing
-        let hostA = U.host.rgb * (0.6 + 0.8 * fbm3(q * 0.4));
-        rad += T * hostA * E * 0.9;
-        T = vec3f(0.0); alive = false;
-        continue;
+        below = U.host.rgb * (0.6 + 0.8 * fbm3(q * 0.4)) * 0.9;
+        break;
       }
-      let scat = 1.0 - exp(-med.ss * dtCm);
-      rad += T * med.alb * E * scat;
-      T *= exp(-(vec3f(med.ss) * 0.5 + med.sa) * dtCm);
+      let k = kmLayer(rInf, ss, dtCm);
+      Rl[i] = k.r; Tl[i] = k.t;
+      used = i + 1;
     }
-    rad += T * 0.1 * U.bandClear.rgb * E;
+    var R = below;
+    for (var i = used - 1; i >= 0; i--) {
+      R = Rl[i] + Tl[i] * Tl[i] * R / max(vec3f(1.0) - Rl[i] * R, vec3f(0.02));
+    }
+    let rad = R * E;
     col = rad;
     f0 = select(0.045, 0.04, sm.mat == 5u);
   } else {
@@ -773,46 +823,45 @@ fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit,
   let cosI = clamp(-dot(rd, nH), 0.02, 1.0);
   // light the wall behind the crystal gives to its interior
   let cAxis = quatRotate(q, vec3f(0.0, 0.0, 1.0));
-  let wallE = irradiance(toWorld(cAxis), max(lit.keyVis, 0.4), max(lit.ao, 0.5)) / PI;
+  let wallE = irradiance(toWorld(cAxis), lit.keyVis, lit.ao) / PI;
   let wallRad = vec3f(1.0, 0.97, 1.0) * wallE;
-  let neigh = wallRad * 0.5 * exp(-sigma * 0.25);
+  let neigh = wallRad * 0.15 * exp(-sigma * 0.25);
   let pg = p + U.grid.x * 0.5;
+  // One trace at the mean index (the green one) with the absorption of all three channels: dispersion between 450 and 650 nm
+  // is a 0.5 % change of the index and was invisible in the Cycles comparison (docs/blender-reference.md item 6), and one
+  // trace is a third of the cost of three.
+  let ior = select(NQ.y, U.calcA.w, kind != 0u);
+  let Fc = fresnelDiel(cosI, nMed / ior);
+  let rt = refract(rd, nH, nMed / ior);
+  var dir = quatRotateInv(q, rt);
+  var pos = quatRotateInv(q, pg - seed);
+  var T = vec3f(1.0 - Fc);
   var trans = vec3f(0.0);
-  for (var c = 0; c < 3; c++) {
-    let ior = select(NQ[c], U.calcA.w + DISP_CAL[c], kind != 0u);
-    let Fc = fresnelDiel(cosI, nMed / ior);
-    let rt = refract(rd, nH, nMed / ior);
-    var dir = quatRotateInv(q, rt);
-    var pos = quatRotateInv(q, pg - seed);
-    var T = 1.0 - Fc;
-    var rad = 0.0;
-    for (var seg = 0; seg < 3; seg++) {
-      let r = crystalRayN(kind, pos + dir * 0.004, dir, sizes);
-      if (!(r.x < r.y) || r.y <= 0.0) { break; }
-      let path = r.y + 0.004;
-      T *= exp(-sigma[c] * path * cmCell);
-      let face = u32(r.w);
-      let nE = crystalFaceNormal(kind, face);
-      let cosT = clamp(dot(dir, nE), 0.0, 1.0);
-      let Fi = fresnelDiel(cosT, ior / nMed);
-      let xpos = pos + dir * r.y;
-      if (Fi < 0.999) {
-        let outC = refract(dir, -nE, ior / nMed);
-        var far = wallRad;
-        if (kind != 0u || face != 12u) {
-          let xw = quatRotate(q, xpos) + seed - U.grid.x * 0.5;
-          let ow = quatRotate(q, outC);
-          let v = visDir(xw, ow);
-          far = envW(toWorld(ow), 0.12) * v * 0.9 + neigh * (1.0 - v);
-        }
-        rad += T * (1.0 - Fi) * far[c];
+  for (var seg = 0; seg < 3; seg++) {
+    let r = crystalRayN(kind, pos + dir * 0.004, dir, sizes);
+    if (!(r.x < r.y) || r.y <= 0.0) { break; }
+    let path = r.y + 0.004;
+    T *= exp(-sigma * path * cmCell);
+    let face = u32(r.w);
+    let nE = crystalFaceNormal(kind, face);
+    let cosT = clamp(dot(dir, nE), 0.0, 1.0);
+    let Fi = fresnelDiel(cosT, ior / nMed);
+    let xpos = pos + dir * r.y;
+    if (Fi < 0.999) {
+      let outC = refract(dir, -nE, ior / nMed);
+      var far = wallRad * 0.3;
+      if (kind != 0u || face != 12u) {
+        let xw = quatRotate(q, xpos) + seed - U.grid.x * 0.5;
+        let ow = quatRotate(q, outC);
+        let v = visFar(xw, ow);
+        far = envW(toWorld(ow), 0.12) * v * 0.9 + neigh * (1.0 - v);
       }
-      T *= Fi;
-      if (T < 0.01) { break; }
-      dir = reflect(dir, nE);
-      pos = xpos;
+      trans += T * (1.0 - Fi) * far;
     }
-    trans[c] = rad;
+    T *= Fi;
+    if (max(T.x, max(T.y, T.z)) < 0.01) { break; }
+    dir = reflect(dir, nE);
+    pos = xpos;
   }
   return trans;
 }
@@ -874,7 +923,7 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   // colourless quartz is milky with flaws, amethyst zones are clearer (look.ts crystalMilk)
   let milk = select(U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sigma.g)), U.calcB.x, kind != 0u);
   // calcite scatters a honey light (the absorption colour, deeper tint than the thin path through the crystal)
-  col += exp(-sigma * select(0.45, 2.5, kind != 0u)) * milk * irradiance(toWorld(nH), max(lit.keyVis, 0.3), max(lit.ao, 0.35)) / PI;
+  col += exp(-sigma * select(0.45, 2.5, kind != 0u)) * milk * irradiance(toWorld(nH), lit.keyVis, lit.ao) / PI;
   return col + crystalTransmit(h.p, nH, rd, nMed, id, lit, sigma);
 }
 
