@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>geode</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🪨</text></svg>" />
+<style>
+  html, body { margin: 0; height: 100%; background: #111113; color: #dcd8d0; overflow: hidden; font: 14px/1.4 system-ui, sans-serif; }
+  #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #fatal { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+  #fatal.show { display: flex; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="ui"></div>
+<div id="fatal"><div><h1>geode</h1><p id="fatal-msg">This simulation needs WebGPU. Try a recent Chrome or Edge.</p></div></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

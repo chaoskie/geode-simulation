@@ -1,0 +1,21 @@
+{
+  "name": "geode-simulation",
+  "version": "1.0.0",
+  "description": "a geode crystal growing simulation and future pet-rock tamagochi style mini game",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "license": "ISC",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@webgpu/types": "0.1.74",
+    "playwright": "1.65.2",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}
