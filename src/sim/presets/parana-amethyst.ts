@@ -1,8 +1,8 @@
 // Parana basalt amethyst geode (Ametista do Sul and Los Catalanes type).
 // Values follow docs/research/presets.md section 1 (machine table and staged timeline) and formation.md.
 // Source keys resolve in those files. "sim choice" means no source gives a number.
-// Size: the cavity is a ~10 cm hand specimen, inside the published range (few cm to 6 m, Gilg2003) but far below the
-// 0.4 m default of presets.md, so that quartz points are resolved by a 128 grid (cell about 1.2 mm).
+// Size: the cavity is a ~11 cm hand specimen with a thin (under 1 cm) basalt rind, inside the published range (few cm to 6 m, Gilg2003) but far below the
+// 0.4 m default of presets.md, so that quartz points are resolved by a 128 grid (cell about 1.1 mm).
 
 import { flat, ramp, stage, track, type Preset } from './types';
 
@@ -15,10 +15,10 @@ export const paranaAmethyst: Preset = {
   provisional: false,
   end: 'drain',
   cavity: {
-    boxCm: 16,
-    nodule: { radiiCm: [7.4, 7.0, 7.0], bumpAmp: 0.05, bumpFreq: 2.5 },
+    boxCm: 14,
+    nodule: { radiiCm: [6.4, 6.0, 6.0], bumpAmp: 0.05, bumpFreq: 2.5 },
     // cap shape with a flattened base and a domed top (Gilg2003, ArduinRode2025)
-    cavity: { shape: 'ellipsoid', radiiCm: [4.8, 4.4, 4.4], centreCm: [0, 0.3, 0], floorLevel: -0.55, noiseAmp: 0.03, noiseFreq: 3 },
+    cavity: { shape: 'ellipsoid', radiiCm: [5.6, 5.2, 5.2], centreCm: [0, 0.1, 0], floorLevel: -0.8, noiseAmp: 0.03, noiseFreq: 3 },
   },
   stages: [
     stage({

@@ -28,6 +28,11 @@ export interface Look {
   saturation: number;
   /** Strength of the extra glints on crystal facets. */
   sparkle: number;
+  /**
+   * Diffuse light scattered by flaws inside colourless quartz (milky body), 0 = flawless glass. Estimate, 0.05 .. 0.4.
+   * Coloured amethyst zones keep a third of it: the sugary colourless quartz is milky, the amethyst tips are clear.
+   */
+  crystalMilk: number;
   background: RGB;
   /** Exterior bump and knob strength, 0 .. 1. */
   exteriorRough: number;
@@ -38,10 +43,10 @@ export const LOOKS: Record<string, Look> = {
     exteriorA: [0.2, 0.135, 0.085],
     exteriorB: [0.3, 0.27, 0.19],
     rust: [0.42, 0.2, 0.08],
-    celadonite: [0.07, 0.2, 0.11],
+    celadonite: [0.09, 0.13, 0.1],
     host: [0.2, 0.135, 0.09],
     amethystSigma: [1.4, 2.6, 0.45],
-    amethystGain: 6.5,
+    amethystGain: 12,
     smokySigma: [0.7, 1.0, 1.4],
     smokyGain: 1.0,
     bandClear: [0.4, 0.5, 0.72],
@@ -51,7 +56,8 @@ export const LOOKS: Record<string, Look> = {
     agateDepthCm: 0.55,
     exposure: 1.0,
     saturation: 1.12,
-    sparkle: 1.0,
+    sparkle: 1.8,
+    crystalMilk: 0.3,
     background: [0.0015, 0.0015, 0.002],
     exteriorRough: 0.8,
   },
@@ -60,7 +66,7 @@ export const LOOKS: Record<string, Look> = {
     exteriorB: [0.62, 0.5, 0.36],
     rust: [0.5, 0.2, 0.08],
     celadonite: [0.16, 0.28, 0.15],
-    host: [0.55, 0.34, 0.25],
+    host: [0.5, 0.3, 0.16],
     amethystSigma: [1.4, 2.6, 0.45],
     amethystGain: 8,
     smokySigma: [0.7, 1.0, 1.4],
@@ -73,6 +79,7 @@ export const LOOKS: Record<string, Look> = {
     exposure: 1.0,
     saturation: 1.12,
     sparkle: 1.4,
+    crystalMilk: 0.3,
     background: [0.0015, 0.0015, 0.002],
     exteriorRough: 0.8,
   },

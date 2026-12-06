@@ -21,7 +21,7 @@ struct Uniforms {
   amethyst: vec4f, smoky: vec4f,
   bandClear: vec4f, bandMilky: vec4f,
   misc: vec4f,    // silica clear, silica milky, agate depth cm, exposure
-  misc2: vec4f,   // sparkle, exterior roughness, time, unused
+  misc2: vec4f,   // sparkle, exterior roughness, time, crystal milkiness
   bg: vec4f,
 }
 @group(0) @binding(0) var<uniform> U: Uniforms;
@@ -253,17 +253,20 @@ fn agateMedium(born: f32, mat: u32) -> Med {
 // Absorption per cm of a crystal. The crystal word holds the chemistry at nucleation; the iron that was in the fluid when
 // a zone grew comes from the timeline at that zone's born time, so a crystal can be colourless at the base and violet at
 // the tip. 125 ppm is the iron scale of the chemistry word (CHEM_FE_MAX_PPM in layout.ts).
+// Iron that colours: quartz stays colourless below about 10 ppm Fe and turns amethyst from about 20 ppm (RPC2013, as in
+// presets/parana-amethyst.ts), so the colour-centre share ramps in between (fe is the 0..1 share of 125 ppm).
+fn amethystFe(fe: f32) -> f32 { return fe * smoothstep(0.07, 0.17, fe); }
 fn crystalSigma(cid: u32, born: f32) -> vec3f {
   let chem = bitcast<u32>(cr[cid * 16u + 12u]);
   var fe = f32(chem & 255u) / 255.0;
   let al = f32((chem >> 8u) & 255u) / 255.0; let dose = f32(chem >> 24u) / 255.0;
   if (born >= 0.0) { fe = max(fe, clamp(timelineAt(born).a.z / 125.0, 0.0, 1.0)); }
-  return U.amethyst.rgb * (fe * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
+  return U.amethyst.rgb * (amethystFe(fe) * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
 }
 fn crystalSigmaFlat(cid: u32) -> vec3f {
   let chem = bitcast<u32>(cr[cid * 16u + 12u]);
   let fe = f32(chem & 255u) / 255.0; let al = f32((chem >> 8u) & 255u) / 255.0; let dose = f32(chem >> 24u) / 255.0;
-  return U.amethyst.rgb * (fe * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
+  return U.amethyst.rgb * (amethystFe(fe) * dose * U.amethyst.w) + U.smoky.rgb * (al * dose * U.smoky.w);
 }
 // born time of the crystal zone at a hit point (the cell just inside the surface), or the crystal's birth time
 fn crystalBornAt(cid: u32, p: vec3f, n: vec3f) -> f32 {
@@ -592,6 +595,28 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal: u32, h_
   return col;
 }
 
+// Colour seen through a calcite layer along d: the first non-calcite cell within about 8 cells (amethyst body, agate,
+// celadonite or rock), dimmed by a pale honey tint per cm of calcite (estimate). Void behind thin calcite reads dark.
+fn calciteUnder(p0: vec3f, d0: vec3f) -> vec3f {
+  let d = select(normalize(d0), d0, dot(d0, d0) < 0.1);
+  var q = p0;
+  var under = vec3f(0.75);
+  var depth = 0.0;
+  for (var i = 0; i < 16; i++) {
+    q += d * 0.5; depth += 0.5;
+    let cv = cellAt(vec3i(floor(q + U.grid.x * 0.5)));
+    let m = cv & 255u;
+    if (m == 6u) { continue; }
+    if (m == 5u) { under = exp(-crystalSigmaFlat(cv >> 8u) * 0.8) * 0.6; }
+    else if (m == 3u || m == 4u) { under = agateMedium(bornBuf[cellIdx(vec3i(floor(q + U.grid.x * 0.5)))], m).alb; }
+    else if (m == 2u) { under = U.cela.rgb; }
+    else if (m == 1u) { under = U.host.rgb; }
+    else { under = vec3f(0.12); }
+    break;
+  }
+  return under * exp(-vec3f(0.05, 0.12, 0.3) * depth * U.grid.y) * 0.9;
+}
+
 fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
   let sm = gatherMatSmooth(p - n * 0.6);
   let lit = lightAt(p, n, true);
@@ -607,7 +632,11 @@ fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
   } else if (sm.mat == 2u) {
     alb = U.cela.rgb;
   } else if (sm.mat == 6u) {
-    alb = vec3f(0.88);
+    // Calcite is drawn as a cell surface (no rhombohedra yet). Real late calcite is clear to pale honey and transparent,
+    // so look through it (refracted, n about 1.6) to the first other material and let that colour show through.
+    alb = calciteUnder(p - n * 0.3, refract(rd, n, 1.0 / 1.6));
+    rough = 0.08;
+    f0 = 0.05;
   } else {
     alb = U.host.rgb;
   }
@@ -694,6 +723,20 @@ fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit,
   return trans;
 }
 
+// Point glints of a druse: tips, steps and growth hillocks too small for the grid tilt the facet normal locally. One
+// candidate spot per 2x2x2 grid cells (a few pixels wide in the halves view) with a random tilt; it flashes when its mirror
+// direction meets the key or rim light. Density and tilt are estimates (glint density, rendering.md 3).
+fn microGlint(p: vec3f, n: vec3f, rd: vec3f) -> f32 {
+  let q = p * 0.5;
+  let c = floor(q);
+  let r = h33(c + 3.7);
+  let spot = 1.0 - smoothstep(0.1, 0.22, length(fract(q) - (0.25 + 0.5 * r)));
+  if (spot <= 0.0) { return 0.0; }
+  let nr = normalize(n + (h33(c + 17.0) - 0.5) * 0.7);
+  let rw = toWorld(reflect(rd, nr));
+  return spot * max(pow(max(dot(rw, keyW()), 0.0), 24.0), pow(max(dot(rw, rimW()), 0.0), 24.0));
+}
+
 fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   let id = h.cid;
   var nH = h.n;
@@ -709,9 +752,12 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   let rw = toWorld(refl);
   let glint = pow(max(dot(rw, glintD), 0.0), 160.0) * 70.0 * U.misc2.x;
   let Fg = fresnelDiel(cosI, nMed / NQ.y);
-  var col = (envW(rw, 0.03) * vR + vec3f(glint) * vR) * Fg;
+  let mg = microGlint(h.p, nH, rd) * 500.0 * U.misc2.x;
+  var col = (envW(rw, 0.03) * vR + vec3f(glint + mg) * vR) * Fg;
   // light scattered by flaws inside the crystal (milky body), tinted by the crystal's own absorption
-  col += exp(-sigma * 0.45) * 0.3 * irradiance(toWorld(nH), max(lit.keyVis, 0.3), max(lit.ao, 0.35)) / PI;
+  // colourless quartz is milky with flaws, amethyst zones are clearer (look.ts crystalMilk)
+  let milk = U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sigma.g));
+  col += exp(-sigma * 0.45) * milk * irradiance(toWorld(nH), max(lit.keyVis, 0.3), max(lit.ao, 0.35)) / PI;
   return col + crystalTransmit(h.p, nH, rd, nMed, id, lit, sigma);
 }
 
