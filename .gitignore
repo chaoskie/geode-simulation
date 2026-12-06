@@ -5,3 +5,4 @@ hillclimb/runs/
 *.log
 .playwright-mcp/
 test-results/
+__pycache__/
