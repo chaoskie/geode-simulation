@@ -227,6 +227,7 @@ async function boot() {
         return {
           sim,
           frameMs: t.meanMs, frameMedianMs: t.medianMs, frameP95Ms: t.p95Ms, frameMinMs: t.minMs,
+          gpuMs: t.gpuMeanMs, gpuMedianMs: t.gpuMedianMs,
           canvas: [canvas.width, canvas.height], scale: renderer.scale,
           distanceFieldBuilds: renderer.dfBuilds, grid: app.state?.grid, variant: app.variant,
         };
