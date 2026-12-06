@@ -20,6 +20,9 @@
 #    exported timeline looked up at the trilinearly interpolated `born` (3D atlases baked from the grid). The web's
 #    band colour is read as the colour a thick layer shows; the single-scattering albedo that gives it is found by
 #    albedo inversion (medium()), so the volume is energy-consistent.
+#  - calcite: every calcite crystal that owns cells (rhombohedron or scalenohedron, crystalShape.ts faces) as its exact
+#    polyhedron, clipped by the cut like quartz: glass at calciteIor, Beer-Lambert calciteSigma, a light volume scatter
+#    from calciteMilk (all from the export's look). Their cells are not part of the body.
 #  - quartz: every quartz crystal that owns cells, as its exact convex polyhedron (crystalShape.ts half-spaces plus the
 #    cut plane), all of them united with the Manifold boolean so overlapping neighbours form one dielectric. Facets
 #    buried in the wall are switched to transparent by the body field, which clips the crystals where they are embedded.
@@ -296,15 +299,71 @@ def convex_polytope(N, D):
     return P, faces
 
 
+CALCITE_A = 4.989
+CALCITE_C = 17.062
+CALCITE_SCALENO_CAP = 1.8  # crystalShape.ts; the cap support is stored per crystal in word 9, kept here for reference
+
+
+def _mb_normal(h, k, l):
+    g = np.array([h / CALCITE_A, (h + 2 * k) / (math.sqrt(3) * CALCITE_A), l / CALCITE_C])
+    return g / np.linalg.norm(g)
+
+
+def _orbit(n0):
+    """Orbit of a normal under -3m (3-fold about c, mirror x -> -x, inversion), duplicates removed (crystalShape.ts orbit)."""
+    out = []
+    for inv in (1, -1):
+        for mir in (1, -1):
+            for r in range(3):
+                a = r * 2 * math.pi / 3
+                x, y, z = mir * n0[0], n0[1], n0[2]
+                v = np.array([inv * (x * math.cos(a) - y * math.sin(a)), inv * (x * math.sin(a) + y * math.cos(a)), inv * z])
+                if not any(np.linalg.norm(o - v) < 1e-6 for o in out):
+                    out.append(v)
+    return out
+
+
+def calcite_faces(kind):
+    """Normals and support family of the calcite shapes (crystalShape.ts calciteRhombFaces / calciteScalenoFaces):
+    kind 1 rhombohedron e{10-14}, 6 faces, family 0; kind 2 scalenohedron v{21-34} (family 0) plus the truncating
+    e{10-14} (family 1), 18 faces."""
+    e = _orbit(_mb_normal(1, 0, 4))
+    if kind == 1:
+        return np.array(e), np.zeros(len(e), int)
+    v = _orbit(_mb_normal(2, 1, 4))
+    return np.array(v + e), np.array([0] * len(v) + [1] * len(e))
+
+
 def crystal_planes(ex, i):
-    """Half-spaces N p <= D of crystal i in centred cell coordinates (cell centres at integer + 0.5 - n/2)."""
-    Nl, fam = quartz_faces()
+    """Half-spaces N p <= D of crystal i in centred cell coordinates (cell centres at integer + 0.5 - n/2).
+    Quartz: sizes (m, r, z) words 8..10; calcite: rhombohedron (d), scalenohedron (d_v, d_e)."""
+    kind = int(ex.cru[i, 3])
     sizes = ex.crf[i, 8:11]
-    d = np.where(fam == 0, sizes[0], np.where(fam == 1, sizes[1], sizes[2])).astype(np.float64)
+    if kind == 0:
+        Nl, fam = quartz_faces()
+        d = np.where(fam == 0, sizes[0], np.where(fam == 1, sizes[1], sizes[2])).astype(np.float64)
+    else:
+        Nl, fam = calcite_faces(kind)
+        d = np.where(fam == 0, sizes[0], sizes[1]).astype(np.float64)
     R = quat_matrix(ex.crf[i, 4:8].astype(np.float64))
     Nw = Nl @ R.T
     seed_c = ex.crf[i, 0:3].astype(np.float64) - ex.n / 2
     return Nw, d + Nw @ seed_c
+
+
+def calcite_crystal_ids(ex):
+    """Ids of calcite crystals (kind 1 or 2) that own calcite cells and have a valid polyhedron."""
+    c = ex.mat == 6
+    owned = np.bincount(ex.cid[c].ravel(), minlength=len(ex.crf))
+    ids = []
+    for i in np.nonzero(owned)[0]:
+        if i == 0 or ex.cru[i, 3] == 0:
+            continue
+        N, D = crystal_planes(ex, i)
+        P, faces = convex_polytope(N, D)
+        if P is not None:
+            ids.append(int(i))
+    return np.array(ids, np.int64)
 
 
 # ---------------------------------------------------------------------------------------------------------- the build
@@ -317,6 +376,11 @@ class Fields:
         mat = ex.mat
         L = ex.look
         log('fields: smoothing occupancy')
+        # calcite cells that belong to a calcite crystal drawn as its exact polyhedron are not part of the body
+        self.calcite_ids = calcite_crystal_ids(ex)
+        owned_cal = (mat == 6) & np.isin(ex.cid, self.calcite_ids)
+        mat = np.where(owned_cal, 0, mat).astype(mat.dtype)
+        log(f'fields: {len(self.calcite_ids)} calcite crystals leave the body ({int(owned_cal.sum())} cells)')
         body = np.isin(mat, [1, 2, 3, 4, 6])
         self.body_f = blur(body.astype(np.float32), 0.85)
         outside = blur((mat == 8).astype(np.float32), 1.0)
@@ -704,6 +768,41 @@ def quartz_material(ex, imgs, dispersion):
     return m
 
 
+CALCITE_MILK_SCATTER = 0.5  # sigma_s per cm of calcite at calciteMilk 1 (estimate: the web adds milk x irradiance / pi)
+
+
+def calcite_material(ex, imgs):
+    """Calcite crystals: one Glass BSDF at the mean index calciteIor (no birefringence, as in the web), Beer-Lambert
+    absorption calciteSigma per cm and a light grey scattering volume from calciteMilk. Clipped by the wall like quartz."""
+    L = ex.look
+    sigma = [float(x) for x in L.get('calciteSigma', [0.03, 0.09, 0.28])]
+    ior = float(L.get('calciteIor', 1.6))
+    milk = float(L.get('calciteMilk', 0.1))
+    m, nb = new_material('calcite')
+    out = nb.new('ShaderNodeOutputMaterial')
+    pos = nb.obj_coord()
+    at = Atlas(nb, ex, pos)
+    A, _ = at.sample(imgs['A'])
+    body, _, _ = nb.xyz(A)
+    buried = nb.smooth(0.5, 0.6, body)
+    g = nb.new('ShaderNodeBsdfGlass')
+    nb.put([1.0, 1.0, 1.0], g.inputs['Color'])
+    nb.put(ior, g.inputs['IOR'])
+    nb.put(0.015, g.inputs['Roughness'])
+    tr = nb.new('ShaderNodeBsdfTransparent')
+    mix = nb.new('ShaderNodeMixShader')
+    nb.put(buried, mix.inputs[0])
+    nb.put(g.outputs[0], mix.inputs[1])
+    nb.put(tr.outputs[0], mix.inputs[2])
+    nb.put(mix.outputs[0], out.inputs['Surface'])
+    keep = nb.math('SUBTRACT', 1.0, buried)
+    sig_a = nb.vmath('SCALE', [sigma[0], sigma[1], sigma[2]], scale=keep)
+    ss = milk * CALCITE_MILK_SCATTER
+    sig_s = nb.vmath('SCALE', [ss, ss, ss], scale=keep)
+    nb.put(volume_from_coeffs(nb, sig_s, sig_a, 0.0), out.inputs['Volume'])
+    return m
+
+
 # --------------------------------------------------------------------------------------------------------- the meshes
 def mesh_from_quads(name, verts, quads):
     me = bpy.data.meshes.new(name)
@@ -753,14 +852,17 @@ def body_mesh(ex, fields, side, plane_c):
     return me
 
 
-def quartz_pieces(ex, side, plane_c):
-    """Convex polyhedra of all quartz crystals that own cells, clipped by the cut plane, in cm."""
+def quartz_pieces(ex, side, plane_c, calcite_ids=None):
+    """Convex polyhedra of all quartz crystals (or, with calcite_ids, those calcite crystals) that own cells, clipped
+    by the cut plane, in cm."""
     q = ex.mat == 5
     owned = np.bincount(ex.cid[q].ravel(), minlength=len(ex.crf))
+    if calcite_ids is not None:
+        ids = calcite_ids
+    else:
+        ids = [i for i in np.nonzero(owned)[0] if i != 0 and ex.cru[i, 3] == 0]
     pieces = []
-    for i in np.nonzero(owned)[0]:
-        if i == 0 or ex.cru[i, 3] != 0:
-            continue
+    for i in ids:
         N, D = crystal_planes(ex, i)
         if side != 0:
             nrm = np.array(plane_c['normal'], float)
@@ -1070,6 +1172,7 @@ def main():
         plane_cm = {'normal': nrm.tolist(), 'offset_cm': ex.cut['plane']['offset']}
     mbody = body_material(ex, fields, imgs, band_imgs, plane_cm)
     mquartz = quartz_material(ex, imgs, args.dispersion)
+    mcalcite = calcite_material(ex, imgs)
 
     halves = [(+1, 'A'), (-1, 'B')] if ex.cut else [(0, '')]
     keep = (ex.cut or {}).get('keep')
@@ -1103,6 +1206,17 @@ def main():
             qo.parent = holder
         stats['crystals'][name or 'whole'] = len(pieces)
         log(f'quartz {name}: {len(pieces)} crystals in {time.time() - tq:.1f}s')
+        tc = time.time()
+        cpieces = quartz_pieces(ex, side, plane_c, fields.calcite_ids)
+        cm_ = union_pieces(f'calcite{name}', cpieces, coll)
+        if cm_ is not None:
+            cm_.materials.clear()
+            cm_.materials.append(mcalcite)
+            co = bpy.data.objects.new(f'calcite{name}', cm_)
+            coll.objects.link(co)
+            co.parent = holder
+        stats.setdefault('calciteCrystals', {})[name or 'whole'] = len(cpieces)
+        log(f'calcite {name}: {len(cpieces)} crystals in {time.time() - tc:.1f}s')
     stats['buildSeconds'] = round(time.time() - t, 1)
 
     bpy.context.scene['geode_look'] = {'exposure': ex.look.get('exposure', 1.0), 'saturation': ex.look.get('saturation', 1.12)}

@@ -44,8 +44,8 @@ path is untested.
 
 ## What is built
 
-**Body: host rock, celadonite, agate, calcite.** One closed mesh per half: surface nets (numpy, `surface_nets`) on a
-Gaussian smoothed (sigma 0.85 cell) occupancy of materials 1, 2, 3, 4 and 6, with the halves plane intersected in the
+**Body: host rock, celadonite, agate, calcite cells without a crystal.** One closed mesh per half: surface nets (numpy, `surface_nets`) on a
+Gaussian smoothed (sigma 0.85 cell) occupancy of materials 1, 2, 3, 4 and 6 (calcite only where no calcite crystal owns the cell, see Calcite below), with the halves plane intersected in the
 field and the vertices near it snapped onto it, so the cut face is exactly flat with a sharp rim. Quartz cells are not
 part of the body: the crystals fill those holes. Material properties are looked up per shading point from five 3D
 atlases (one z slice per tile of a float image, trilinear, built in the node tree by `Atlas`): the smoothed body field,
@@ -67,6 +67,22 @@ timeline length, the quartz absorption per cell, and the scattering and absorpti
   lighting or occlusion, not a reinterpretation of the knobs. Without the inversion (albedo = `alb` per scattering
   event) agate renders far too dark. Isotropic phase function, so the inversion holds; research 1.3 suggests forward
   scattering (g 0.3 to 0.6) for agate.
+
+**Calcite.** Every calcite crystal (crystals word 3 kind 1 rhombohedron e{10-14} or kind 2 scalenohedron v{21-34} with its
+truncating e{10-14}) that owns calcite cells, as its exact convex polyhedron from the face definitions of `crystalShape.ts`
+(`calcite_faces`: Miller-Bravais normals orbited under -3m, support words 8 to 10 like quartz), clipped by the cut plane
+and, like quartz, switched to a transparent BSDF where the body field exceeds 0.5. The polyhedra of a half are united
+with the boolean (one dielectric). The cells of these crystals are removed from the body volume (`calcite_crystal_ids`,
+`Fields`), so the white scattering model of calcite (albedo 0.94, the cut-face model) is gone for them; calcite cells
+that no valid polyhedron claims stay in the body as before. Material `calcite` (`calcite_material`), values read from
+the export's look with the `look.ts` defaults as fallback:
+
+- Glass BSDF at `calciteIor` (mean index 1.6, roughness 0.015), no birefringence and no dispersion, as in the web.
+- Beer-Lambert absorption `calciteSigma` per cm (pale honey 0.03 / 0.09 / 0.28), the same for every crystal (the web
+  scales it 0.7 to 1.3 per crystal id; the union cannot carry that).
+- A grey volume scatter of `calciteMilk * 0.5` per cm (`CALCITE_MILK_SCATTER`, an estimate: the web adds
+  `milk x irradiance / pi` as a diffuse body; 0.1 gives 5 percent scatter per cm, 0.4 gives 20 percent).
+- Calcite crystals that sit against quartz overlap it; the two unions are separate glass objects.
 
 **Quartz.** Every quartz crystal that owns cells (alive or overgrown) as its exact convex polyhedron: the 13
 half-spaces of `crystalShape.ts` in the crystal's frame, plus the cut plane, vertices by intersecting plane triples

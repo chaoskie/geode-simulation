@@ -326,3 +326,14 @@ Each is added to the kept steps before it; Cycles is parana / morocco from `cycl
 Final: Cycles 0.1391 / 0.0742 against 0.1622 / 0.0778 (-14 % / -5 %); photos +2.2 % parana, -2.0 % morocco, -0.2 % quartz. The parana photo cost is above the 2 % line and inside the 3 % one: Cycles gets 14 % closer (despeckled 0.1374 / 0.0713 against 0.1603 / 0.0751 on the base), and the photo terms that move are the cavity and rim luminance of the halves views. With the studio reflection floor (b2) the Cycles distance would be 0.1315 / 0.0725 but the parana photos 3.7 % worse, which I did not accept. Frame time (gpu median, shared GPU, noise about 1.5 ms): parana 14.2 ms, morocco 8.8 to 10 ms, the same as the base (14.2 / 10.0 ms); no call site added.
 
 Open: the pale grey-pink cut windows along the cavity wall remain (ring L* 34 against 12 in Cycles; about 12 L* of the 27 are the diffuse milky body and the wall light behind the crystal); the Cycles ring is smooth dark violet fuzz, probably the long absorption path through the united glass and the base. Calcite colour and luminance need the builder to use `calciteSigma` (cause 2). The sparkle term (0.31 parana) is the trade with the photos.
+
+## Cycles match 4: calcite as exact crystals in the Cycles builder
+
+`tools/blender/build_geode.py` now builds calcite crystals (kind 1 rhombohedron, kind 2 scalenohedron with the truncating cap) as their exact polyhedra from the faces of `crystalShape.ts`, clipped by the cut and the wall like quartz, with a Glass BSDF at `calciteIor`, absorption `calciteSigma` and a grey volume scatter of `calciteMilk * 0.5` per cm, all read from the export's look. Their cells leave the body volume (the white scattering model, albedo 0.94, only remains for calcite cells that no crystal claims). Same exports, CPU, 1280x720, 128 spp, `--dispersion none`.
+
+| | Cycles distance parana / morocco | Cycles time parana / morocco |
+|---|---|---|
+| before (calcite as white body volume) | 0.1391 / 0.0742 | |
+| after (exact calcite crystals) | 0.1312 / 0.0764 | 1837 s / 894 s |
+
+Parana (36 and 37 calcite crystals per half) improves by 5.7 percent: the pale blobs are gone, calcite reads as separate clear crystals with facets. Moroccan grows 3 and 6 calcite crystals only (42 cells); its change (+3 percent) is render noise and the region around those few crystals. Open: the milk scale (0.5 per cm) is an estimate, the per-crystal 0.7 to 1.3 absorption scatter of the web is not reproduced, and calcite against quartz overlaps it as two glass objects.
