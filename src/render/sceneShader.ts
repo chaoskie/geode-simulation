@@ -41,7 +41,7 @@ const N_WATER = 1.333;
 // renderer refracts with one mean index (look.ts calciteIor, default 1.60 = (2 n_o + n_e) / 3) and skips the doubled image.
 // Path in cm of crystal that the light of the milky body is tinted by (window and facet): it scatters out of the whole crystal
 // mass, not out of the first 0.45 cm, and Cycles integrates the absorption along such long paths (issue 29).
-const MILK_PATH = 0.45;
+const MILK_PATH = 2.45;
 const DISP_CAL = vec3f(0.006, 0.0, -0.004);   // dispersion around the mean index at 450, 550, 650 nm (estimate)
 
 var<private> gRt0: vec3f;
