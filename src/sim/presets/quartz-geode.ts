@@ -18,7 +18,7 @@ export const quartzGeode: Preset = {
   stages: [
     stage({
       name: 'chalcedony skin',
-      durationYears: 120_000,
+      durationYears: 156_000, // hill-climb cycle 1, see hillclimb/log.md (was 120_000)
       durationSrc: 'presets.md section 5 (relative duration, sim choice)',
       phases: ['chalcedony'],
       temperatureC: flat(36, 'presets.md section 5 (sim choice 30 to 40 °C)'),
@@ -27,7 +27,7 @@ export const quartzGeode: Preset = {
     }),
     stage({
       name: 'quartz',
-      durationYears: 1_300_000,
+      durationYears: 2_600_000, // hill-climb cycle 2, see hillclimb/log.md (was 1_300_000)
       durationSrc: 'presets.md section 5 (relative duration, sim choice)',
       phases: ['quartz'],
       temperatureC: ramp(70, 45, 'presets.md section 5 (sim choice 40 to 90 °C)'),

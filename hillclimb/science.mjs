@@ -1,0 +1,432 @@
+// Science hill climb (docs/design.md, "Hill climbing", loop 1): runs presets headless on the GPU with parameter
+// overrides, scores the metrics against hillclimb/targets.json and does a coordinate search over the parameters that
+// src/sim/params.ts marks `uncertain` (inside their min/max) plus each preset's stage durations (factor 0.5 to 2 of
+// the preset value, presets.md: relative durations are sim choices) and the uncertain parameters a preset overrides.
+//
+// Usage:
+//   node hillclimb/science.mjs                      climb (default 3 cycles, about 55 minutes budget), writes hillclimb/log.md
+//   node hillclimb/science.mjs --cycles 6 --budget 55 --resume
+//   node hillclimb/science.mjs --eval [--seeds 1,2,3] [--state baseline|current]   score one state, print per target
+//   node hillclimb/science.mjs --images             run the current state with section PNGs into hillclimb/runs/science/
+// State (current values, step sizes, every iteration) is kept in hillclimb/runs/science-state.json (gitignored).
+//
+// Acceptance rule: a step on a global parameter is kept when the summed score of the presets it affects improves and no
+// affected preset gets worse by more than 5 % of its own score (plus 0.002 absolute, so a preset at 0 may not move
+// out of all its ranges). A per-preset parameter (stage duration, preset override) only affects that preset and is kept
+// when that preset's score improves.
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { createServer } from 'vite';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const opt = (name, dflt) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : dflt; };
+const flag = (name) => args.includes(`--${name}`);
+const CYCLES = Number(opt('cycles', 3));
+const BUDGET_MS = Number(opt('budget', 55)) * 60_000;
+// the climb scores the mean over CLIMB_SEEDS; the result is confirmed on CONFIRM_SEEDS, which the climb never saw
+const CLIMB_SEEDS = opt('climb-seeds', '1,2').split(',').map(Number);
+const CLIMB_SEED = CLIMB_SEEDS[0];
+const CONFIRM_SEEDS = opt('confirm', '3,4').split(',').map(Number);
+const N = opt('n', '128');
+const TOL_REL = 0.05;
+const TOL_ABS = 0.002;
+const runsDir = join(root, 'hillclimb', 'runs');
+const statePath = join(runsDir, 'science-state.json');
+const logPath = join(root, 'hillclimb', 'log.md');
+mkdirSync(runsDir, { recursive: true });
+
+const targets = JSON.parse(readFileSync(join(root, 'hillclimb', 'targets.json'), 'utf8')).presets;
+const PRESET_IDS = Object.keys(targets);
+
+// Parameters the metrics cannot see (they only feed the renderer) are not climbed.
+const RENDER_ONLY = new Set(['irradiationDose', 'feScale', 'alScale']);
+
+// ---------- metrics and score ----------
+
+export function derive(r) {
+  const m = r.metrics;
+  const pr = r.profile;
+  const shells = [...r.shells].sort((a, b) => a.rCm - b.rCm);
+  let falloff = 0;
+  if (shells.length) {
+    const peak = shells.reduce((a, b) => (b.crystals > a.crystals ? b : a));
+    const inner = shells.find((s) => Math.abs(s.rCm - (peak.rCm - 1)) < 1e-6);
+    falloff = inner ? inner.crystals / peak.crystals : 0;
+  }
+  const d = {
+    celadoniteCm: pr.cm.celadonite,
+    agateCm: pr.cm.agate,
+    agateShare: pr.share.agate,
+    opalCm: pr.cm.opal,
+    voidShare: pr.share.void,
+    voidFraction: 1 - m.fillFraction,
+    fillFraction: m.fillFraction,
+    crystalLengthCm: m.meanCrystalLengthCm,
+    crystalLengthRel: pr.wallCm > 0 ? m.meanCrystalLengthCm / pr.wallCm : 0,
+    survivorRatio: m.crystalsNucleated ? m.crystalsSurviving / m.crystalsNucleated : 0,
+    shellFalloff: falloff,
+    calciteFraction: (m.volumesCm3.Calcite ?? 0) / m.cavityVolumeCm3,
+    quartzShare: pr.share.quartz,
+    interiorAgateShare: Math.max(0, (pr.stageShare[3] ?? 0) - pr.share.quartz),
+    bubblePercent: m.endMode === 'enhydro' ? (1 - m.enhydroWaterFraction) * 100 : 100,
+    enhydro: m.endMode === 'enhydro' ? 1 : 0,
+  };
+  pr.stageShare.forEach((v, i) => { d[`stageShare.${i}`] = v; });
+  return d;
+}
+
+export function scorePreset(id, derived) {
+  let sum = 0, wsum = 0;
+  const parts = [];
+  for (const t of targets[id]) {
+    const v = derived[t.metric];
+    const [lo, hi] = t.range;
+    const width = hi - lo || 1;
+    const dist = v < lo ? (lo - v) / width : v > hi ? (v - hi) / width : 0;
+    sum += t.weight * dist;
+    wsum += t.weight;
+    parts.push({ metric: t.metric, value: v, range: t.range, weight: t.weight, dist });
+  }
+  return { score: sum / wsum, parts };
+}
+
+// ---------- state ----------
+
+const sig = (x) => Number(x.toPrecision(4));
+
+async function loadModel(server) {
+  const params = await server.ssrLoadModule('/src/sim/params.ts');
+  const presets = await server.ssrLoadModule('/src/sim/presets/index.ts');
+  return { PARAMS: params.PARAMS, PRESETS: presets.PRESETS };
+}
+
+/** The tunable dimensions: global uncertain params, per-preset overrides of uncertain params, stage durations. */
+function dimensions(model) {
+  const dims = [];
+  for (const p of model.PARAMS) {
+    if (!p.uncertain || RENDER_ONLY.has(p.key)) continue;
+    const affects = PRESET_IDS.filter((id) => !(model.PRESETS[id].params && p.key in model.PRESETS[id].params));
+    if (!affects.length) continue;
+    const log = p.max / p.min >= 20 && p.min > 0;
+    dims.push({ id: p.key, kind: 'global', key: p.key, min: p.min, max: p.max, log, affects, init: p.default });
+  }
+  for (const id of PRESET_IDS) {
+    const pp = model.PRESETS[id].params ?? {};
+    for (const [key, v] of Object.entries(pp)) {
+      const p = model.PARAMS.find((q) => q.key === key);
+      if (!p?.uncertain) continue;
+      const log = p.max / p.min >= 20 && p.min > 0;
+      dims.push({ id: `${id}:${key}`, kind: 'presetParam', preset: id, key, min: p.min, max: p.max, log, affects: [id], init: v });
+    }
+  }
+  for (const id of PRESET_IDS) {
+    model.PRESETS[id].stages.forEach((s, i) => {
+      dims.push({ id: `${id}:dur${i}`, kind: 'duration', preset: id, stage: i, stageName: s.name, years: s.durationYears, min: 0.5, max: 2, log: true, affects: [id], init: 1 });
+    });
+  }
+  return dims;
+}
+
+function initialStep(d) { return d.log ? (d.kind === 'duration' ? 1.3 : 1.6) : 0.2 * (d.max - d.min); }
+function minStep(d) { return d.log ? 1.04 : 0.02 * (d.max - d.min); }
+
+function move(d, value, step, dir) {
+  let v = d.log ? value * (dir > 0 ? step : 1 / step) : value + dir * step;
+  v = Math.min(d.max, Math.max(d.min, v));
+  return sig(v);
+}
+
+/** Query parameters for one preset under a full assignment of values. */
+function queryFor(id, dims, values, seed, images) {
+  const q = new URLSearchParams({ preset: id, n: N, seed: String(seed) });
+  if (!images) q.set('noimg', '1');
+  const dur = [];
+  for (const d of dims) {
+    const v = values[d.id];
+    if (d.kind === 'global' && d.affects.includes(id) && v !== d.init) q.set(`p.${d.key}`, String(v));
+    if (d.kind === 'presetParam' && d.preset === id && v !== d.init) q.set(`p.${d.key}`, String(v));
+    if (d.kind === 'duration' && d.preset === id) dur[d.stage] = v;
+  }
+  if (dur.some((v) => v !== 1)) q.set('dur', dur.map((v) => v ?? 1).join(','));
+  return q;
+}
+
+// ---------- GPU runner ----------
+
+async function startRunner() {
+  const server = await createServer({ root, logLevel: 'error', server: { port: 5230, strictPort: false } });
+  await server.listen();
+  const base = server.resolvedUrls.local[0].replace(/\/$/, '');
+  const browser = await chromium.launch({
+    channel: 'chrome',
+    headless: true,
+    args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist'],
+  });
+  const cache = new Map();
+  async function run(q) {
+    const key = q.toString();
+    if (cache.has(key)) return cache.get(key);
+    const page = await browser.newPage();
+    try {
+      await page.goto(`${base}/sim-check.html?${q}`);
+      await page.waitForFunction(() => window.__simResult !== undefined, null, { timeout: 10 * 60_000, polling: 100 });
+      const r = await page.evaluate(() => window.__simResult);
+      if (r.error) throw new Error(r.error);
+      cache.set(key, r);
+      return r;
+    } finally {
+      await page.close();
+    }
+  }
+  return { server, browser, run, close: async () => { await browser.close(); await server.close(); } };
+}
+
+async function evaluate(runner, dims, values, ids, seed, images = false) {
+  const results = await Promise.all(ids.map((id) => runner.run(queryFor(id, dims, values, seed, images))));
+  const out = {};
+  ids.forEach((id, i) => {
+    const derived = derive(results[i]);
+    out[id] = { ...scorePreset(id, derived), derived, raw: results[i] };
+  });
+  return out;
+}
+
+/** Mean score over several seeds; parts are scored on the per-metric mean (for the narrative only). */
+async function evaluateSeeds(runner, dims, values, ids, seeds) {
+  const evs = await Promise.all(seeds.map((s) => evaluate(runner, dims, values, ids, s)));
+  const out = {};
+  for (const id of ids) {
+    const score = evs.reduce((a, e) => a + e[id].score, 0) / evs.length;
+    const derived = {};
+    for (const k of Object.keys(evs[0][id].derived)) derived[k] = evs.reduce((a, e) => a + (e[id].derived[k] ?? 0), 0) / evs.length;
+    out[id] = { score, parts: scorePreset(id, derived).parts, derived, perSeed: evs.map((e) => e[id].score) };
+  }
+  return out;
+}
+
+// ---------- log ----------
+
+function fmtVal(d, v) {
+  if (d.kind === 'duration') return `x${v} (${Math.round((d.years * v) / 1000)} kyr)`;
+  return String(v);
+}
+
+function writeLog(state, dimsNow) {
+  // the dimensions as they were when the climb started (start values and stage years), so the log stays right after
+  // the accepted values have been written into params.ts and the presets
+  const dims = state.dims ?? dimsNow;
+  const byId = new Map(dims.map((d) => [d.id, d]));
+  const L = [];
+  L.push('# Hill-climb log');
+  L.push('');
+  L.push('Science loop (docs/design.md, "Hill climbing", loop 1), written by `hillclimb/science.mjs` from its state file. Targets and sources: `hillclimb/targets.json`. Scores are the weighted mean normalised distance outside each target range (0 = every target inside its range), lower is better. The review notes at the end say which accepted values were applied to the code and why the others were not.');
+  L.push('');
+  L.push(`Climb score: mean over seeds ${state.seed}, grid n=${N}. Acceptance: global parameter steps need a lower summed score over the presets the parameter affects, and no affected preset may get worse by more than ${TOL_REL * 100} % (+${TOL_ABS} absolute). Per-preset steps (stage durations, preset overrides) only need that preset to improve. Durations are multipliers on the preset's stage duration, bounded to 0.5-2.`);
+  L.push('');
+  L.push('## Scores');
+  L.push('');
+  L.push('| preset | baseline (mean of seeds ' + state.seed + ') | current (mean of seeds ' + state.seed + ') |');
+  L.push('|---|---|---|');
+  for (const id of PRESET_IDS) L.push(`| ${id} | ${state.baseline[id].toFixed(4)} | ${state.scores[id].toFixed(4)} |`);
+  L.push('');
+  if (state.confirm) {
+    L.push('### Confirmation on other seeds');
+    L.push('');
+    L.push('| preset | ' + state.confirm.seeds.map((s) => `seed ${s} baseline -> final`).join(' | ') + ' |');
+    L.push('|---|' + state.confirm.seeds.map(() => '---').join('|') + '|');
+    for (const id of PRESET_IDS) L.push(`| ${id} | ` + state.confirm.seeds.map((s) => `${state.confirm.baseline[s][id].toFixed(4)} -> ${state.confirm.final[s][id].toFixed(4)}`).join(' | ') + ' |');
+    L.push('');
+  }
+  const changed = dims.filter((d) => state.values[d.id] !== d.init);
+  L.push('## Climb result (every value the climb accepted; what was applied to the code is in the review notes at the end)');
+  L.push('');
+  if (!changed.length) L.push('None.');
+  else {
+    L.push('| parameter | start | now |');
+    L.push('|---|---|---|');
+    for (const d of changed) L.push(`| ${d.id}${d.stageName ? ` (${d.stageName})` : ''} | ${fmtVal(d, d.init)} | ${fmtVal(d, state.values[d.id])} |`);
+  }
+  L.push('');
+  for (const c of state.cycles) {
+    L.push(`## Cycle ${c.n}`);
+    L.push('');
+    if (c.narrative) { L.push(c.narrative); L.push(''); }
+    L.push('| # | preset(s) | param | old -> new | score before -> after | result |');
+    L.push('|---|---|---|---|---|---|');
+    c.rows.forEach((r, i) => {
+      const d = byId.get(r.dim);
+      const sc = Object.keys(r.before).map((id) => `${id.split('-')[0]} ${r.before[id].toFixed(3)} -> ${r.after[id].toFixed(3)}`).join('<br>');
+      L.push(`| ${i + 1} | ${d.affects.length === PRESET_IDS.length ? 'all' : d.affects.join(', ')} | ${r.dim} | ${fmtVal(d, r.old)} -> ${fmtVal(d, r.new)} | ${sc} | ${r.accepted ? 'accepted' : 'rejected'}${r.why ? ` (${r.why})` : ''} |`);
+    });
+    L.push('');
+  }
+  if (state.notes?.length) {
+    L.push('## Review notes');
+    L.push('');
+    for (const n of state.notes) L.push(`- ${n}`);
+    L.push('');
+  }
+  writeFileSync(logPath, L.join('\n'));
+}
+
+// ---------- main ----------
+
+function narrative(c, dims) {
+  const acc = c.rows.filter((r) => r.accepted);
+  const byId = new Map(dims.map((d) => [d.id, d]));
+  const moved = [...new Set(acc.map((r) => r.dim))];
+  const deltas = PRESET_IDS.map((id) => `${id} ${c.start[id].toFixed(3)} -> ${c.end[id].toFixed(3)}`).join(', ');
+  const stuck = PRESET_IDS.filter((id) => c.end[id] > 0 && c.end[id] >= c.start[id] - 1e-9);
+  const outside = PRESET_IDS.map((id) => {
+    const parts = c.endParts[id].filter((p) => p.dist > 0).map((p) => `${p.metric} ${sig(p.value)} (target ${p.range.join('-')})`);
+    return parts.length ? `${id}: ${parts.join(', ')}` : null;
+  }).filter(Boolean);
+  return [
+    `${c.rows.length} trials, ${acc.length} accepted. Scores: ${deltas}.`,
+    moved.length ? `Moved: ${moved.map((id) => { const d = byId.get(id); const last = acc.filter((r) => r.dim === id).at(-1); return `${id} -> ${fmtVal(d, last.new)}`; }).join('; ')}.` : 'Nothing moved.',
+    stuck.length ? `No improvement this cycle for: ${stuck.join(', ')}.` : '',
+    outside.length ? `Still outside a range at the end of the cycle: ${outside.join('; ')}.` : 'Every target is inside its range.',
+  ].filter(Boolean).join(' ');
+}
+
+async function main() {
+  const runner = await startRunner();
+  try {
+    const model = await loadModel(runner.server);
+    const dims = dimensions(model);
+    const initValues = Object.fromEntries(dims.map((d) => [d.id, d.init]));
+    let state;
+    if (flag('resume') && existsSync(statePath)) state = JSON.parse(readFileSync(statePath, 'utf8'));
+
+    // --set dim=value,... overrides single values on top of the chosen state (for checks by hand)
+    const setOverrides = Object.fromEntries((opt('set', '') || '').split(',').filter(Boolean).map((kv) => { const [k, v] = kv.split('='); return [k, Number(v)]; }));
+
+    if (flag('dump-dims')) {
+      console.log(JSON.stringify(dims));
+      return;
+    }
+
+    if (flag('relog')) {
+      writeLog(JSON.parse(readFileSync(statePath, 'utf8')), dims);
+      return;
+    }
+
+    if (flag('ablate')) {
+      // leave-one-out: revert each accepted change alone and score on climb and unseen seeds
+      const st = JSON.parse(readFileSync(statePath, 'utf8'));
+      const seeds = opt('seeds', '1,2,3,4').split(',').map(Number);
+      const full = await evaluateSeeds(runner, dims, st.values, PRESET_IDS, seeds);
+      const base = await evaluateSeeds(runner, dims, initValues, PRESET_IDS, seeds);
+      console.log(`seeds ${seeds.join(',')}: baseline ` + PRESET_IDS.map((id) => `${id} ${base[id].score.toFixed(4)}`).join(', '));
+      console.log(`seeds ${seeds.join(',')}: final    ` + PRESET_IDS.map((id) => `${id} ${full[id].score.toFixed(4)}`).join(', '));
+      for (const d of dims) {
+        if (st.values[d.id] === d.init) continue;
+        const ev = await evaluateSeeds(runner, dims, { ...st.values, [d.id]: d.init }, d.affects, seeds);
+        const txt = d.affects.map((id) => `${id} ${full[id].score.toFixed(4)} -> ${ev[id].score.toFixed(4)}`).join(', ');
+        const gain = d.affects.reduce((a, id) => a + ev[id].score - full[id].score, 0);
+        console.log(`revert ${d.id} (${st.values[d.id]} -> ${d.init}): ${txt}; change kept is worth ${gain.toFixed(4)}`);
+      }
+      return;
+    }
+
+    if (flag('eval') || flag('images')) {
+      const which = opt('state', 'current');
+      const values = { ...(which === 'baseline' || !existsSync(statePath) ? initValues : JSON.parse(readFileSync(statePath, 'utf8')).values), ...setOverrides };
+      const seeds = opt('seeds', String(CLIMB_SEED)).split(',').map(Number);
+      for (const seed of seeds) {
+        const ev = await evaluate(runner, dims, values, PRESET_IDS, seed, flag('images'));
+        for (const id of PRESET_IDS) {
+          console.log(`\n${id} seed ${seed}: score ${ev[id].score.toFixed(4)}`);
+          for (const p of ev[id].parts) console.log(`   ${p.dist > 0 ? '!!' : 'ok'} ${p.metric.padEnd(20)} ${sig(p.value).toString().padEnd(10)} [${p.range.join(', ')}] w${p.weight}${p.dist > 0 ? ` dist ${p.dist.toFixed(3)}` : ''}`);
+          if (flag('images')) {
+            const outDir = join(runsDir, 'science');
+            mkdirSync(outDir, { recursive: true });
+            for (const [name, url] of Object.entries(ev[id].raw.images)) writeFileSync(join(outDir, `${id}-${which}-s${seed}-${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
+            const raw = ev[id].raw;
+            console.log(`   hash ${raw.hash}; ` + raw.stageLog.join(' | '));
+          }
+        }
+      }
+      return;
+    }
+
+    const t0 = Date.now();
+    if (!state) {
+      const ev = await evaluateSeeds(runner, dims, initValues, PRESET_IDS, CLIMB_SEEDS);
+      const scores = Object.fromEntries(PRESET_IDS.map((id) => [id, ev[id].score]));
+      const steps = Object.fromEntries(dims.map((d) => [d.id, initialStep(d)]));
+      state = { seed: CLIMB_SEEDS.join(','), dims, values: { ...initValues }, steps, baseline: { ...scores }, scores, cycles: [], notes: [] };
+      writeFileSync(statePath, JSON.stringify(state, null, 1));
+    }
+    const startCycle = state.cycles.length;
+    for (let ci = startCycle; ci < startCycle + CYCLES; ci++) {
+      if (Date.now() - t0 > BUDGET_MS) { console.log('budget reached'); break; }
+      const cycle = { n: ci + 1, rows: [], start: { ...state.scores } };
+      state.cycles.push(cycle);
+      console.log(`\n=== cycle ${cycle.n} start: ` + PRESET_IDS.map((id) => `${id} ${state.scores[id].toFixed(4)}`).join(', '));
+      for (const d of dims) {
+        if (Date.now() - t0 > BUDGET_MS) break;
+        // a dimension whose presets are all inside every range has nothing to gain
+        if (d.affects.every((id) => state.scores[id] === 0)) continue;
+        let improvedAny = false;
+        for (const dir of [1, -1]) {
+          let tries = 0;
+          while (tries < 3) {
+            const old = state.values[d.id];
+            const nv = move(d, old, state.steps[d.id], dir);
+            if (nv === old) break;
+            const values = { ...state.values, [d.id]: nv };
+            const ev = await evaluateSeeds(runner, dims, values, d.affects, CLIMB_SEEDS);
+            const before = Object.fromEntries(d.affects.map((id) => [id, state.scores[id]]));
+            const after = Object.fromEntries(d.affects.map((id) => [id, ev[id].score]));
+            const sumB = Object.values(before).reduce((a, b) => a + b, 0);
+            const sumA = Object.values(after).reduce((a, b) => a + b, 0);
+            const worse = d.affects.filter((id) => after[id] > before[id] * (1 + TOL_REL) + TOL_ABS);
+            let accepted = sumA < sumB - 1e-6 && worse.length === 0;
+            let why = '';
+            if (!accepted) why = sumA >= sumB - 1e-6 ? (Math.abs(sumA - sumB) < 1e-9 ? 'no change' : 'no improvement') : `${worse.join(', ')} worse by more than 5 %`;
+            cycle.rows.push({ dim: d.id, old, new: nv, before, after, accepted, why });
+            console.log(`  ${accepted ? 'ACCEPT' : 'reject'} ${d.id} ${old} -> ${nv}: ${sumB.toFixed(4)} -> ${sumA.toFixed(4)}${why ? ` (${why})` : ''}`);
+            tries++;
+            if (!accepted) break;
+            improvedAny = true;
+            state.values[d.id] = nv;
+            for (const id of d.affects) state.scores[id] = after[id];
+          }
+          if (improvedAny) break;
+        }
+        if (!improvedAny) state.steps[d.id] = d.log ? Math.max(minStep(d), Math.sqrt(state.steps[d.id])) : Math.max(minStep(d), state.steps[d.id] / 2);
+        writeFileSync(statePath, JSON.stringify(state, null, 1));
+      }
+      // end of cycle: full evaluation for the narrative
+      const evEnd = await evaluateSeeds(runner, dims, state.values, PRESET_IDS, CLIMB_SEEDS);
+      cycle.end = Object.fromEntries(PRESET_IDS.map((id) => [id, evEnd[id].score]));
+      cycle.endParts = Object.fromEntries(PRESET_IDS.map((id) => [id, evEnd[id].parts]));
+      cycle.narrative = narrative(cycle, dims);
+      writeFileSync(statePath, JSON.stringify(state, null, 1));
+      writeLog(state, dims);
+      console.log(cycle.narrative);
+    }
+    // confirm on extra seeds
+    const conf = { seeds: CONFIRM_SEEDS, baseline: {}, final: {} };
+    for (const s of CONFIRM_SEEDS) {
+      const b = await evaluate(runner, dims, initValues, PRESET_IDS, s);
+      const f = await evaluate(runner, dims, state.values, PRESET_IDS, s);
+      conf.baseline[s] = Object.fromEntries(PRESET_IDS.map((id) => [id, b[id].score]));
+      conf.final[s] = Object.fromEntries(PRESET_IDS.map((id) => [id, f[id].score]));
+    }
+    state.confirm = conf;
+    writeFileSync(statePath, JSON.stringify(state, null, 1));
+    writeLog(state, dims);
+    console.log('\nconfirmation:', JSON.stringify(conf));
+    console.log(`done in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
+  } finally {
+    await runner.close();
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

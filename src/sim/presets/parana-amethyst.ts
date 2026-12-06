@@ -23,7 +23,7 @@ export const paranaAmethyst: Preset = {
   stages: [
     stage({
       name: 'celadonite rim',
-      durationYears: 60_000,
+      durationYears: 46_152, // hill-climb cycle 1, see hillclimb/log.md (was 60_000)
       durationSrc: DUR,
       phases: ['celadonite'],
       // celadonite 22 to 60 °C (literature cited in ArduinRode2025)

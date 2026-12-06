@@ -20,4 +20,15 @@ The features (`imageFeatures.js`, run in a headless browser page so any image fo
 
 The background is the median colour of the image border, so photos and renders should show one object on a plain background. Sanity check: the two halves of the same geode (ref-01 left vs right) score 0.05, unrelated specimens 0.3 to 0.55.
 
+## Science loop
+
+`node hillclimb/science.mjs` runs the presets headless on the GPU (through `sim-check.html`), scores the metrics against `targets.json` and does a coordinate search over the parameters `src/sim/params.ts` marks `uncertain` (inside their ranges), the uncertain parameters a preset overrides, and each preset's stage durations (0.5 to 2 times the preset value). Score: per preset, the weighted mean of the normalised distance outside each target range, 0 when every target is inside. A global step is kept when the summed score of the presets it affects falls and none of them gets more than 5 % worse; a per-preset step only needs that preset to improve. The climb scores the mean of seeds 1 and 2 and confirms on seeds 3 and 4.
+
+- `--cycles 6 --budget 55` (minutes), `--resume` to continue from `runs/science-state.json`.
+- `--eval [--state baseline|current] [--seeds 1,2,3,4] [--set dim=value,...]` prints every target per preset; `--images` also writes section PNGs to `runs/science/`.
+- `--ablate [--seeds 1,2,3,4]` reverts each accepted change alone, to see what each one is worth on seeds the climb did not see.
+- `--relog` rewrites `log.md` from the state file.
+
+Targets in `targets.json` estimated from reference photos are marked `"photo": true`; they are rough (one specimen, perspective) and carry lower weights.
+
 Runs (`runs/`) are local and gitignored; `log.md` keeps the history of every accepted and rejected step.
