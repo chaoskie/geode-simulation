@@ -73,7 +73,7 @@ export const LOOKS: Record<string, Look> = {
     crystalMilk: 0.15,
     calciteSigma: [0.03, 0.09, 0.28],
     calciteIor: 1.6,
-    calciteMilk: 0.4,
+    calciteMilk: 0.1,
     background: [0.0015, 0.0015, 0.002],
     exteriorRough: 0.8,
   },
