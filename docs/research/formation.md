@@ -34,6 +34,7 @@ Driving mechanism (Ostwald step sequence):
 **Solubility (pure water, saturation pressure)**
 - Quartz [Rimstidt1997]: `log m = -1107.12/T - 0.0254` (m in mol/kg, T in K, 0 to 300 °C). This gives 11.0 ± 1.1 ppm SiO2 at 25 °C.
 - Amorphous silica [Gunnarsson2000, value from the Thermoddem database]: log K = -2.70 at 25 °C, ΔH°r = 15.95 kJ/mol. Rimstidt quotes 116 ppm at 25 °C [Rimstidt1997]. A van't Hoff extrapolation from those two values is fine to about 75 °C and overestimates by roughly 15 to 20 % at 100 °C (my estimate; the full GA2000 polynomial was not verified here).
+- Higher temperatures, the pressure effect on quartz, water properties and calcite: see `pressure-temperature.md`, which has the GA2000 polynomial (read in a secondary source), Fournier and Rowe 1977, the IAPWS-IF97 coefficients and the access level of each source.
 
 Values computed from the equations above:
 
