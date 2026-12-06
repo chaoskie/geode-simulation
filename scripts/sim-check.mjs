@@ -56,6 +56,10 @@ try {
     console.log(`   crystals: nucleated ${m.crystalsNucleated}, alive ${m.crystalsAlive}, surviving ${m.crystalsSurviving} (exposed ${m.crystalsExposed}), length mean ${m.meanCrystalLengthCm.toFixed(2)} cm, max ${m.maxCrystalLengthCm.toFixed(2)} cm`);
     console.log('   volumes cm3: ' + Object.entries(m.volumesCm3).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', '));
     console.log('   distinct crystals per 1 cm shell (r from centre): ' + r.shells.map((s) => `${s.rCm.toFixed(1)}:${s.crystals}`).join(' '));
+    const cs = r.crystalStats;
+    console.log(`   quartz cells ${cs.quartzCells}, without crystal id ${cs.unclaimedQuartz}; alive quartz crystals ${cs.alive} (under 8 cells: ${cs.tiny}), prism width cm p10/p50/p90/max ${cs.widthCm.map((v) => v.toFixed(2)).join('/')}, histogram per 0.25 cm: ${cs.widthHist.join(' ')}`);
+    console.log(`   iron record of alive crystals, ppm p10/p50/p90: core ${cs.feCore.map((v) => v.toFixed(0)).join('/')}, front ${cs.feFront.map((v) => v.toFixed(0)).join('/')}, mean ${cs.feMean.map((v) => v.toFixed(0)).join('/')}`);
+    console.log(`   visible quartz surface cells by front Fe (under 10 / 10 to 20 / over 20 ppm): all ${cs.surfaceFe.join(' / ')}, floor quarter ${cs.floorSurfaceFe.join(' / ')}`);
     const pr = r.profile;
     console.log(`   radial profile (median of ${pr.rays} rays, wall ${pr.wallCm.toFixed(2)} cm): ` + Object.entries(pr.cm).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${v.toFixed(2)} cm (${(pr.share[k] * 100).toFixed(0)} %)`).join(', '));
     console.log('   per stage cm: ' + pr.stageCm.map((v) => v.toFixed(2)).join(' / '));

@@ -36,10 +36,10 @@
       { "metric": "celadoniteCm", "range": [0.05, 0.15], "weight": 0.5, "source": "Powolny2024 (thin wall-contact skin, presets.md section 2 stage 1); one grid cell is 1.1 mm" },
       { "metric": "opalCm", "range": [0.2, 0.7], "weight": 1, "source": "DumanskaSlowik2013 (rim layers 0.1-1.0 cm, sim default 0.4)" },
       { "metric": "stageShare.2", "range": [0.1, 0.35], "weight": 0.5, "source": "DumanskaSlowik2013 (red to red-brown bands after the pink rim, packets 1-10 mm); photo:ref-34 (estimated: outer red-brown zone about 0.3 of the radius)", "photo": true },
-      { "metric": "interiorAgateShare", "range": [0.2, 0.5], "weight": 1, "source": "presets.md section 2 visual signature (a wide blue-grey interior); photo:ref-34 (estimated: blue-grey and cream interior about half the radius)", "photo": true },
+      { "metric": "interiorAgateShare", "range": [0.15, 0.5], "weight": 1, "source": "presets.md section 2 visual signature (a wide blue-grey interior); photo:ref-34 (estimated: blue-grey and cream interior about half the radius)", "photo": true },
       { "metric": "quartzShare", "range": [0.05, 0.3], "weight": 0.5, "source": "Powolny2024 (quartz-rich, drusy centre); presets.md section 2 (small druse or solid centre)" },
       { "metric": "fillFraction", "range": [0.95, 1.0], "weight": 1, "source": "DumanskaSlowik2013, Powolny2024 (agate fills the amygdale apart from a small druse)" },
-      { "metric": "voidShare", "range": [0.0, 0.1], "weight": 0.5, "source": "presets.md section 2 (small druse or solid centre)" }
+      { "metric": "voidShare", "range": [0.1, 0.4], "weight": 0.5, "source": "photo:ref-31, photo:ref-12 (estimated: an open cavity a fifth to a third of the radius; was 0 to 0.1 from presets.md section 2, small druse or solid centre, issue 28)", "photo": true }
     ],
     "quartz-geode": [
       { "metric": "agateCm", "range": [0.2, 0.5], "weight": 1, "source": "presets.md section 5 visual signature (chalcedony rind 2-5 mm, sim choice)" },

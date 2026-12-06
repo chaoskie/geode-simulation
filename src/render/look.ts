@@ -18,9 +18,6 @@ export interface Look {
   /** Agate band colours: clear chalcedony and milky white. */
   bandClear: RGB;
   bandMilky: RGB;
-  /** Timeline silica (ppm) that maps to a clear band and to a fully milky band. */
-  silicaClear: number;
-  silicaMilky: number;
   /** Depth in cm of the short absorption march into the agate on a cut face. */
   agateDepthCm: number;
   exposure: number;
@@ -60,8 +57,6 @@ export const LOOKS: Record<string, Look> = {
     smokyGain: 1.0,
     bandClear: [0.4, 0.5, 0.72],
     bandMilky: [0.93, 0.93, 0.94],
-    silicaClear: 240,
-    silicaMilky: 520,
     agateDepthCm: 0.55,
     exposure: 1.0,
     saturation: 1.12,
@@ -87,8 +82,6 @@ export const LOOKS: Record<string, Look> = {
     smokyGain: 1.0,
     bandClear: [0.4, 0.5, 0.72],
     bandMilky: [0.93, 0.93, 0.94],
-    silicaClear: 240,
-    silicaMilky: 520,
     agateDepthCm: 0.55,
     exposure: 1.0,
     saturation: 1.12,
@@ -112,8 +105,6 @@ export const LOOKS: Record<string, Look> = {
     smokyGain: 1.0,
     bandClear: [0.6, 0.66, 0.78],
     bandMilky: [0.95, 0.93, 0.9],
-    silicaClear: 240,
-    silicaMilky: 520,
     agateDepthCm: 0.25,
     exposure: 1.0,
     saturation: 1.12,

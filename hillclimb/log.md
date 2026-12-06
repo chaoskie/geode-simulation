@@ -452,3 +452,7 @@ The final cell and born hash is identical on repeated runs, seed 1, n = 128: par
 ### Sections
 
 Seed 1, n = 128: `hillclimb/runs/sim/upgrade/<preset>-final.png` and `-zoom.png` (material, born time, band colour with born interpolated between cells, crystal id; local, gitignored). Reading them: Parana shows a green celadonite skin, a broad blue-grey rim with unequal packets, a thin colourless sugary zone, violet points to the tips and a few discrete yellow calcite crystals; Moroccan shows the pink opal-CT rim, red packets of unequal spacing with fine fortification bands, a blue-grey interior and a small quartz centre; the quartz geode a round hollow with a palisade of points finer at the wall; the enhydro a banded shell, a fine quartz lining and water with a 1 % bubble.
+
+## Issue 28 (sim zoning, Moroccan cavity)
+
+Not a climb: a manual change checked with `science.mjs --eval --seeds 1,2,3,4`. Parana, quartz geode and enhydro scores are identical to before (0.0434, 0.0306, 0.0372, 0.0344 for Parana at seeds 1 to 4). Moroccan: with the old targets 0 became 0.12 to 0.16 (void share 0.22 to 0.25 against 0 to 0.1, fill 0.95 to 0.96); the targets `voidShare` and `interiorAgateShare` were moved to the photos (ref-31, ref-12) and the score is 0 again. A try of `secondarySqz` 3 to 2 for Parana scored 0.070 / 0.055 / 0.063 / 0.055 and was rejected.

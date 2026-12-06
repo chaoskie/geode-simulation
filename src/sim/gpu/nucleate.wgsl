@@ -10,6 +10,8 @@
 @group(0) @binding(11) var<storage, read_write> ccount: array<atomic<u32>>;   // [0] crystals so far, [1] base id of this step, [2] new this step
 @group(0) @binding(12) var<storage, read_write> wgSums: array<u32>;
 
+fn fePack(f: f32) -> u32 { return 1u + u32(clamp(f, 0.0, 1.0) * 65534.0 + 0.5); }
+
 const CPT: u32 = 16u;          // cells per thread
 const WG: u32 = 256u;
 var<workgroup> sh: array<u32, 256>;
@@ -218,7 +220,8 @@ fn write(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: 
     cry[b + 11u] = bitcast<u32>(u.time + u.dt);
     cry[b + 12u] = u.chem;
     cry[b + 13u] = 1u;
-    cry[b + 14u] = 0u;
+    let fe0 = fePack(f32(u.chem & 255u) / 255.0);
+    cry[b + 14u] = fe0 | (fe0 << 16u);   // iron record: front and mean start at the nucleation Fe (crystal.wgsl updates it)
     cry[b + 15u] = 0u;
     delta[i] = packCell(select(M_QUARTZ, M_CALCITE, kind >= 1u), id);
     born[i] = u.time + u.dt;

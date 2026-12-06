@@ -13,6 +13,9 @@ import { DistanceField } from './distanceField';
 import { LOOKS, type Look } from './look';
 import { PRESENT_WGSL, UNIFORM_VEC4S, sceneWgsl } from './sceneShader';
 
+/** Timeline silica (ppm) of a clear and of a fully milky band when the cell histogram has too little agate to measure them (these were the look knobs silicaClear and silicaMilky). */
+const DEFAULT_SILICA_RANGE: [number, number] = [240, 520];
+
 export interface FrameStats {
   frames: number; meanMs: number; medianMs: number; p95Ms: number; minMs: number; maxMs: number;
   /** GPU time of the scene and present passes from timestamp queries (null when the device has no `timestamp-query`). */
@@ -455,7 +458,7 @@ export class Renderer {
     v4(21, ...L.smokySigma, L.smokyGain);
     v4(22, ...L.bandClear);
     v4(23, ...L.bandMilky);
-    v4(24, this.silicaRange?.[0] ?? L.silicaClear, this.silicaRange?.[1] ?? L.silicaMilky, L.agateDepthCm, L.exposure);
+    v4(24, this.silicaRange?.[0] ?? DEFAULT_SILICA_RANGE[0], this.silicaRange?.[1] ?? DEFAULT_SILICA_RANGE[1], L.agateDepthCm, L.exposure);
     v4(25, L.sparkle, L.exteriorRough, performance.now() / 1000, L.crystalMilk);
     v4(26, ...L.background);
     v4(27, ...L.calciteSigma, L.calciteIor);
