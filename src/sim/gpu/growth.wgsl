@@ -82,11 +82,11 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     let after = before + r;
     let deposit = min(r, 1.0 - before);
     if (after >= 1.0) {
-      var m = M_CHAL;
-      if (sAm > u.opalThr && (u.phases & PH_OPAL) != 0u) { m = M_OPAL; }
-      else if ((u.phases & PH_CHAL) != 0u) { m = M_CHAL; }
-      else if ((u.phases & PH_CEL) != 0u) { m = M_CEL; }
-      else { m = M_OPAL; }
+      var m = M_CHALCEDONY;
+      if (sAm > u.opalThr && (u.phases & PH_OPAL) != 0u) { m = M_OPALCT; }
+      else if ((u.phases & PH_CHAL) != 0u) { m = M_CHALCEDONY; }
+      else if ((u.phases & PH_CEL) != 0u) { m = M_CELADONITE; }
+      else { m = M_OPALCT; }
       delta[i] = packCell(m, 0u);
       born[i] = u.time + u.dt * clamp((1.0 - before) / max(r, 1e-9), 0.0, 1.0);
       thick[i] = newThick(p, false);

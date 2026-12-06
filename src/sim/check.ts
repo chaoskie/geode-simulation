@@ -4,7 +4,10 @@
 // p.key=value parameter overrides, dur=1,0.8,... stage duration multipliers (hill climbing), noimg=1 to skip the PNGs.
 
 import { initGpu } from '../gpu';
-import { CELL_CRYSTAL_SHIFT, CHEM_FE_MAX_PPM, CRYSTAL_BYTES, CRYSTAL_FE_WORD, Material, MAX_CRYSTALS, unpackFeRecord } from './layout';
+import {
+  CELL_CRYSTAL_SHIFT, CHEM_FE_MAX_PPM, CRYSTAL_BYTES, CRYSTAL_FE_WORD, Material, MAX_CRYSTALS, isBandedMat, isCrystalMat, isLayerMat,
+  isOutsideMat, isRockMat, isVoidMat, isWaterMat, unpackFeRecord,
+} from './layout';
 import { getPreset, type Preset } from './presets';
 import { compositionAt } from './timeline';
 import { readBuffer, Simulation, type SimMetrics } from './simulation';
@@ -80,16 +83,16 @@ function colour(s: Snapshot, i: number, mode: Mode): RGB {
     return base;
   }
   if (mode === 'born') {
-    if (m === Material.Host || m === Material.Outside || m === Material.Fluid || m === Material.Gas) return base;
+    if (!isLayerMat(m) && !isCrystalMat(m)) return base;
     const b = s.born[i];
     return b < 0 ? base : turbo(b / s.total);
   }
   if (mode === 'band') {
-    if (m === Material.Host || m === Material.Outside || m === Material.Fluid || m === Material.Gas) return base;
+    if (!isLayerMat(m) && !isCrystalMat(m)) return base;
     return s.born[i] < 0 ? base : s.bandAt(s.born[i]);
   }
-  if (id && (m === Material.Quartz || m === Material.Calcite)) return hashColour(id);
-  if (m === Material.Chalcedony || m === Material.OpalCT || m === Material.Celadonite) return [base[0] * 0.5, base[1] * 0.5, base[2] * 0.5];
+  if (id && isCrystalMat(m)) return hashColour(id);
+  if (isLayerMat(m)) return [base[0] * 0.5, base[1] * 0.5, base[2] * 0.5];
   return base;
 }
 
@@ -102,7 +105,7 @@ function bandCanvas(s: Snapshot, plane: 'xz' | 'xy', scale: number): HTMLCanvasE
   const { n } = s;
   const fixed = plane === 'xz' ? Math.round(s.centre[1]) : Math.round(s.centre[2]);
   const index = (x: number, v: number) => (plane === 'xz' ? x + n * (fixed + n * v) : x + n * ((n - 1 - v) + n * fixed));
-  const layer = (m: number) => m === Material.Celadonite || m === Material.Chalcedony || m === Material.OpalCT;
+  const layer = isLayerMat;
   const size = n * scale;
   const cv = document.createElement('canvas');
   cv.width = cv.height = size;
@@ -177,7 +180,7 @@ function zoomPanel(s: Snapshot, size = 56, scale = 8): string {
   const { n } = s;
   const cy = Math.round(s.centre[1]), cz = Math.round(s.centre[2]);
   let x = Math.round(s.centre[0]);
-  while (x < n - 1 && (s.cell[x + n * (cy + n * cz)] & 0xff) !== Material.Host) x++;
+  while (x < n - 1 && !isRockMat(s.cell[x + n * (cy + n * cz)] & 0xff)) x++;
   const x0 = Math.max(0, Math.min(n - size, x - Math.round(size * 0.45)));
   const y0 = Math.max(0, Math.min(n - size, cy - size / 2));
   const cv = document.createElement('canvas');
@@ -255,17 +258,21 @@ function radialProfile(s: Snapshot, cellCm: number, stageEnds: number[], rays = 
       if (x < 0 || yy < 0 || z < 0 || x >= n || yy >= n || z >= n) break;
       const i = x + n * (yy + n * z);
       const m = s.cell[i] & 0xff;
-      if (m === Material.Host || m === Material.Outside) { wall = t; break; }
+      if (isRockMat(m) || isOutsideMat(m)) { wall = t; break; }
       const add = (k: string) => { len[k] += ds; };
-      if (m === Material.Celadonite) { add('celadonite'); add('lining'); }
-      else if (m === Material.Chalcedony) { add('chalcedony'); add('lining'); add('agate'); }
-      else if (m === Material.OpalCT) { add('opal'); add('lining'); add('agate'); }
-      else if (m === Material.Quartz) { add('quartz'); add('crystal'); }
-      else if (m === Material.Calcite) { add('calcite'); add('crystal'); }
-      else if (m === Material.Fluid) { add('void'); add('water'); }
-      else if (m === Material.Gas) { add('void'); add('gas'); }
+      if (m === Material.Celadonite) add('celadonite');
+      else if (m === Material.Chalcedony) add('chalcedony');
+      else if (m === Material.OpalCT) add('opal');
+      else if (m === Material.Quartz) add('quartz');
+      else if (m === Material.Calcite) add('calcite');
+      else if (m === Material.Gas) add('gas');
+      if (isLayerMat(m)) add('lining');
+      if (isBandedMat(m)) add('agate');
+      if (isCrystalMat(m)) add('crystal');
+      if (isVoidMat(m)) add('void');
+      if (isWaterMat(m)) add('water');
       const b = s.born[i];
-      if (b >= 0 && m !== Material.Fluid && m !== Material.Gas) {
+      if (b >= 0 && !isVoidMat(m)) {
         let k = 0;
         while (k < stageEnds.length - 1 && b > stageEnds[k]) k++;
         st[k] += ds;
@@ -337,7 +344,7 @@ async function crystalStats(sim: Simulation, snap: Snapshot): Promise<CrystalSta
   let yMin = nn, yMax = 0;
   for (let i = 0; i < snap.cell.length; i++) {
     const m = snap.cell[i] & 0xff;
-    if (m === Material.Gas || m === Material.Fluid) { const y = Math.floor(i / nn) % nn; yMin = Math.min(yMin, y); yMax = Math.max(yMax, y); }
+    if (isVoidMat(m)) { const y = Math.floor(i / nn) % nn; yMin = Math.min(yMin, y); yMax = Math.max(yMax, y); }
   }
   for (let i = 0; i < snap.cell.length; i++) {
     if ((snap.cell[i] & 0xff) !== Material.Quartz) continue;
@@ -347,7 +354,7 @@ async function crystalStats(sim: Simulation, snap: Snapshot): Promise<CrystalSta
       const X = x + dx, Y = y + dy, Z = z + dz;
       if (X < 0 || Y < 0 || Z < 0 || X >= nn || Y >= nn || Z >= nn) continue;
       const mm = snap.cell[X + nn * (Y + nn * Z)] & 0xff;
-      if (mm === Material.Gas || mm === Material.Fluid) open = true;
+      if (isVoidMat(mm)) open = true;
     }
     if (!open) continue;
     const id = snap.cell[i] >>> CELL_CRYSTAL_SHIFT;

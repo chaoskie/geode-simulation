@@ -7,6 +7,7 @@
 //   r.render();
 import type { Gpu } from '../gpu';
 import type { SimGpuState } from '../sim/layout';
+import { materialWgsl } from '../sim/materials';
 import { readBuffer } from '../sim/simulation';
 import { OrbitController, defaultOrbit, orbitBasis, orbitFromView, viewBasis, type OrbitCamera, type ViewCamera } from './camera';
 import { halvesTransform, norm, type CutPlane, type CutStyle, type Halves, type Mat3 } from './cut';
@@ -189,7 +190,7 @@ export class Renderer {
     const { device } = this.gpu;
     const BINS = 512, MAXPPM = 1024;
     if (!this.statsPipeline) {
-      const module = device.createShaderModule({ label: 'agate band stats', code: /* wgsl */ `
+      const module = device.createShaderModule({ label: 'agate band stats', code: materialWgsl() + /* wgsl */ `
         @group(0) @binding(0) var tl: texture_2d<f32>;
         @group(0) @binding(1) var<storage, read> cells: array<u32>;
         @group(0) @binding(2) var<storage, read> born: array<f32>;
@@ -199,7 +200,7 @@ export class Renderer {
           let i = g.x + g.y * 65535u * 256u;
           if (i >= u32(P.y)) { return; }
           let m = cells[i] & 255u;
-          if (m != 3u && m != 4u) { return; }
+          if (!isBanded(m)) { return; }
           let b = born[i];
           if (b < 0.0) { return; }
           let S = i32(textureDimensions(tl).x);

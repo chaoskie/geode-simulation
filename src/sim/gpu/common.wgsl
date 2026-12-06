@@ -9,15 +9,6 @@ const SEED_SIZE: f32 = 0.75;           // initial prism half width of a new crys
 const CAL_CAP: f32 = 1.8;             // CALCITE_SCALENO_CAP of crystalShape.ts
 const DRUSE_PATH: f32 = 0.25;          // weight of a path through crystal cells in the lining thickness (druse permeability, numerical)
 
-const M_FLUID: u32 = 0u;
-const M_HOST: u32 = 1u;
-const M_CEL: u32 = 2u;
-const M_CHAL: u32 = 3u;
-const M_OPAL: u32 = 4u;
-const M_QUARTZ: u32 = 5u;
-const M_CALCITE: u32 = 6u;
-const M_GAS: u32 = 7u;
-const M_OUT: u32 = 8u;
 
 const PH_CEL: u32 = 1u;
 const PH_CHAL: u32 = 2u;
@@ -47,9 +38,6 @@ fn coordOf(i: u32) -> vec3i {
 
 fn mat(c: u32) -> u32 { return c & 0xffu; }
 fn packCell(m: u32, id: u32) -> u32 { return (id << 8u) | m; }
-fn isSolid(m: u32) -> bool { return m >= 1u && m <= 6u; }
-fn isWall(m: u32) -> bool { return m >= 1u && m <= 4u; }   // host, celadonite, chalcedony, opal-CT: porous substrate
-fn isCrystalMat(m: u32) -> bool { return m == 5u || m == 6u; }   // quartz, calcite
 
 fn quatMul(a: vec4f, b: vec4f) -> vec4f {
   return vec4f(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz));

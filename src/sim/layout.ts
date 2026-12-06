@@ -14,6 +14,57 @@ export const Material = {
 } as const;
 export type MaterialId = (typeof Material)[keyof typeof Material];
 
+/**
+ * Material class flags. A material's behaviour in the sim and the renderer is decided by these bits (table MATERIALS below,
+ * generated into WGSL by materials.ts), not by id ranges. A new material is one row in MATERIALS.
+ *  SOLID    not fluid, gas or outside: blocks fluid, counts as solid in the distance field and in the lining thickness
+ *  WALL     porous substrate: fluid is supplied through it and crystals may nucleate on it (host and the layer materials)
+ *  CRYSTAL  faceted crystal material: cells carry a crystal id, supply grows with the druse permeability
+ *  LAYER    deposited layer (lining, banded or not): counts in the rim thickness
+ *  VOID     open space the fluid or a gas occupies (a crystal surface touching it is exposed)
+ *  WATER    void filled with water (rendered as water in the cavity)
+ *  OUTSIDE  beyond the nodule: not part of the geode at all
+ *  BANDED   the colour of the layer is read from the timeline by its born time (agate banding)
+ */
+export const MatFlag = { SOLID: 1, WALL: 2, CRYSTAL: 4, LAYER: 8, VOID: 16, WATER: 32, OUTSIDE: 64, BANDED: 128 } as const;
+
+/** The table has one 32 bit flag word per material in WGSL and one histogram slot per material (STAT.MAT_WORDS): 32 at most. */
+export const MAX_MATERIALS = 32;
+
+export interface MaterialDef {
+  id: number;
+  /** Key of Material. */
+  name: keyof typeof Material;
+  /** Coarse class, for readers and the check overlay. */
+  cls: 'void' | 'rock' | 'layer' | 'crystal' | 'outside';
+  flags: number;
+}
+const { SOLID, WALL, CRYSTAL, LAYER, VOID, WATER, OUTSIDE, BANDED } = MatFlag;
+/** Ids 0 to 8 never change (exports, test volumes and hashes depend on them); rows are indexed by id. Append new materials from 9. */
+export const MATERIALS: readonly MaterialDef[] = [
+  { id: Material.Fluid, name: 'Fluid', cls: 'void', flags: VOID | WATER },
+  { id: Material.Host, name: 'Host', cls: 'rock', flags: SOLID | WALL },
+  { id: Material.Celadonite, name: 'Celadonite', cls: 'layer', flags: SOLID | WALL | LAYER },
+  { id: Material.Chalcedony, name: 'Chalcedony', cls: 'layer', flags: SOLID | WALL | LAYER | BANDED },
+  { id: Material.OpalCT, name: 'OpalCT', cls: 'layer', flags: SOLID | WALL | LAYER | BANDED },
+  { id: Material.Quartz, name: 'Quartz', cls: 'crystal', flags: SOLID | CRYSTAL },
+  { id: Material.Calcite, name: 'Calcite', cls: 'crystal', flags: SOLID | CRYSTAL },
+  { id: Material.Gas, name: 'Gas', cls: 'void', flags: VOID },
+  { id: Material.Outside, name: 'Outside', cls: 'outside', flags: OUTSIDE },
+];
+/** Flag word of a material id (0 for an id outside the table). */
+export const matFlags = (m: number) => MATERIALS[m]?.flags ?? 0;
+export const isSolidMat = (m: number) => (matFlags(m) & SOLID) !== 0;
+export const isWallMat = (m: number) => (matFlags(m) & WALL) !== 0;
+export const isCrystalMat = (m: number) => (matFlags(m) & CRYSTAL) !== 0;
+export const isLayerMat = (m: number) => (matFlags(m) & LAYER) !== 0;
+export const isVoidMat = (m: number) => (matFlags(m) & VOID) !== 0;
+export const isWaterMat = (m: number) => (matFlags(m) & WATER) !== 0;
+export const isOutsideMat = (m: number) => (matFlags(m) & OUTSIDE) !== 0;
+export const isBandedMat = (m: number) => (matFlags(m) & BANDED) !== 0;
+/** Host rock: solid that is neither a layer nor a crystal (the nodule wall the cavity is cut into). */
+export const isRockMat = (m: number) => isSolidMat(m) && !isLayerMat(m) && !isCrystalMat(m);
+
 /** cell buffer: u32 per cell, bits 0-7 material, bits 8-31 crystal id (0 = none). */
 export const CELL_MATERIAL_MASK = 0xff;
 export const CELL_CRYSTAL_SHIFT = 8;

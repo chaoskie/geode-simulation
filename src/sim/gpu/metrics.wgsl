@@ -13,15 +13,15 @@ fn cellStats(@builtin(global_invocation_id) g: vec3u) {
   let c = cell[ilin(p)];
   let m = mat(c);
   atomicAdd(&stats[S_MAT + m], 1u);
-  if (m == M_FLUID || m == M_HOST || m == M_OUT || m == M_GAS) { return; }
+  if (!isLayer(m) && !isCrystalMat(m)) { return; }
   var exposed = false;
   for (var k = 0u; k < 6u; k++) {
     let q = p + NB6[k];
     if (!inBounds(q)) { continue; }
     let mq = mat(cell[ilin(q)]);
-    if (mq == M_FLUID || mq == M_GAS) { exposed = true; }
+    if (isVoid(mq)) { exposed = true; }
   }
-  if (m >= M_CEL && m <= M_OPAL) {
+  if (isLayer(m)) {
     if (exposed) {
       atomicAdd(&stats[S_RIMCNT], 1u);
       let t = u32(thick[ilin(p)] * 16.0);

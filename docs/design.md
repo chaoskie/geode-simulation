@@ -52,7 +52,7 @@ A cubic grid of `N³` cells (default 128, options 96 to 192) covering a box of s
 
 Plus a `crystals` array (seed position, orientation quaternion, size along each face family, kind, birth time, chemistry, alive flag; capacity 65536, allocated with an atomic counter) and a `timeline` texture: the fluid composition (T, silica, Fe, Mn, Al, redox, pigment) recorded every step. Band colour is looked up as `timeline(born)`, which gives bands finer than a cell because `born` is interpolated.
 
-Material ids: 0 fluid, 1 host rock, 2 celadonite, 3 chalcedony, 4 opal-CT, 5 quartz, 6 calcite, 7 gas (vapour or air), 8 outside (air around the nodule).
+Material ids: 0 fluid, 1 host rock, 2 celadonite, 3 chalcedony, 4 opal-CT, 5 quartz, 6 calcite, 7 gas (vapour or air), 8 outside (air around the nodule). Ids 0 to 8 never change. What a material is, is decided by class flags, not by id ranges: the `MATERIALS` table in `layout.ts` (at most 32 rows, one per id) gives each material `SOLID`, `WALL` (porous substrate), `CRYSTAL`, `LAYER`, `VOID`, `WATER`, `OUTSIDE` and `BANDED` bits. `src/sim/materials.ts` generates the WGSL (`M_<NAME>` ids, `MAT_FLAGS`, and `isSolid`, `isWall`, `isCrystalMat`, `isLayer`, `isVoid`, `isWater`, `isOutside`, `isBanded`) into the sim header, the distance field and the scene shader. A new material is one row in the table; see `docs/sim-model.md`, "Material classes".
 
 ### Fluid history
 
