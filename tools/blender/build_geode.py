@@ -5,7 +5,8 @@
 #       [--size 1280x720] [--samples 128] [--hero 1920x1080 --hero-samples 48] [--device auto|OPTIX|CUDA|CPU]
 #       [--dispersion channels|closures|none] [--border x0,x1,y0,y1] [--blend path.blend] [--no-render]
 #
-# Output: <out>.png (AgX, sRGB), <out>.exr (scene linear), <out>.json (timings, device, settings), and with --blend a
+# Output: <out>.png (Blender AgX, sRGB), <out>-webtm.png (presented like the web frame: its AgX, saturation and
+# vignette, see web_tonemap.py), <out>.exr (scene linear), <out>.json (timings, device, settings), and with --blend a
 # .blend plus its atlas EXRs in <blend>_assets/ to open and look around in.
 #
 # Input: the directory written by scripts/export-geode.mjs (manifest.json plus raw arrays). Everything is built in the
@@ -1013,6 +1014,12 @@ def render_to(path, w, h, samples, dispersion):
     st.color_mode = 'RGB'
     st.color_depth = '8'
     merged.save_render(path, scene=sc)
+    # the same frame presented the web renderer's way (its AgX, saturation, vignette), for like-for-like comparison
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import web_tonemap
+    look = sc.get('geode_look', {})
+    rgb = out.reshape(h, w, 4)[..., :3].astype(float)
+    web_tonemap.save_png(web_tonemap.present(rgb, look.get('exposure', 1.0), look.get('saturation', 1.12)), base + '-webtm.png')
     for im in ims + [merged]:
         bpy.data.images.remove(im)
     return sec
@@ -1092,6 +1099,7 @@ def main():
         log(f'quartz {name}: {len(pieces)} crystals in {time.time() - tq:.1f}s')
     stats['buildSeconds'] = round(time.time() - t, 1)
 
+    bpy.context.scene['geode_look'] = {'exposure': ex.look.get('exposure', 1.0), 'saturation': ex.look.get('saturation', 1.12)}
     setup_world(env_img, bg_img)
     setup_camera(ex, root)
     device, tried = setup_device(args.device)
