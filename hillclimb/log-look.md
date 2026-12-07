@@ -600,3 +600,7 @@ Re-render of the existing exports (seed 1, 1280x720, 128 spp, CPU, `--dispersion
 | thunderegg | 0.0789 | 0.0808 | 542 s |
 
 Verdict: small. Parana (milk 0.15 in quartz, 0.4 in calcite) improves 2.7 %, the other two move by less than 3 % the wrong way, as with the earlier `crystalMilk` sweeps (cause 5): their luminance term is already small and the texture and band terms dominate. The Cycles cavity gets a little brighter (mean of the cavity crop 1 to 3 %), but stays a smooth field against the web mosaic. The light transport check now holds under the same material assumption; it does not explain the remaining gap.
+
+### Current Cycles baseline (v4, quartz milk in the builder, 2026-12-07)
+
+The default Cycles frames in `hillclimb/runs/blender/` (local) are now the v4 renders with quartz milk scatter; the earlier frames are kept in `blender-v3b/`. Web against Cycles with the masked metric and local colour terms: parana 0.1784, moroccan 0.0774 (export from before the Moroccan geometry round), thunderegg 0.0808. Compare later rounds against these.
