@@ -30,7 +30,7 @@ Where a secondary copy had a typo or a lost sign, the page says so and states ho
 | [NIST] | NIST Chemistry WebBook, fluid properties for water (IAPWS-95 based) | check values for IF97 code | data pages queried and read |
 | [PB1982] | Plummer and Busenberg 1982, *Geochim. Cosmochim. Acta* 46, 1011-1040 | calcite log K(T) | **bibliographic record only** for the paper; coefficients **secondary, full text read** via [FP1983] |
 | [FP1983] | Fleming and Plummer 1983, USGS Water-Resources Investigations Report 83-4236 | carrier of the calcite coefficients (mineral data file) | full text read (a secondary document) |
-| [SC1994] | Simmons and Christenson 1994, *Am. J. Sci.* 294, 361-400 | boiling and calcite | **not obtained** (bibliographic facts only); one sentence **secondary** via [McNamara2016] |
+| [SC1994] | Simmons and Christenson 1994, *Am. J. Sci.* 294, 361-400 | boiling and calcite | **full text read** (scan supplied by the maintainer; findings in `veins-vugs.md` section 6) |
 | [McNamara2016] | McNamara, Lister, Prior 2016, *J. Volcanol. Geotherm. Res.*, doi:10.1016/j.jvolgeores.2016.04.042 | what [SC1994] is cited for | full text read (accepted manuscript) |
 | [Tester2006] | Tester et al. 2006, *The Future of Geothermal Energy*, MIT / INL/EXT-06-11746 (OSTI 911903) | geothermal gradient range | full text read for the quoted lines |
 | [YB2014] | Yardley and Bodnar 2014, *Fluids in the Continental Crust*, Geochemical Perspectives 3(1) | hydrostatic vs lithostatic fluid pressure; CO2 and silica | full text read for the quoted passages |
@@ -260,9 +260,9 @@ CO2 dependence: the same file has a CO2 gas entry with analytical constants `108
 
 ## 5. Boiling: calcite and silica
 
-### Simmons and Christenson 1994 [SC1994], not obtained
+### Simmons and Christenson 1994 [SC1994]
 
-Reference: Simmons S.F., Christenson B.W. (1994) Origins of calcite in a boiling geothermal system. *American Journal of Science* 294, 361-400. The publisher PDF is behind a subscription; no copy was obtained and none was sought by other means. No mechanism details or numbers from the paper are therefore verified.
+Reference: Simmons S.F., Christenson B.W. (1994) Origins of calcite in a boiling geothermal system. *American Journal of Science* 294, 361-400. Now read in full from a scan the maintainer supplied; the findings (platy calcite from CO2 loss within a few hundred metres above first boiling, the saturation path during boiling, retrograde solubility) are in `veins-vugs.md` section 6 and are not repeated here. The paper confirms the CO2-loss mechanism below (eq. 6, p. 390) but a steam-fraction, CO2-partitioning or pH-shift formula usable in the sim was not found in the pages read. The paragraphs below were written before it was read.
 
 What a secondary full text says (McNamara et al. 2016, accepted manuscript, lines 95 to 106): calcite is usually found in geothermal systems at about 140 to 300 °C where fluids have high dissolved CO2, and its precipitation is controlled dominantly by the movement of CO2 in the reservoir, as governed by boiling, dilution and condensation, and to a lesser extent by pH, temperature and aqueous calcium activity (citing Simmons and Christenson 1994 and Fournier 1985).
 
@@ -350,7 +350,7 @@ No celestine or barite structure from a primary paper other than [Miyake1978] wa
 - [Miyake1978] Miyake M., Minato I., Morikawa H., Iwai S. (1978) Crystal structures and sulphate force constants of barite, celestite, and anglesite. *American Mineralogist* 63, 506-510. (full text read, first page checked as image)
 - [NIST] NIST Chemistry WebBook, thermophysical properties of fluid systems, water. https://webbook.nist.gov/chemistry/fluid/ (queried)
 - [PB1982] Plummer L.N., Busenberg E. (1982) The solubilities of calcite, aragonite and vaterite in CO2-H2O solutions between 0 and 90 °C, and an evaluation of the aqueous model for the system CaCO3-CO2-H2O. *Geochim. Cosmochim. Acta* 46, 1011-1040. doi:10.1016/0016-7037(82)90056-4 (bibliographic record only)
-- [SC1994] Simmons S.F., Christenson B.W. (1994) Origins of calcite in a boiling geothermal system. *American Journal of Science* 294, 361-400. (not obtained)
+- [SC1994] Simmons S.F., Christenson B.W. (1994) Origins of calcite in a boiling geothermal system. *American Journal of Science* 294, 361-400. (full text read, scan supplied by the maintainer)
 - [Tester2006] Tester J.W. et al. (2006) *The Future of Geothermal Energy: Impact of Enhanced Geothermal Systems (EGS) on the United States in the 21st Century*. MIT; INL/EXT-06-11746; doi:10.2172/911903 (full text read for the quoted lines)
 - [WS1983] Witcher J.C., Stone C. (1983) A CO2-silica geothermometer for low temperature geothermal resource assessment, with application to resources in the Safford Basin, Arizona. Arizona Solar Energy Commission. doi:10.2172/6691452 (full text read; Table 3 page image checked)
 - [YB2014] Yardley B.W.D., Bodnar R.J. (2014) Fluids in the continental crust. *Geochemical Perspectives* 3(1). doi:10.7185/geochempersp.3.1 (read for the quoted passages)

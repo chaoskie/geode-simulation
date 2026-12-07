@@ -80,8 +80,9 @@ Model hooks: `Stage.depthM?` track (then `temperatureC` optional); `Composition`
 - The amorphous silica change (issue 34) moved the Moroccan agate (stages at 90 and 80 °C), not Parana (its 86 °C pulse is quartz only).
 - Lattice constants and axis settings are verified (docs/research/pressure-temperature.md, Handbook of Mineralogy and Miyake et al. 1978; celestine cell also checked for #48). Still from memory or a 1983 database only: calcite rate laws and activation energy, and celestine and barite solubility trends.
 
-## Decisions taken as defaults (open to the maintainer, issue #51)
+## Decisions (issue #51, settled by the maintainer)
 
-1. The septarian rupture is pre-history in v1, not an event during the run.
-2. Depth is a fluid input only; it does not drive cracking.
-3. No Utah aragonite variant of the brown layer.
+1. The septarian rupture becomes an event during the run, so it can be watched: a cavity event mechanism that the veins epic reuses (#55).
+2. Depth stays a fluid input only. Overpressure cracking is supported only for rapid burial of clay-rich, low-permeability mud or a sealed concretion, never by depth alone (#56, docs/research/presets.md "Crack mechanism and depth"). An opt-in trigger may come later with full-text numbers.
+3. No Utah aragonite variant: no published determination of the brown layer exists (#58).
+4. opalThreshold and gravityThreshold are numerical proxies: no published value exists (#57, docs/research/formation.md "Opal and gravity banding thresholds"). Replacing them needs a model change, not a number.
