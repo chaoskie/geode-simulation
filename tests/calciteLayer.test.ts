@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Material, MATERIALS, isBandedMat, isLayerMat, isSolidMat, isWallMat, isCrystalMat } from '../src/sim/layout';
 import { materialWgsl } from '../src/sim/materials';
+import { mineralWgsl } from '../src/sim/minerals';
 import { paramDef, resolveParams } from '../src/sim/params';
 import { HIDDEN_PRESETS, PHASE_BIT, getPreset, presetIds, validatePreset } from '../src/sim/presets';
 import { compositionAt, stageStarts } from '../src/sim/timeline';
@@ -20,8 +21,11 @@ describe('FibrousCalcite material', () => {
     expect(materialWgsl()).toContain('const M_FIBROUSCALCITE: u32 = 9u;');
   });
   it('is written by the growth kernel only', () => {
-    expect(growthSrc).toContain('packCell(M_FIBROUSCALCITE, 0u)');
+    // the track layer loop writes the material of its mineral (MINERAL_MATERIAL), and the table gives the fringe that material
+    expect(growthSrc).toContain('packCell(MINERAL_MATERIAL[m], 0u)');
+    expect(mineralWgsl()).toMatch(/MINERAL_MATERIAL = array<u32, \d+>\([^)]*M_FIBROUSCALCITE/);
     expect(nucleateSrc).not.toContain('M_FIBROUSCALCITE');
+    expect(nucleateSrc).not.toContain('MINERAL_MATERIAL');
   });
 });
 

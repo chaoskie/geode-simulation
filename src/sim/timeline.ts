@@ -24,6 +24,8 @@ export interface Composition {
   redox: number;
   pigment: number;
   calcite: number;
+  /** Drive of every track mineral, by drive key (`calcite`, and the id of each stage mineral entry that has a `drive` track). */
+  drives: Record<string, number>;
   /** 0 rhombohedron, 1 scalenohedron (shape id of the calcite crystals nucleated in this stage minus one). */
   calciteHabit: number;
   /** 1 when calcite crystals of this stage also nucleate on wall and fringe surfaces (stage calciteSubstrate 'wall'). */
@@ -175,6 +177,9 @@ export function compositionAt(preset: Preset, params: ParamValues, tYears: numbe
   const cin = (evalTrack(s.silicaPpm, f) * params.silicaScale) / (1 - steam);
   const silica = (cin > ceq ? ceq + (cin - ceq) * osc.m : cin) * (pu.low + (1 - pu.low) * w);
   const oscPigment = s.oscillator?.pigmentOnOscillation ? 0.35 + 0.65 * osc.level : 1;
+  const calcite = evalTrack(s.calcite, f) + (s.boiling?.calciteGain ?? 0) * steam;
+  const drives: Record<string, number> = { calcite };
+  for (const m of s.minerals ?? []) if (m.drive) drives[m.id] = evalTrack(m.drive, f);
   return {
     stage: si,
     stageName: s.name,
@@ -188,7 +193,8 @@ export function compositionAt(preset: Preset, params: ParamValues, tYears: numbe
     alPpm: evalTrack(s.alPpm, f) * params.alScale,
     redox: evalTrack(s.redox, f),
     pigment: evalTrack(s.pigment, f) * (s.pulse?.pigmentOnPulse ? w : 1) * oscPigment,
-    calcite: evalTrack(s.calcite, f) + (s.boiling?.calciteGain ?? 0) * steam,
+    calcite,
+    drives,
     calciteHabit: s.calciteHabit === 'scalenohedron' ? 1 : 0,
     calciteWall: s.calciteSubstrate === 'wall' ? 1 : 0,
     steamFraction: steam,

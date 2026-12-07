@@ -18,12 +18,12 @@ describe('crystal size spread (issue 28)', () => {
     expect(() => resolveParams({ growthDispersion: 0.9 })).toThrow(RangeError);
   });
   it('the rate factor is a pure function of crystal id and seed, applied to quartz only, with mean 1', () => {
-    expect(commonWgsl).toContain('fn growthFactor(id: u32)');
+    expect(commonWgsl).toContain('fn growthFactor(id: u32, sigma: f32)');
     expect(commonWgsl).toContain('hash3(id,');
-    expect(commonWgsl).toContain('0.5 * u.grd * u.grd');
-    expect(crystalWgsl).toContain('growthFactor(id)');
-    expect(crystalWgsl).toMatch(/growthFactor\(id\), mineral == MIN_QUARTZ/);
-    expect(nucleateWgsl).toContain('u.lateNuc');
+    expect(commonWgsl).toContain('0.5 * sigma * sigma');
+    // the sigma is the dispersion of the mineral's slot: quartz gets growthDispersion, a mineral without the parameter gets 0 (factor 1)
+    expect(crystalWgsl).toContain('growthFactor(id, u.mn[slot].disp)');
+    expect(nucleateWgsl).toContain('u.mn[s].nucL');
   });
   it('widthSpread gives nearest-rank percentiles and p90 / p10', () => {
     const w = Array.from({ length: 100 }, (_, i) => i + 1).reverse();

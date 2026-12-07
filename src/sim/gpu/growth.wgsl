@@ -74,21 +74,24 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
   }
   if (nSolid == 0u) { return; }
 
-  // Carbonate fringe: a fluid cell that touches a wall (host, lining or fringe, not a crystal face) lays down fibrous calcite like a
-  // layer. Rate velC * calciteDrive * sqrt(wall neighbours): the driving force is the stage's calcite track (relative supersaturation),
-  // so the cell fills at the carbonate rate with no transport of Ca and no depletion (the track is the supply, docs/sim-model.md).
-  // The fringe takes the cell before the silica regimes (a stage that wants both lists only calciteFringe's phase first).
-  if ((u.phases & PH_FRINGE) != 0u && u.calciteDrive > 0.0) {
+  // Track layers (the carbonate fringe): a fluid cell that touches a wall (host, lining or fringe, not a crystal face) lays down the layer
+  // mineral like a layer. Rate vel * drive * sqrt(wall neighbours): the driving force is the stage's track for the mineral (relative
+  // supersaturation), so the cell fills at the mineral's rate with no transport and no depletion (the track is the supply,
+  // docs/sim-model.md). A track layer takes the cell before the silica regimes.
+  for (var s = 0u; s < MN_SLOTS; s++) {
+    let m = u.mn[s].mineral;
+    if (m == MIN_NONE) { break; }
+    if (MINERAL_LAYER[m] == 0u || MINERAL_SOLUTE[m] != SOL_TRACK || u.mn[s].drive <= 0.0) { continue; }
     var nWall = 0u;
     for (var k = 0u; k < 6u; k++) {
       let q = p + NB6[k];
       if (inBounds(q) && isWall(mat(cell[ilin(q)]))) { nWall++; }
     }
     if (nWall > 0u) {
-      let r = min(u.velC * u.calciteDrive * sqrt(f32(nWall)), 0.5);
+      let r = min(u.mn[s].vel * u.mn[s].drive * sqrt(f32(nWall)), 0.5);
       let before = fillb[i];
       if (before + r >= 1.0) {
-        delta[i] = packCell(M_FIBROUSCALCITE, 0u);
+        delta[i] = packCell(MINERAL_MATERIAL[m], 0u);
         born[i] = u.time + u.dt * clamp((1.0 - before) / max(r, 1e-9), 0.0, 1.0);
         thick[i] = newThick(p, false);
         fillb[i] = 1.0;
@@ -99,14 +102,17 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     }
   }
 
+  // The silica layer slot (chalcedony, celadonite, opal-CT share one solute): amorphous silica solubility and deposit rate.
   var cc = conc[i];
-  let layAllowed = (u.phases & (PH_CEL | PH_CHAL | PH_OPAL)) != 0u;
-  let lay = layAllowed && chooseLayer(i, cc);
+  let layAllowed = u.mnLayer < MN_SLOTS;
+  let ls = min(u.mnLayer, MN_SLOTS - 1u);
+  let ceqA = u.mn[ls].ceq;
+  let lay = layAllowed && chooseLayer(i, cc, ceqA);
 
   if (lay) {
     // Rough interface: fibrous layer growth, rate set by the excess over amorphous saturation (Rimstidt and Barnes).
-    var r = min(u.velL * max(cc - u.ceqA, 0.0) / REF_DRIVE, 0.5);
-    let sAm = cc / u.ceqA;
+    var r = min(u.mn[ls].vel * max(cc - ceqA, 0.0) / REF_DRIVE, 0.5);
+    let sAm = cc / ceqA;
     // water-level bands (issue 52): settled sol collects in the lowest point of its surroundings, so a floor cell with no fluid cell
     // below-and-beside it (a pit, or the flat top of a pool of earlier deposit) takes extra deposit. Pools fill flat from the
     // bottom and each pulse leaves a layer with a horizontal top; slopes keep wall-parallel growth. Not tied to gravityLayering:
@@ -124,11 +130,9 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     let after = before + r;
     let deposit = min(r, 1.0 - before);
     if (after >= 1.0) {
-      var m = M_CHALCEDONY;
-      if (sAm > u.opalThr && (u.phases & PH_OPAL) != 0u) { m = M_OPALCT; }
-      else if ((u.phases & PH_CHAL) != 0u) { m = M_CHALCEDONY; }
-      else if ((u.phases & PH_CEL) != 0u) { m = M_CELADONITE; }
-      else { m = M_OPALCT; }
+      // low material, or the high one (opal-CT) above the band threshold of the slot (see mineralSlots)
+      var m = u.mn[ls].form & 255u;
+      if (sAm > u.mn[ls].bandHi) { m = (u.mn[ls].form >> 8u) & 255u; }
       delta[i] = packCell(m, 0u);
       born[i] = u.time + u.dt * clamp((1.0 - before) / max(r, 1e-9), 0.0, 1.0);
       thick[i] = newThick(p, false);
@@ -136,19 +140,18 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     } else {
       fillb[i] = after;
     }
-    conc[i] = max(cc - u.depletion * deposit, min(cc, u.ceqA));
+    conc[i] = max(cc - u.depletion * deposit, min(cc, ceqA));
     return;
   }
 
-  // Faceted regime: only existing crystals grow.
+  // Faceted regime: only existing crystals grow. A crystal grows when its mineral is in the stage's slots and the drive is positive:
+  // a silica crystal by the excess of the fluid over its solubility (and it depletes the fluid), a track crystal by the stage track.
   if (nIds == 0u) { return; }
-  let excQ = cc - u.ceqQ;
-  let qzOk = (u.phases & PH_QUARTZ) != 0u && excQ > 0.0;
-  let caOk = (u.phases & PH_CALCITE) != 0u && u.calciteDrive > 0.0;
   let pos = vec3f(p) + vec3f(0.5);
   var best = 0u;
   var bestG = 1e30;
-  var depleted = false;
+  var depSlot = MN_SLOTS;
+  var depExc = 0.0;
   for (var a = 0u; a < nIds; a++) {
     let id = ids[a];
     let b = id * CW;
@@ -156,8 +159,14 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     atomicAdd(&accum[id * 4u + 1u], 1u);
     var drive = 0.0;
     let mineral = shapeMineral(kind);
-    if (mineral == MIN_QUARTZ && qzOk) { drive = excQ; depleted = true; }
-    if (mineral == MIN_CALCITE && caOk) { drive = u.calciteDrive * REF_DRIVE; }
+    let s = slotOf(mineral);
+    if (s == MN_SLOTS) { continue; }
+    if (MINERAL_SOLUTE[mineral] == SOL_TRACK) {
+      if (u.mn[s].drive > 0.0) { drive = u.mn[s].drive * REF_DRIVE; }
+    } else {
+      let exc = cc - u.mn[s].ceq;
+      if (exc > 0.0) { drive = exc; depSlot = s; depExc = exc; }
+    }
     if (drive <= 0.0) { continue; }
     atomicAdd(&accum[id * 4u], u32(drive * 16.0));
     atomicAdd(&accum[id * 4u + 2u], 1u);
@@ -167,8 +176,8 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     let gauge = crystalGauge(kind, quatRotateInv(q, pos - seed), sizes);
     if (gauge <= 0.0 && (gauge < bestG || (gauge == bestG && id < best))) { best = id; bestG = gauge; }
   }
-  if (depleted) {
-    conc[i] = max(cc - u.depletion * (u.velQ * excQ / REF_DRIVE), min(cc, u.ceqQ));
+  if (depSlot < MN_SLOTS) {
+    conc[i] = max(cc - u.depletion * (u.mn[depSlot].vel * depExc / REF_DRIVE), min(cc, u.mn[depSlot].ceq));
   }
   if (best != 0u) {
     let kind = cry[best * CW + 3u];

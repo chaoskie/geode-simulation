@@ -9,12 +9,8 @@ const SEED_SIZE: f32 = 0.75;           // initial prism half width of a new crys
 const DRUSE_PATH: f32 = 0.25;          // weight of a path through crystal cells in the lining thickness (druse permeability, numerical)
 
 
-const PH_CEL: u32 = 1u;
-const PH_CHAL: u32 = 2u;
-const PH_OPAL: u32 = 4u;
-const PH_QUARTZ: u32 = 8u;
-const PH_CALCITE: u32 = 16u;
-const PH_FRINGE: u32 = 32u;
+// The minerals of the stage are the slots u.mn[0 .. MN_SLOTS - 1] (struct MSlot, minerals.ts): ceq, velocity, drive, nucleation
+// coefficients, substrate masks. The static side (MINERAL_*, slotOf) is generated from the mineral table, see mineralWgsl().
 
 const NB6 = array<vec3i, 6>(vec3i(1, 0, 0), vec3i(-1, 0, 0), vec3i(0, 1, 0), vec3i(0, -1, 0), vec3i(0, 0, 1), vec3i(0, 0, -1));
 
@@ -48,16 +44,16 @@ fn quatMul(a: vec4f, b: vec4f) -> vec4f {
 // Regime blending: the chalcedony / quartz switch is not a knife edge. Around samThr (a window of +-regimeBlend, relative)
 // a fluid cell is a layer cell with a probability that rises smoothly from 0 to 1 (hash of cell, step and seed, so it is
 // deterministic), the rest of the cells in the window behave as in the faceted regime.
-fn layerWeight(cc: f32) -> f32 {
-  let s = cc / u.ceqA;
+fn layerWeight(cc: f32, ceqA: f32) -> f32 {
+  let s = cc / ceqA;
   if (u.blend <= 0.0) { return select(0.0, 1.0, s > u.samThr); }
   let lo = u.samThr * (1.0 - u.blend);
   let hi = u.samThr * (1.0 + u.blend);
   let t = clamp((s - lo) / (hi - lo), 0.0, 1.0);
   return t * t * (3.0 - 2.0 * t);
 }
-fn chooseLayer(i: u32, cc: f32) -> bool {
-  let w = layerWeight(cc);
+fn chooseLayer(i: u32, cc: f32, ceqA: f32) -> bool {
+  let w = layerWeight(cc, ceqA);
   if (w <= 0.0) { return false; }
   if (w >= 1.0) { return true; }
   return u01(hash3(i, u.step ^ 0x1b873593u, u.seed)) < w;
@@ -73,11 +69,11 @@ fn perm(th: f32) -> f32 {
 // surface defects). Each quartz crystal draws a log-normal rate factor from a hash of (crystal id, seed): z is a standard normal
 // (Box-Muller, truncated at +-2.5) and the factor is exp(sigma z - sigma^2 / 2), whose mean is 1, so the mean rate is unchanged.
 // Nothing is stored: the factor is a pure function of the id, so the crystal record keeps its 16 words.
-fn growthFactor(id: u32) -> f32 {
-  if (u.grd <= 0.0) { return 1.0; }
+fn growthFactor(id: u32, sigma: f32) -> f32 {
+  if (sigma <= 0.0) { return 1.0; }
   let h = hash3(id, 0x2c1b3c6du, u.seed);
   let a = max(u01(h), 1e-6);
   let b = u01(pcg(h ^ 0x297a2d39u));
   let z = clamp(sqrt(-2.0 * log(a)) * cos(6.2831853 * b), -2.5, 2.5);
-  return exp(u.grd * z - 0.5 * u.grd * u.grd);
+  return exp(sigma * z - 0.5 * sigma * sigma);
 }

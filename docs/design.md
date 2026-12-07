@@ -56,7 +56,7 @@ Material ids: 0 fluid, 1 host rock, 2 celadonite, 3 chalcedony, 4 opal-CT, 5 qua
 
 ### Fluid history
 
-A preset is a list of stages. Each stage sets, as functions of time: temperature, inflowing silica concentration, impurities (Fe, Mn, Al), redox, salinity, pulse pattern, and which phases may nucleate. Stages follow the locality literature (for example Paraná: celadonite rim, chalcedony, quartz and amethyst at 40 to 90 °C, late calcite below 45 °C).
+A preset is a list of stages. Each stage sets, as functions of time: temperature, inflowing silica concentration, impurities (Fe, Mn, Al), redox, salinity, pulse pattern, and which phases may nucleate (each phase switches on a mineral of the mineral table, `src/sim/minerals.ts`; a stage may also list minerals directly). Stages follow the locality literature (for example Paraná: celadonite rim, chalcedony, quartz and amethyst at 40 to 90 °C, late calcite below 45 °C).
 
 ### One step
 
