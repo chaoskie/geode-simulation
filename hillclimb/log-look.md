@@ -359,3 +359,35 @@ The image distance barely moves (the black background and the photo's hand domin
 | after (exact calcite crystals) | 0.1312 / 0.0764 | 1837 s / 894 s |
 
 Parana (36 and 37 calcite crystals per half) improves by 5.7 percent: the pale blobs are gone, calcite reads as separate clear crystals with facets. Moroccan grows 3 and 6 calcite crystals only (42 cells); its change (+3 percent) is render noise and the region around those few crystals. Open: the milk scale (0.5 per cm) is an estimate, the per-crystal 0.7 to 1.3 absorption scatter of the web is not reproduced, and calcite against quartz overlaps it as two glass objects.
+
+## Look round 4 (issues 41, 49, 52 and the lilac quartz)
+
+Seed 1, `node hillclimb/look.mjs --photos <dir>` (septarian targets added: ref-38 weight 1, ref-32 weight 0.5, face view). Distance, lower is better; baseline measured before editing, on the same machine.
+
+| preset | before | after | change |
+|---|---|---|---|
+| parana-amethyst | 0.2868 | 0.2872 | +0.1 % |
+| moroccan-agate | 0.3525 | 0.3426 | -2.8 % |
+| quartz-geode | 0.2244 | 0.1754 | -21.8 % |
+| thunderegg | 0.3436 | 0.2798 | -18.6 % |
+| keokuk | 0.3161 | 0.2651 | -16.1 % |
+| septarian | 0.3240 | 0.3193 | -1.5 % |
+
+Cycles (`scripts/cycles-check.mjs`, frames re-presented with the corrected inset, see below): parana 0.1312 -> 0.1239, moroccan 0.0764 -> 0.0655.
+
+### Cause of the lilac quartz: the AgX inset matrix
+
+Colourless quartz had no amethyst at all (amethyst gain 0 gave identical pixels; Fe 2 to 3 ppm is under the ramp) and no coloured light term: the facet rim (0.8, 0.7, 1.0) moved the cavity a* by 0.4 only, the milky body not at all. The cause is the tone mapper. `agx()` in `PRESENT_WGSL` had the AgX inset matrix transposed (the published values are row major with rows summing to 1, WGSL `mat3x3f` takes columns), so a neutral grey came out R > B > G: input 0.2 gave sRGB (0.57, 0.50, 0.51), a pink cast of a* +6 on every white. Measured on the keokuk cut face (mean Lab): cavity a* +6.8, b* -1.8, white quartz window a* +6.0, b* +0.6; ref-16 centre a* 0.0, b* +9.4. With the inset transposed back a grey stays grey (0.2 gives 0.520 on all three), the same regions read a* -0.4, b* -2.4 and a* -0.7, b* -0.1. This is also the "15 degrees warmer and more saturated" of docs/blender-reference.md item 7: the web AgX was the bug, not a variant. Parana kept its violet only because the pink cast pushed it magenta.
+
+### Steps
+
+1. Inset fixed (`sceneShader.ts`, present shader). Photo distance alone: parana +7.8 %, quartz +7.8 %, thunderegg -18 %, morocco -2.8 %, keokuk +0.3 %, septarian +0.4 %. The two regressions are the chroma terms: the photos are warm lit, the render now neutral to cool, and the parana amethyst turned blue-violet (hue about 300 against the photo's magenta-violet). Cycles frames in `hillclimb/runs/blender/*-webtm.png` were made with the old inset; re-presented with the corrected one (`tools/blender/web_tonemap.py` with the same transposition) the Cycles distance is 0.1239 / 0.0655 (against 0.1932 / 0.2449 for the old frames with the new shader, which only measures the mismatch).
+2. Look knob `warmth` (white balance in the present shader, uses the free fourth word of the present uniform, default 0): parana and moroccan 0, quartz 0.12, keokuk 0.2, thunderegg 0.05, septarian 0.1. Warmth sweep (all presets): 0.12: quartz 0.1754, keokuk 0.2701; 0.25: quartz 0.1900, keokuk 0.2574, thunderegg 0.3089 (worse), morocco 0.3523. Colourless quartz now reads a* -0.2, b* +2.8 and the keokuk white band a* -0.3, b* +7.2 (ref-16: a* 0.0, b* +9.4), so white to cream.
+3. Parana amethyst re-tuned for the fixed mapper: `amethystSigma` red 1.4 -> 0.7 and saturation 1.12 -> 1.2. Red 0.9: 0.2940; 0.5: 0.2867 (too magenta by eye); 0.3 with saturation 1.3: 0.2871; 0.5 with 1.3: 0.2834 (magenta); 0.7 with 1.2: 0.2872, violet like ref-01 (kept). Saturation alone (1.3, 1.5 on all looks) did not help parana (0.3057, 0.3076) and made thunderegg worse (0.3103, 0.3303): rejected.
+4. Septarian (issue 41): fringe `fePpm` ramp 15 to 90 ppm (Hendry 2006, presets.md section 8: Fe rises through the fringe) so the septa go from honey at the wall to brown inside; look: host `[0.055, 0.05, 0.046]` (dark grey), `calciteSigma` `[0.04, 0.11, 0.4]` (yellow spar, white where the milk dominates), `fibrous` colours `pale [0.62, 0.36, 0.06]`, `brown [0.17, 0.065, 0.012]`. Variants: Fe ramp alone 0.3076; ramp 40 to 110 with host, strong yellow `calciteSigma` `[0.05, 0.14, 0.6]` and milk 0.6, darker brown `[0.1, 0.04, 0.008]`: 0.3513 (looks closest to ref-38 with golden edges but +8 % in distance: rejected for the accept rule); only the dark brown: 0.3224; host, dark brown and calcite together 0.3275 (+1 %, rejected); kept 0.3193.
+5. Thunderegg (issue 52, ref-26): `bandClear` `[0.14, 0.19, 0.28]` -> `[0.07, 0.10, 0.17]` (blue-grey bands darker against the white ones), Mn wall band `[0, 50], [0.07, 50], [0.12, 0]` (was to 0.08, dark `alb * 0.15`): a black band along the wall that follows the star, wider than before. 0.2703 (colours of the fixed mapper only) -> 0.2798; against the baseline -18.6 %. A wider band ([0.2, 0]) with the same colours reads grey flat in the points (0.2802): rejected.
+6. Keokuk (ref-16, ref-13): host (rind on the cut face) `[0.2, 0.17, 0.11]` -> `[0.13, 0.115, 0.075]` olive-grey, `exteriorA/B` `[0.5, 0.3, 0.15]` and `[0.62, 0.45, 0.28]` orange-tan; 0.2668 -> 0.2651 (a small step; rind thickness unchanged, it comes from the 7 cm nodule and 5.9 cm hollow of the preset).
+
+### Not reached
+
+Septa darker brown with light edges as in ref-38 (the first-born edge is pale, the inner part brown, but the septa are thin and mostly pale; the darker brown costs 4 to 8 % in distance), a white and yellow mix in the spar (a single yellow tint on all crystals; the white of ref-38 is the outer fibrous layer), ref-26's flat white band before the druse and the pale rind on the saw cut, the keokuk rind speckle and the thin pale outer rind of ref-16. Images (local, gitignored): `hillclimb/runs/look/base` (before) and `hillclimb/runs/look/final` (after).

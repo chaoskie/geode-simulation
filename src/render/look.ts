@@ -34,6 +34,8 @@ export interface Look {
    */
   agateGain: number;
   exposure: number;
+  /** White balance of the presented frame, 0 = neutral; 0.1 lifts red by 10 % and lowers blue by 10 % (cream white of a warm lit photo). Optional, default 0. */
+  warmth?: number;
   /** Saturation applied before tone mapping (AgX desaturates), 1 = unchanged. */
   saturation: number;
   /** Strength of the extra glints on crystal facets. */
@@ -83,7 +85,7 @@ export const LOOKS: Record<string, Look> = {
     rust: [0.42, 0.2, 0.08],
     celadonite: [0.09, 0.13, 0.1],
     host: [0.12, 0.105, 0.09],
-    amethystSigma: [1.4, 2.6, 0.45],
+    amethystSigma: [0.7, 2.6, 0.45],
     amethystGain: 7,
     amethystFeLo: 0.07,
     amethystFeHi: 0.17,
@@ -94,7 +96,8 @@ export const LOOKS: Record<string, Look> = {
     agateDepthCm: 0.55,
     agateGain: 0.8,
     exposure: 1.0,
-    saturation: 1.12,
+    warmth: 0,
+    saturation: 1.2,
     sparkle: 3.0,
     crystalMilk: 0.15,
     calciteSigma: [0.03, 0.09, 0.28],
@@ -122,6 +125,7 @@ export const LOOKS: Record<string, Look> = {
     agateDepthCm: 0.55,
     agateGain: 1.0,
     exposure: 1.0,
+    warmth: 0.12,
     saturation: 1.12,
     sparkle: 1.8,
     crystalMilk: 0.4,
@@ -134,11 +138,11 @@ export const LOOKS: Record<string, Look> = {
   // Keokuk (ref-13 exterior, ref-16, ref-19): cream to orange-tan, grey-tan dolomitic mudstone rind, blue-grey and white chalcedony, colourless
   // to white quartz. Warmer and greyer than the plain quartz look: the rind is olive-grey in ref-16, the outside orange-tan in ref-13.
   keokuk: {
-    exteriorA: [0.36, 0.27, 0.17],
-    exteriorB: [0.56, 0.44, 0.3],
+    exteriorA: [0.5, 0.3, 0.15],
+    exteriorB: [0.62, 0.45, 0.28],
     rust: [0.5, 0.24, 0.09],
     celadonite: [0.12, 0.14, 0.1],
-    host: [0.2, 0.17, 0.11],
+    host: [0.13, 0.115, 0.075],
     amethystSigma: [1.4, 2.6, 0.45],
     amethystGain: 3,
     amethystFeLo: 0.07,
@@ -150,6 +154,7 @@ export const LOOKS: Record<string, Look> = {
     agateDepthCm: 0.4,
     agateGain: 1.0,
     exposure: 1.0,
+    warmth: 0.2,
     saturation: 1.1,
     sparkle: 1.8,
     crystalMilk: 0.45,
@@ -176,6 +181,7 @@ export const LOOKS: Record<string, Look> = {
     agateDepthCm: 0.25,
     agateGain: 0.7,
     exposure: 1.0,
+    warmth: 0,
     saturation: 1.12,
     sparkle: 1.4,
     crystalMilk: 0.3,
@@ -198,11 +204,12 @@ export const LOOKS: Record<string, Look> = {
     amethystFeHi: 0.17,
     smokySigma: [0.7, 1.0, 1.4],
     smokyGain: 1.0,
-    bandClear: [0.14, 0.19, 0.28],
+    bandClear: [0.07, 0.1, 0.17],
     bandMilky: [0.92, 0.92, 0.93],
     agateDepthCm: 0.4,
     agateGain: 1,
     exposure: 1.0,
+    warmth: 0.05,
     saturation: 1.1,
     sparkle: 1.6,
     crystalMilk: 0.3,
@@ -219,7 +226,7 @@ export const LOOKS: Record<string, Look> = {
     exteriorB: [0.26, 0.21, 0.16],
     rust: [0.42, 0.2, 0.07],
     celadonite: [0.16, 0.2, 0.14],
-    host: [0.1, 0.095, 0.09],
+    host: [0.055, 0.05, 0.046],
     amethystSigma: [1.4, 2.6, 0.45],
     amethystGain: 4,
     amethystFeLo: 0.07,
@@ -231,14 +238,16 @@ export const LOOKS: Record<string, Look> = {
     agateDepthCm: 0.4,
     agateGain: 1,
     exposure: 1.0,
+    warmth: 0.1,
     saturation: 1.1,
     sparkle: 1.6,
     crystalMilk: 0.3,
-    calciteSigma: [0.03, 0.09, 0.28],
+    calciteSigma: [0.04, 0.11, 0.4],
     calciteIor: 1.6,
     calciteMilk: 0.4,
     background: [0.0015, 0.0015, 0.002],
     exteriorRough: 0.6,
+    fibrous: { pale: [0.62, 0.36, 0.06], brown: [0.17, 0.065, 0.012], fibreContrast: 0.6, fibreFreq: 24 },
   },
 };
 

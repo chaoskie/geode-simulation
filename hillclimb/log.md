@@ -556,3 +556,7 @@ Overfit check on seeds 5 and 6 (before -> after the two changes): parana-amethys
 Final (seeds 1 to 4): parana-amethyst 0.0288 / 0.0221 / 0.0199 / 0.0204; moroccan-agate 0 / 0.0004 / 0.0141 / 0.0141; keokuk 0 / 0 / 0 / 0; all others 0. Still out: parana shellFalloff 0.72 to 0.78 (the metric flips between 0.15 and 0.98 across settings, see above) and voidFraction 0.1975 to 0.1989 against 0.2.
 
 Hashes (seed 1, n = 128): parana-amethyst aac311b0 -> cbf2dc6d, keokuk 34847eb2 -> de036bee; moroccan-agate a9fcea23, quartz-geode 321505ee, enhydro-agate c615a30d, thunderegg 41dc50e7, septarian ab45d1e1, septarian-check 44f1bd2d unchanged. The climb run itself rewrote the top of this file from its state file; the previous top section was restored.
+
+### Look round 4 (2026-12-07): colour tracks only
+
+Septarian fringe `fePpm` is now a ramp 15 to 90 ppm and the thunderegg Mn wall track is wider; both change only the timeline colour rows, not the grid. Hashes seed 1, n = 128 unchanged: parana aac311b0, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, thunderegg 41dc50e7, septarian ab45d1e1, septarian-check 44f1bd2d, keokuk 34847eb2.

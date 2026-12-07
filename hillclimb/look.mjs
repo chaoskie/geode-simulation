@@ -66,6 +66,10 @@ TARGETS.keokuk = [
   ['face', FACE, 'ref-19.png', null, 0.5],
   ['exterior', null, 'ref-13.png', [0.3, 0.35, 0.7, 0.7], 0.5],
 ];
+TARGETS.septarian = [
+  ['face', FACE, 'ref-38.png', null, 1],
+  ['face', FACE, 'ref-32.png', null, 0.5],
+];
 const presets = opt('preset', Object.keys(TARGETS).join(',')).split(',');
 
 async function up(url) { try { return (await fetch(url)).ok; } catch { return false; } }

@@ -449,7 +449,7 @@ export class Renderer {
     }
     this.writeUniforms(sw, sh);
     device.queue.writeBuffer(this.uniforms, 0, this.ubo.buffer as ArrayBuffer, 0, this.ubo.byteLength);
-    device.queue.writeBuffer(this.presentUniforms, 0, new Float32Array([this.look.exposure, 0.35, this.look.saturation, 0]));
+    device.queue.writeBuffer(this.presentUniforms, 0, new Float32Array([this.look.exposure, 0.35, this.look.saturation, this.look.warmth ?? 0]));
     const enc = device.createCommandEncoder();
     const timed = this.wantTiming && this.gpu.timestamps;
     if (timed && !this.timer) {
