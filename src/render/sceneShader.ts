@@ -311,10 +311,10 @@ fn feRecord(cid: u32) -> vec3f {
   if (rec == 0u) { return vec3f(core); }
   return vec3f(core, f32((rec & 0xffffu) - 1u) / 65534.0, f32((rec >> 16u) - 1u) / 65534.0);
 }
-// kind of a crystal (crystals word 3, CrystalKind): 0 quartz, 1 and 2 calcite
+// shape id of a crystal (crystals word 3, the shape table of crystalShape.ts); shapeIsQuartz(kind) decides the quartz optics and sectors
 fn crKind(id: u32) -> u32 { return bitcast<u32>(cr[id * 16u + 3u]); }
 // mean refractive index of the crystal
-fn crIor(kind: u32) -> f32 { return select(NQ.y, U.calcA.w, kind != 0u); }
+fn crIor(kind: u32) -> f32 { return select(U.calcA.w, NQ.y, shapeIsQuartz(kind)); }
 // calcite: pale honey, weak absorption of blue, a little different per crystal
 fn calciteSigma(cid: u32) -> vec3f { return U.calcA.rgb * (0.7 + 0.6 * h33(vec3f(f32(cid), 3.1, 7.7)).x); }
 fn quartzSigmaFe(cid: u32, fe: f32, sector: f32) -> vec3f {
@@ -340,18 +340,18 @@ fn crystalFamilyAt(cid: u32, p: vec3f) -> u32 {
 // from its seed, so the layer at a point is the older the deeper the point lies below the crystal surface: the surface shows the
 // front Fe, the seed region the Fe at nucleation. The strength is raised at the tip (towards +c) and lowered along the prism.
 fn crystalSigma(cid: u32, p: vec3f, fam: u32) -> vec3f {
-  if (crKind(cid) != 0u) { return calciteSigma(cid); }
+  if (!shapeIsQuartz(crKind(cid))) { return calciteSigma(cid); }
   let rec = feRecord(cid);
   let sz = crSizes(cid);
   let ro = quatRotateInv(crQuat(cid), p + U.grid.x * 0.5 - crSeed(cid));
-  let depth = max(-crystalGauge(0u, ro, sz), 0.0);
+  let depth = max(-qzGauge(ro, sz), 0.0);
   let age = smoothstep(0.0, 0.8 * max(sz.x, 0.5), depth);
   let tip = clamp(ro.z / (1.6 * max(sz.z, 0.5)), 0.0, 1.0);
   return quartzSigmaFe(cid, mix(rec.y, rec.x, age), sectorStrength(fam) * mix(0.8, 1.25, tip));
 }
 // cell surfaces (crystals too small for an exact polyhedron): the crystal as a whole, tip-weighted, all sectors alike
 fn crystalSigmaFlat(cid: u32) -> vec3f {
-  if (crKind(cid) != 0u) { return calciteSigma(cid); }
+  if (!shapeIsQuartz(crKind(cid))) { return calciteSigma(cid); }
   let rec = feRecord(cid);
   return quartzSigmaFe(cid, mix(rec.z, rec.y, 0.5), 1.0);
 }
@@ -725,7 +725,7 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal0: u32, h
     let Fw = fresnelDiel(cosI, nMed / crIor(crKind(cutCrystal)));
     let sg = crystalSigma(cutCrystal, p, 3u);
     // milky body of the window: the same haze knob as the facets (look.ts crystalMilk), amethyst zones keep a third
-    let haze = select(U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sg.g)), U.calcB.x, crKind(cutCrystal) != 0u);
+    let haze = select(U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sg.g)), U.calcB.x, !shapeIsQuartz(crKind(cutCrystal)));
     let body = exp(-sg * MILK_PATH) * haze * lit.E / PI;
     let win = crystalTransmit(p - n * 0.05, n, rd, nMed, cutCrystal, lit, sg);
     return body + win * exp(-sg * WINDOW_BACK_CM) + specularTerm(p, n, rd, rough, 0.045, lit) * select(1.0, 0.6, crack);
@@ -910,7 +910,7 @@ fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit,
   // One trace at the mean index (the green one) with the absorption of all three channels: dispersion between 450 and 650 nm
   // is a 0.5 % change of the index and was invisible in the Cycles comparison (docs/blender-reference.md item 6), and one
   // trace is a third of the cost of three.
-  let ior = select(NQ.y, U.calcA.w, kind != 0u);
+  let ior = crIor(kind);
   let Fc = fresnelDiel(cosI, nMed / ior);
   let rt = refract(rd, nH, nMed / ior);
   var dir = quatRotateInv(q, rt);
@@ -930,7 +930,7 @@ fn crystalTransmit(p: vec3f, nH: vec3f, rd: vec3f, nMed: f32, id: u32, lit: Lit,
     if (Fi < 0.999) {
       let outC = refract(dir, -nE, ior / nMed);
       var far = wallRad * 0.3;
-      if (kind != 0u || face != 12u) {
+      if (!shapeIsQuartz(kind) || face != QZ_BASE_FACE) {
         let xw = quatRotate(q, xpos) + seed - U.grid.x * 0.5;
         let ow = quatRotate(q, outC);
         let v = visFar(xw, ow);
@@ -979,7 +979,7 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   let kind = crKind(id);
   var nH = h.n;
   if (dot(nH, rd) > 0.0) { nH = -nH; }
-  let sigma = crystalSigma(id, h.p, select(3u, crystalFamilyAt(id, h.p), kind == 0u));
+  let sigma = crystalSigma(id, h.p, select(3u, crystalFamilyAt(id, h.p), shapeIsQuartz(kind)));
   let lit = lightAt(h.p, nH, true);
   let cosI = clamp(-dot(rd, nH), 0.02, 1.0);
 
@@ -1001,9 +1001,9 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   col += rim * vec3f(0.8, 0.7, 1.0) * (0.3 + 0.7 * lit.keyVis) * (0.3 + 0.7 * lit.ao) * 0.55 * exp(-sigma * 0.08);
   // light scattered by flaws inside the crystal (milky body), tinted by the crystal's own absorption
   // colourless quartz is milky with flaws, amethyst zones are clearer (look.ts crystalMilk)
-  let milk = select(U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sigma.g)), U.calcB.x, kind != 0u);
+  let milk = select(U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sigma.g)), U.calcB.x, !shapeIsQuartz(kind));
   // calcite scatters a honey light (the absorption colour, deeper tint than the thin path through the crystal)
-  col += exp(-sigma * select(MILK_PATH, 2.5, kind != 0u)) * milk * irradiance(toWorld(nH), lit.keyVis, lit.ao) / PI;
+  col += exp(-sigma * select(MILK_PATH, 2.5, !shapeIsQuartz(kind))) * milk * irradiance(toWorld(nH), lit.keyVis, lit.ao) / PI;
   return col + crystalTransmit(h.p, nH, rd, nMed, id, lit, sigma);
 }
 
