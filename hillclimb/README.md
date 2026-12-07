@@ -17,6 +17,10 @@ The features (`imageFeatures.js`, run in a headless browser page so any image fo
 | band | strength of fine radial variation in L* (agate banding) |
 | sparkle | share of small bright highlights (crystal facets) |
 | texture | mean gradient magnitude |
+| palette | k = 8 dominant CIELAB colours of the specimen with their area shares (k-means, lightness scaled by 0.5), matched by earth mover's distance under the colour difference below |
+| local | mean Lab and accent Lab (mean of the most chromatic quarter of the pixels) per cell of a polar grid around the specimen centre: 4 equal-area rings (to 1.25 equivalent radii) by 8 sectors. Each cell is compared with the same ring in its own and the two neighbouring sectors of the other image (small misregistration or rotation does not count), both directions, weighted by area share; a cell with no counterpart costs 1 |
+
+The two local terms exist because the global histograms say how much of a colour there is, not where: a render whose septa, bands or crystals have the right colours in the right places should beat one with the same colours in the wrong places. Colour difference for both: `hypot(0.5 dL, da, db) / 40`, capped at 1 (lightness counts half, so a darker septum of the right hue is not punished as a different colour). The weights (`DEFAULT_WEIGHTS` in `imageFeatures.js`) are lum 0.5, color 1, radial 1, radialChroma 1, band 1, sparkle 0.5, texture 0.25, palette 3, local 3. `--weights '{"palette":5,"lum":0.25}'` overrides single weights (`compare.mjs` and `look.mjs`), and `--old-metric` drops the local terms and restores the old weights (lum 1, color 2, texture 0.5), which reproduces every table made before the local terms (`scores-oldmetric.json`). New and old scores are not comparable: compare numbers only within one metric. Pure functions are tested in `tests/imageColour.test.ts`.
 
 Only the specimen is measured. Every feature is computed on a specimen mask, and the radial terms are relative to the mask's own centroid and equivalent radius (the radius of the disc with the same area), so framing and zoom matter less. Local terms (sparkle, texture) skip pixels within 2 px of the mask edge, so the step between stone and backdrop does not count as texture. Where the mask comes from:
 
@@ -24,7 +28,7 @@ Only the specimen is measured. Every feature is computed on a specimen mask, and
 - **Renders and any image without a mask file**: the flat background is taken as everything connected to the image border through pixels within CIELAB distance 6 of the median border colour. A cavity as dark as the background still counts as specimen because it is not connected to the border. After a crop, pieces under 5 % of the largest piece are dropped (the sliver of the neighbouring half that a crop cuts into).
 - `--legacy` (both `compare.mjs` and `look.mjs`) restores the old whole-image rule (pixels unlike the border colour of the cropped image) to compare with the older tables in `log-look.md`; those tables were made with it. Scores from the two rules are not comparable: compare numbers only within one rule.
 
-Sanity check: the two halves of the same geode (ref-01 left vs right) score 0.06, unrelated specimens 0.3 to 0.45.
+Sanity check: the two halves of the same geode (ref-01 left vs right) score 0.11 (old metric 0.06), unrelated specimens 0.33 to 0.56 (old metric 0.27 to 0.45).
 
 ## Specimen masks
 

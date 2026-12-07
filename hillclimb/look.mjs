@@ -3,6 +3,7 @@
 //
 //   node hillclimb/look.mjs [--photos DIR] [--preset parana-amethyst,moroccan-agate,quartz-geode] [--tag name]
 //                           [--score-only] [--port 5241] [--json] [--legacy] [--look-set JSON] [--stage-set JSON]
+//                           [--old-metric] [--weights JSON]
 //
 // Scoring compares only the specimen: photos through their polygon mask (hillclimb/masks/<ref>.json, every photo used
 // below needs one), renders through the flat background (everything connected to the image border and as dark as it).
@@ -11,6 +12,9 @@
 // arrays and one level of nested objects such as fibrous), to try a variant without editing src/.
 // --stage-set '{"septarian":{"0":{"fePpm":[40,110]}}}' replaces the track of a stage of a preset (stage index, track name, from and to
 // of a linear ramp), re-runs the simulation with it and then renders; the preset object is patched in the page only.
+// The distance has two local colour terms besides the global ones (palette: EMD of k dominant Lab colours; local: mean Lab per
+// cell of a polar grid around the specimen centre, see hillclimb/README.md). --old-metric drops them and uses the old weights, which
+// reproduces every table made before them (written to scores-oldmetric.json); --weights '{"palette":2,"lum":1}' overrides single weights.
 // Overlays of every compared pair (crop, mask outside tinted magenta) go to <tag>/overlays/ for checking the masks by eye.
 //
 // Renders go to hillclimb/runs/look/<tag>/ (gitignored); the score table is printed and written to scores.json there.
@@ -30,6 +34,8 @@ const tag = opt('tag', 'latest');
 const outDir = join(root, 'hillclimb', 'runs', 'look', tag);
 const scoreOnly = args.includes('--score-only');
 const legacy = args.includes('--legacy');
+const oldMetric = args.includes('--old-metric');
+const userWeights = JSON.parse(opt('weights', '{}'));
 const lookSet = JSON.parse(opt('look-set', '{}'));
 const stageSet = JSON.parse(opt('stage-set', '{}'));
 const masksDir = join(root, 'hillclimb', 'masks');
@@ -168,15 +174,16 @@ async function score() {
   try {
     const page = await browser.newPage();
     await page.addScriptTag({ content: readFileSync(new URL('./imageFeatures.js', import.meta.url), 'utf8') });
-    const res = await page.evaluate(async ({ pairs, debug }) => {
+    const res = await page.evaluate(async ({ pairs, debug, oldMetric, userWeights }) => {
+      const weights = { ...(oldMetric ? geodeWeights.OLD_WEIGHTS : {}), ...userWeights };
       const out = [];
       for (const p of pairs) {
         const fa = await geodeFeatures(p.a.url, { ...p.a, debug });
         const fb = await geodeFeatures(p.b.url, { ...p.b, debug });
-        out.push({ ...geodeDistance(fa, fb), coverage: [fa.coverage, fb.coverage], pngs: [fa.debugPng, fb.debugPng] });
+        out.push({ ...geodeDistance(fa, fb, weights), coverage: [fa.coverage, fb.coverage], pngs: [fa.debugPng, fb.debugPng] });
       }
       return out;
-    }, { pairs: pairs.map(({ a, b }) => ({ a, b })), debug: !legacy });
+    }, { pairs: pairs.map(({ a, b }) => ({ a, b })), debug: !legacy, oldMetric, userWeights });
     const ovDir = join(outDir, 'overlays');
     if (!legacy) {
       mkdirSync(ovDir, { recursive: true });
@@ -193,5 +200,6 @@ for (const r of rows) { const a = (perPreset[r.preset] ??= { sum: 0, w: 0 }); a.
 const summary = Object.fromEntries(Object.entries(perPreset).map(([k, v]) => [k, v.sum / v.w]));
 for (const r of rows) console.log(`${r.preset.padEnd(16)} ${r.view.padEnd(7)} ${r.photo} ${r.total.toFixed(3)}  ${legacy ? '' : `cov ${r.coverage.map((c) => c.toFixed(2)).join('/')}  `}${Object.entries(r.terms).map(([k, v]) => `${k}=${v.toFixed(2)}`).join(' ')}`);
 for (const [k, v] of Object.entries(summary)) console.log(`DIST ${k} ${v.toFixed(4)}`);
-writeFileSync(join(outDir, legacy ? 'scores-legacy.json' : 'scores.json'), JSON.stringify({ tag, seed: SEED, scoring: legacy ? 'legacy' : 'masked', lookSet, summary, rows, info }, null, 2));
+const scoresFile = `scores${legacy ? '-legacy' : ''}${oldMetric ? '-oldmetric' : ''}.json`;
+writeFileSync(join(outDir, scoresFile), JSON.stringify({ tag, seed: SEED, scoring: legacy ? 'legacy' : 'masked', metric: oldMetric ? 'old' : 'local-colour', userWeights, lookSet, summary, rows, info }, null, 2));
 if (args.includes('--json')) console.log(JSON.stringify(summary));

@@ -395,3 +395,35 @@ Septa darker brown with light edges as in ref-38 (the first-born edge is pale, t
 ## Cycles baseline after masked scoring (2026-12-07)
 
 Since the specimen-mask scoring (issue 19), `scripts/cycles-check.mjs` scores the stone only. The same frames give parana 0.1507 and moroccan 0.0625 (masked) against 0.124 and 0.065 with `node hillclimb/compare.mjs <cycles> <web> --legacy`. The render did not change (checked after the single call-site shader, issue 25). Compare later Cycles rounds against the masked numbers.
+
+## Local colour terms (issue 19 follow-up, 2026-12-07)
+
+The septarian strong-yellow variant scored worse because lum and texture punish darker septa and the global histograms do not reward local colour. Two terms added to `imageFeatures.js` (details in `hillclimb/README.md`): `palette` (k = 8 Lab colours, EMD) and `local` (mean and accent Lab on a 4 ring by 8 sector polar grid, matched within one neighbouring sector). Weights: lum 1 -> 0.5, color 2 -> 1, texture 0.5 -> 0.25, palette 3, local 3, the rest unchanged. `--old-metric` gives the old numbers (checked: it reproduces the table of Look round 4 and the masked baseline exactly), `--weights` overrides.
+
+### Validation on known pairs (seed 1, masked scoring, lower is better)
+
+| pair | what the eye says | old metric | new metric |
+|---|---|---|---|
+| (a) septarian: current vs strong-yellow variant (`--look-set '{"septarian":{"calciteSigma":[0.05,0.14,0.6],"calciteMilk":0.6,"fibrous":{"brown":[0.1,0.04,0.008]}}}' --stage-set '{"septarian":{"0":{"fePpm":[40,110]}}}'`) | mixed: the core is yellower and brighter, but lemon where ref-38 is honey-orange (a* 0 against +13), and the septa are dark rust where ref-38 has golden edges | 0.3428 -> 0.3787 (+10.5 %) | 0.3796 -> 0.4034 (+6.3 %) |
+| (b) keokuk, lilac bug before (e8860be) vs after (83606f0) | after is clearly better (lilac cast gone) | 0.2616 -> 0.1982 (-24 %) | 0.2908 -> 0.2084 (-28 %) |
+| (b) quartz-geode, same commits | after better | 0.2133 -> 0.1656 (-22 %) | 0.2557 -> 0.2056 (-20 %) |
+| (c) thunderegg round 1 (24ab9b3) vs round 2 (dae8a4e) | round 2 clearly better (blue-grey banded agate, wedge cavity) | 0.3751 -> 0.3621 (-3.5 %) | 0.3931 -> 0.3865 (-1.7 %) |
+| (d) ref-01 left vs right half | same stone | 0.061 | 0.109 |
+| (d) ref-01 left vs ref-11 / 31 / 16 / 26 / 02 / 38 | unrelated | 0.27 to 0.45 | 0.33, 0.43, 0.46, 0.51, 0.53, 0.56 |
+
+Verdicts. (b) and (c) agree with the eye in both metrics; (b) gets a larger margin, (c) a smaller one (the geometry change moves the global terms more than the colour). (d) still separates: the closest unrelated photo is 3.1 times the self distance (old metric 4.4); the self distance rises because left and right halves are mirror images and the polar cells are not mirror-invariant (palette 0.14, local 0.15). (a) does not flip, and by the numbers it should not: in the term table (ref-38) palette is 0.44 for both and local 0.40 -> 0.42. Measured Lab explains it. ref-38's host is warm and dark (cluster colours a* +7 to +19, b* +6 to +48), the render host is neutral (70 % of the pixels at L 24, a* 1, b* 5), and that mismatch, constant between the two renders, sets the palette and cell costs. The variant adds 8 % of pixels in a dark brown that matches a ref-38 cluster (26, 15, 29 against 22, 19, 23), which is worth about 0.02 in palette, but its core accent is darker and less orange than the base (38, 11, 33 against 46, 10, 39 and ref-38's 56 to 68, 13 to 16, 46 to 56). The metric is sensitive to local colour when the colour is right: the base look with a warmer host (`"host":[0.085,0.05,0.05]`, `--tag sept-warmhost`, not adopted) scores 0.3796 -> 0.3389 (-10.7 %, palette 0.44 -> 0.35) in the new metric against 0.3428 -> 0.3220 (-6.1 %) in the old. Two weight sets tried for the variant (lum 0.25, texture 0.1, band 0.5, palette 5, local 5) gave +4.5 %, still worse, and were not adopted; weights were not tuned to flip (a).
+
+Open for the septarian look (not done here): the host colour (neutral grey against warm dark brown-purple, white balance of the photo aside), a honey rather than lemon yellow in the spar, golden rather than rust septa.
+
+### New baseline (all presets, seed 1, `--tag baseline-local`)
+
+| preset | old metric (masked) | new metric |
+|---|---|---|
+| parana-amethyst | 0.2711 | 0.3021 |
+| moroccan-agate | 0.3538 | 0.3226 |
+| quartz-geode | 0.1656 | 0.2056 |
+| thunderegg | 0.2987 | 0.3145 |
+| keokuk | 0.2002 | 0.2155 |
+| septarian | 0.3428 | 0.3796 |
+
+Compare later look rounds against the new column; `node hillclimb/look.mjs --old-metric` keeps the old one. Images: `hillclimb/runs/look/baseline-local`, `lilac-before`, `lilac-after`, `th-r1`, `th-r2`, `sept-yellow`, `sept-warmhost` (local, gitignored).
