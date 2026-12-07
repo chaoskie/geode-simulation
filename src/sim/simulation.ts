@@ -54,8 +54,8 @@ const UNIFORM_SLOTS = 64; // steps encoded per submit
 export const STAT = {
   PERM: 0, WALL: 1, FLUID: 2, LAYER: 16,
   MODE: 256, CUTY: 257, SEALED: 258, MEANPERM: 259, NFLUID: 260,
-  MAT: 288, RIMCNT: 300, RIMSUM: 301, RIMMAX: 302,
-  WORDS: 320, CLEAR_RUN_WORDS: 256, MAT_WORDS: MAX_MATERIALS,
+  MAT: 288, RIMCNT: 320, RIMSUM: 321, RIMMAX: 322,
+  WORDS: 324, CLEAR_RUN_WORDS: 256, MAT_WORDS: MAX_MATERIALS,
 } as const;
 
 function header(minerals: readonly MineralDef[]): string {
@@ -447,7 +447,7 @@ export class Simulation {
     const g3: [number, number, number] = [n / 8, n / 4, n / 4];
     const enc = device.createCommandEncoder();
     if (!this.finalized) enc.clearBuffer(this.buf.stats, 0, STAT.CLEAR_RUN_WORDS * 4);
-    enc.clearBuffer(this.buf.stats, STAT.MAT * 4, STAT.MAT_WORDS * 4);
+    enc.clearBuffer(this.buf.stats, STAT.MAT * 4, (STAT.WORDS - STAT.MAT) * 4); // the material histogram (32 slots) and the rim words after it
     enc.clearBuffer(this.buf.extra);
     device.queue.writeBuffer(this.uniform, 0, this.packUniform(Math.max(0, Math.min(this.stepIndex, this.totalSteps - 1))));
     const pass = enc.beginComputePass();

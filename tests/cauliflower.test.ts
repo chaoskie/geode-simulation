@@ -30,10 +30,10 @@ describe('cauliflower lobes', () => {
 
 describe('keokuk preset', { timeout: 60_000 }, () => {
   const p = getPreset('keokuk');
-  it('is listed and validates; stages are rind, megaquartz, drusy quartz, late calcite at burial temperatures', () => {
+  it('is listed and validates; stages are rind, megaquartz, drusy quartz, then late pyrite, calcite and dolomite at burial temperatures', () => {
     expect(Object.keys(PRESETS)).toContain('keokuk');
     expect(validatePreset(p)).toEqual([]);
-    expect(p.stages.map((s) => s.phases[0])).toEqual(['chalcedony', 'quartz', 'quartz', 'calcite']);
+    expect(p.stages.map((s) => s.phases[0])).toEqual(['chalcedony', 'quartz', 'quartz', undefined, 'calcite', undefined]);
     for (const s of p.stages) for (const [, t] of s.temperatureC!.pts) { expect(t).toBeGreaterThanOrEqual(30); expect(t).toBeLessThanOrEqual(90); }
   });
   it('cavity is deterministic, enclosed, knobbly and varies with the seed (seeds 1 to 4)', () => {

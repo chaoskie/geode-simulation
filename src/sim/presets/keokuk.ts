@@ -1,5 +1,5 @@
 // Keokuk-type geode: a silicified anhydrite nodule with a cauliflower outline (docs/research/presets.md section 5).
-// v1 without pyrite, dolomite and sphalerite (they wait for the mineral table, docs/geology-roadmap.md).
+// Late stages: pyrite, calcite, dolomite. Sphalerite, kaolinite and the rest of the Mahaffey2022 suite are not built (no row yet).
 // Stages 1 to 3 follow the silicification sequence of Warren2016 (citing Milliken 1979 and Chowns1974); the anhydrite nodule
 // and its growth (presets.md stage 1) are pre-history: the generator writes the nodule and the hollow at t = 0.
 
@@ -8,7 +8,7 @@ import { flat, ramp, stage, type Preset } from './types';
 export const keokuk: Preset = {
   id: 'keokuk',
   label: 'Keokuk geode',
-  description: 'Cauliflower nodule in dolomitic mudstone: length-slow chalcedony rind, megaquartz coarsening inward, a drusy quartz lining and a little late calcite.',
+  description: 'Cauliflower nodule in dolomitic mudstone: length-slow chalcedony rind, megaquartz coarsening inward, a drusy quartz lining, a few small pyrite cubes, a little late calcite and a dolomite crust.',
   provisional: true,
   end: 'drain',
   // cAxisConeDeg 30: the rind is length-slow chalcedony (quartzine, c-axis along the fibre, normal to the wall; Folk1971, Chowns1974),
@@ -55,6 +55,17 @@ export const keokuk: Preset = {
       redox: flat(0.7, 'sim choice'),
     }),
     stage({
+      name: 'late pyrite',
+      durationYears: 50_000,
+      durationSrc: 'presets.md section 5 stage 5 (late cements; pyrite is in the Mahaffey2022 suite and before the carbonates in its order; duration a sim choice)',
+      phases: [],
+      // few small cubes on the quartz points and the rind (ref-16, ref-19: a few bright glints, no pyrite crust); cubes, not pyritohedra
+      minerals: [{ id: 'pyrite', habit: 0, drive: flat(0.25, 'Mahaffey2022 (pyrite in the geode), ref-16 (few small crystals); the drive is a sim choice') }],
+      temperatureC: flat(55, 'presets.md section 5 stage 5 (85 to 140 °C only if MVT-linked, analogue, not shown; sim choice below that)'),
+      silicaPpm: flat(0, 'none (sulfide stage)'),
+      redox: flat(0.1, 'Wenz2012 (the regional fluid was reducing, CH4-bearing, analogue), Hayes1964; pyrite needs reducing conditions'),
+    }),
+    stage({
       name: 'late calcite',
       durationYears: 60_000,
       durationSrc: 'presets.md section 5 stage 5 (relative duration 0.2, shortened: a few crystals, sim choice)',
@@ -63,6 +74,17 @@ export const keokuk: Preset = {
       silicaPpm: flat(10, 'sim choice (no silica)'),
       calcite: flat(0.2, 'Mahaffey2022, ref-16 (late calcite exists; the driving force is a sim choice)'),
       calciteHabit: 'scalenohedron',
+      redox: flat(0.3, 'sim choice'),
+    }),
+    stage({
+      name: 'dolomite crust',
+      durationYears: 60_000,
+      durationSrc: 'presets.md section 5 stage 5 (late cements; dolomite follows calcite in the Mahaffey2022 order; duration a sim choice)',
+      phases: [],
+      // a thin crust of small pale tan rhombs on some of the quartz (ref-16: brown blocky crystals, calcite or dolomite)
+      minerals: [{ id: 'dolomite', drive: flat(0.3, 'Mahaffey2022 (dolomite in the geode suite), ref-16; the drive is a sim choice') }],
+      temperatureC: flat(65, 'presets.md section 5 stage 5 (85 to 140 °C only if MVT-linked, analogue, not shown; sim choice below that)'),
+      silicaPpm: flat(0, 'none (carbonate stage)'),
       redox: flat(0.3, 'sim choice'),
     }),
   ],

@@ -82,7 +82,9 @@
       { "metric": "survivorRatio", "range": [0.1, 0.5], "weight": 1, "source": "Warren2016 and IGS-EM3 (crystal size increases toward the centre); Kolmogorov1949. Qualitative, the range is a sim choice" },
       { "metric": "sizeSpread", "range": [2, 5], "weight": 0.5, "source": "photo:ref-19 (estimated by eye, rough); Warren2016 (size coarsens inward: p90 / p10 of the prism width is the only size metric the sim has)", "photo": true },
       { "metric": "shellFalloff", "range": [0.2, 0.6], "weight": 0.5, "source": "Warren2016 (megaquartz coarsens inward: fewer, larger crystals per shell); IGS-EM3; presets.md section 5 machine table (x1.5 per shell, sim choice)" },
-      { "metric": "calciteFraction", "range": [0, 0.05], "weight": 0.25, "source": "Mahaffey2022, ISGS-Geobit3 (late calcite exists, a minor phase); photo:ref-16 (a few brown crystals)", "photo": true }
+      { "metric": "calciteFraction", "range": [0, 0.05], "weight": 0.25, "source": "Mahaffey2022, ISGS-Geobit3 (late calcite exists, a minor phase); photo:ref-16 (a few brown crystals)", "photo": true },
+      { "metric": "pyriteFraction", "range": [0, 0.005], "weight": 0.25, "source": "Mahaffey2022 (pyrite in the geode suite, a minor phase); photo:ref-16, photo:ref-19 (estimated: a few small cubes or glints, no crust)", "photo": true },
+      { "metric": "dolomiteFraction", "range": [0, 0.03], "weight": 0.25, "source": "Mahaffey2022 (dolomite in the late suite, minor); photo:ref-16 (estimated: brown blocky crystals on part of the quartz, a thin crust at most)", "photo": true }
     ],
     "celestine": [
       { "metric": "agateCm", "range": [0.1, 0.3], "weight": 1, "source": "presets.md section 6 visual signature (a thin pale rind, sim choice); photo:ref-14 (estimated: the lining is a few mm); one grid cell is 1.25 mm", "photo": true },

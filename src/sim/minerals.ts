@@ -123,6 +123,14 @@ const CELESTINE_RATE: RateSpec = {
   kind: 'arrhenius', eaParam: 'celestineEaKJ', scaleParam: 'celestineRateScale',
   src: 'TODO(no source: sim choice, params.ts celestineRateScale and celestineEaKJ; presets.md section 6 gives no growth rate)',
 };
+const PYRITE_RATE: RateSpec = {
+  kind: 'arrhenius', eaParam: 'pyriteEaKJ', scaleParam: 'pyriteRateScale',
+  src: 'TODO(no source: sim choice, params.ts pyriteRateScale and pyriteEaKJ)',
+};
+const DOLOMITE_RATE: RateSpec = {
+  kind: 'arrhenius', eaParam: 'dolomiteEaKJ', scaleParam: 'dolomiteRateScale',
+  src: 'TODO(no source: sim choice, params.ts dolomiteRateScale and dolomiteEaKJ)',
+};
 const SILICA_RATE: RateSpec = { kind: 'silica', eaParam: 'activationEnergyKJ', scaleParam: 'rateScale', src: 'Rimstidt1980, docs/sim-model.md' };
 const QUARTZ_RATE: RateSpec = { ...SILICA_RATE, factorParam: 'quartzRateFactor', src: 'Rimstidt1980, Sunagawa1999, docs/sim-model.md' };
 const CARBONATE_RATE: RateSpec = {
@@ -197,6 +205,42 @@ export const MINERALS: readonly MineralDef[] = [
       src: 'Handbook of Mineralogy celestine (opened) for the indices; Bernstein1979 (not opened) for the bleach; sigma and milk: look estimates (ref-14)',
     },
     src: 'Handbook of Mineralogy celestine (habit, cell), presets.md section 6 (Wilson2010 not opened), sim-model.md "Mineral table"; rate and nucleation are sim choices',
+  },
+  {
+    // Pyrite FeS2 (presets.md section 5, Mahaffey2022: pyrite in the Keokuk geodes, goethite after pyrite): driven by a stage track (the
+    // 'pyrite' drive, relative supersaturation; reducing stages only, the stage's redox track says so), no transport of Fe or S. Cubes and
+    // pyritohedra, small, few: seeds on quartz and bare wall. Solubility is not used (no value opened).
+    id: 'pyrite', label: 'Pyrite', material: 'Pyrite', growth: 'crystal', solute: 'track', driveTrack: 'pyrite',
+    rate: PYRITE_RATE, habits: [CrystalKind.Pyrite, CrystalKind.PyritePyritohedron],
+    nucleation: {
+      primary: { substrate: ['Quartz', 'wall'], densityParam: 'pyriteNucleation', coneParam: 'secondaryConeDeg' },
+      spacingParam: 'pyriteSpacingCm',
+    },
+    optics: {
+      // Opaque metal. f0 from the measured reflectance of polished pyrite in air (Handbook of Mineralogy, opened 2026): R (460 nm) 45.5,
+      // (550) about 54.2 (540: 53.8, 560: 54.6), (610) about 55.3 per cent for blue, green, red. The pale brass-yellow of a natural face
+      // (Handbook "Color") is this spectrum, falling toward blue, seen without the tarnish; the polished section looks creamy white.
+      ior: 1.5, sigma: [0, 0, 0], milk: 0, model: 'opaque-metal', f0: [0.553, 0.542, 0.455],
+      src: 'Handbook of Mineralogy pyrite (opened), reflectance table R(lambda); the metal branch uses f0 only (ior unused)',
+    },
+    src: 'Handbook of Mineralogy pyrite (habit, cell), Mahaffey2022 and presets.md section 5 (pyrite in Keokuk geodes); rate and nucleation are sim choices',
+  },
+  {
+    // Dolomite CaMg(CO3)2 (presets.md section 5: dolomite and calcite as late cements, ref-16 brown blocky crystals): track driven rhombohedra
+    // (the Handbook habit {10-11} old setting = {10-14} in the hexagonal cell), seeded on quartz and wall, a thin crust.
+    id: 'dolomite', label: 'Dolomite', material: 'Dolomite', growth: 'crystal', solute: 'track', driveTrack: 'dolomite',
+    rate: DOLOMITE_RATE, habits: [CrystalKind.Dolomite],
+    nucleation: {
+      primary: { substrate: ['Quartz', 'wall'], densityParam: 'dolomiteNucleation', coneParam: 'secondaryConeDeg' },
+      spacingParam: 'dolomiteSpacingCm',
+    },
+    optics: {
+      // Handbook of Mineralogy: omega 1.679, epsilon 1.500; mean (2 omega + epsilon) / 3 = 1.619. Colour colourless, white, pale pink, yellow, brown
+      // (Handbook): the faint pink-tan absorption and the milk are look estimates, not measurements.
+      ior: 1.619, iorE: 1.5, sigma: [0.05, 0.11, 0.2], milk: 0.45, model: 'calcite',
+      src: 'Handbook of Mineralogy dolomite (opened) for the indices; sigma and milk: look estimates (pale pink-tan, ref-16)',
+    },
+    src: 'Handbook of Mineralogy dolomite (habit, cell), presets.md section 5 (late cements, Mahaffey2022); rate and nucleation are sim choices',
   },
 ];
 

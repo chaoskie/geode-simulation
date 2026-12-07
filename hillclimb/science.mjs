@@ -75,6 +75,8 @@ export function derive(r) {
     shellFalloff: falloff,
     fringeCm: pr.cm.lining ?? 0,
     calciteFraction: (m.volumesCm3.Calcite ?? 0) / m.cavityVolumeCm3,
+    pyriteFraction: (m.volumesCm3.Pyrite ?? 0) / m.cavityVolumeCm3,
+    dolomiteFraction: (m.volumesCm3.Dolomite ?? 0) / m.cavityVolumeCm3,
     quartzShare: pr.share.quartz,
     interiorAgateShare: Math.max(0, (pr.stageShare[3] ?? 0) - pr.share.quartz),
     bubblePercent: m.endMode === 'enhydro' ? (1 - m.enhydroWaterFraction) * 100 : 100,

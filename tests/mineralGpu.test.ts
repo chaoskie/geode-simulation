@@ -42,9 +42,9 @@ describe('a test-only mineral on the GPU', () => {
     const r = result!;
     expect(r.error, r.error).toBeUndefined();
     expect(r.steps).toBe(20);
-    // every crystal is a testite octahedron (shape 4) and there are many of them
+    // every crystal is a testite octahedron (shape 7) and there are many of them
     expect(r.nucleated).toBeGreaterThan(50);
-    expect(r.byShape).toEqual({ 4: r.nucleated });
+    expect(r.byShape).toEqual({ 7: r.nucleated });
     // they own cells of their material and have grown beyond the seed size (0.75 cells)
     expect(r.calciteCells).toBeGreaterThan(0);
     expect(r.maxSize).toBeGreaterThan(1.5);

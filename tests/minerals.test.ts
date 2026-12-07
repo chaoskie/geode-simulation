@@ -25,7 +25,7 @@ describe('mineral table', () => {
     expect(mineralIndex('calcite')).toBe(1);
   });
   it('is linked to the shape table: every shape names a crystal mineral of the table and every crystal mineral has a shape', () => {
-    expect(SHAPE_MINERALS).toEqual(['quartz', 'calcite', 'celestine']);
+    expect(SHAPE_MINERALS).toEqual(['quartz', 'calcite', 'celestine', 'pyrite', 'dolomite']);
     expect(() => validateShapes(SHAPES)).not.toThrow();
     for (const m of MINERALS.filter((x) => x.growth === 'crystal')) {
       expect(SHAPES.some((s) => s.mineral === m.id), m.id).toBe(true);
@@ -196,7 +196,7 @@ describe('a mineral needs a row and a shape, not kernel code', () => {
     expect(fns(crystalShapeWgsl(TEST_SHAPES, TEST_MINERALS))).toBe(fns(crystalShapeWgsl()));
     expect(mineralWgsl(TEST_MINERALS)).toContain(`const MINERAL_N: u32 = ${MINERALS.length + 1}u;`);
     expect(crystalShapeWgsl(TEST_SHAPES, TEST_MINERALS)).toContain(`const MIN_TESTITE: u32 = ${MINERALS.length}u;`);
-    expect(crystalShapeWgsl(TEST_SHAPES, TEST_MINERALS)).toContain('const SHAPE_MATERIAL = array<u32, 5>(M_QUARTZ, M_CALCITE, M_CALCITE, M_CELESTINE, M_CALCITE);');
+    expect(crystalShapeWgsl(TEST_SHAPES, TEST_MINERALS)).toContain('const SHAPE_MATERIAL = array<u32, 8>(M_QUARTZ, M_CALCITE, M_CALCITE, M_CELESTINE, M_PYRITE, M_PYRITE, M_DOLOMITE, M_CALCITE);');
   });
   it('the defaults of the parameters it uses are inside their ranges (the test preset resolves)', () => {
     expect(() => resolveParams(testitePreset.params)).not.toThrow();

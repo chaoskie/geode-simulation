@@ -15,6 +15,10 @@ export const Material = {
   /** Reserved by the roadmap (docs/geology-roadmap.md, Data contract) so that Celestine keeps id 11; no behaviour yet. */
   Siderite: 10,
   Celestine: 11,
+  /** Reserved by the roadmap so that Dolomite and Pyrite keep ids 13 and 14; no behaviour yet. */
+  Barite: 12,
+  Dolomite: 13,
+  Pyrite: 14,
 } as const;
 export type MaterialId = (typeof Material)[keyof typeof Material];
 
@@ -63,6 +67,11 @@ export const MATERIALS: readonly MaterialDef[] = [
   { id: Material.Siderite, name: 'Siderite', cls: 'reserved', flags: 0 },
   // Celestine (SrSO4, issue 48): a faceted crystal material like quartz and calcite.
   { id: Material.Celestine, name: 'Celestine', cls: 'crystal', flags: SOLID | CRYSTAL },
+  // Id 12 is kept for Barite (roadmap), like Siderite: no flags, no mineral may deposit it yet.
+  { id: Material.Barite, name: 'Barite', cls: 'reserved', flags: 0 },
+  // Dolomite (rhombohedral carbonate crust) and pyrite (opaque metal cubes): faceted crystal materials like celestine.
+  { id: Material.Dolomite, name: 'Dolomite', cls: 'crystal', flags: SOLID | CRYSTAL },
+  { id: Material.Pyrite, name: 'Pyrite', cls: 'crystal', flags: SOLID | CRYSTAL },
 ];
 /** Flag word of a material id (0 for an id outside the table). */
 export const matFlags = (m: number) => MATERIALS[m]?.flags ?? 0;
@@ -89,7 +98,7 @@ export const cellCrystal = (cell: number) => cell >>> CELL_CRYSTAL_SHIFT;
  * rhombohedron e{10-14}. Calcite 2: scalenohedron v{21-34} (dog-tooth). Ids 0 to 2 never change (old exports). What a shape is (mineral,
  * material, faces, growth ratios) is the shape table SHAPES of crystalShape.ts, not a range of ids: nothing may test `kind >= 1`.
  */
-export const CrystalKind = { Quartz: 0, Calcite: 1, CalciteScalenohedron: 2, Celestine: 3 } as const;
+export const CrystalKind = { Quartz: 0, Calcite: 1, CalciteScalenohedron: 2, Celestine: 3, Pyrite: 4, PyritePyritohedron: 5, Dolomite: 6 } as const;
 
 /**
  * crystals buffer: array of Crystal, 16 f32/u32 words (64 bytes) each, index 0 unused.

@@ -34,7 +34,8 @@ describe('material table', () => {
     expect(MATERIALS.length).toBeLessThanOrEqual(MAX_MATERIALS);
     expect(STAT.MAT_WORDS).toBe(MAX_MATERIALS);
     expect(MAX_MATERIALS).toBe(32);
-    expect(STAT.MAT + STAT.MAT_WORDS).toBeLessThanOrEqual(STAT.WORDS);
+    expect(STAT.MAT + STAT.MAT_WORDS).toBeLessThanOrEqual(STAT.RIMCNT); // the histogram must not overlap the rim words (it did with 12 slots when ids 12 and up appeared)
+    expect(STAT.RIMMAX).toBeLessThan(STAT.WORDS);
   });
   it('flags reproduce the old range predicates for ids 0 to 8', () => {
     for (let m = 0; m <= 8; m++) {
