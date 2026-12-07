@@ -156,6 +156,8 @@ line up to the pixel, so region statistics compare like with like.
 curves: the same Cycles frame scores 0.285 against itself between the two presentations, almost all of it in the colour
 term (0.78). Blender's AgX turns the host rock from hue 52 to 67 and the amethyst from 320 to 300 (bluer) and loses
 about 5 chroma. It is the curves themselves: without the web's saturation and vignette the two still differ by 0.313.
+
+**Correction (look round 4, 2026-12-07).** Part of this difference was a bug: the web's AgX inset matrix (and the copy in `web_tonemap.py`) was written row by row into a column-major `mat3x3f`, so a neutral grey came out with R > B > G and every white got a pink cast. Both now hold the columns of the published GLSL matrix. The numbers in this paragraph and in item 7 were measured with the transposed matrix; the `-webtm` frames in `hillclimb/runs/blender` were re-presented with the fixed one (web vs Cycles parana 0.1239, moroccan 0.0655).
 Image distances against
 the web frame, `node hillclimb/compare.mjs <cycles> <web>` (lower is closer; README: same specimen 0.05, unrelated
 specimens 0.3 to 0.55):
@@ -291,8 +293,8 @@ would be a safe speed-up, unless closeups of large clear crystals show fire.
 
 ### 7. The tone mapper is part of the look
 
-See "Compare with `-webtm`" above: the three.js AgX that the web uses renders 15 degrees warmer and more saturated
-than Blender's AgX. If the reference photos are matched in the web, this does not matter; if renders are meant to look
+See "Compare with `-webtm`" above. Most of the "15 degrees warmer and more saturated" that was measured here was the
+transposed inset matrix (now fixed); remeasure before porting anything. If the reference photos are matched in the web, this does not matter; if renders are meant to look
 like Blender's AgX (for example to reuse Cycles look development), port Blender's AgX (its OCIO base with the primaries
 rotation) into `PRESENT_WGSL` instead of the Filament variant.
 
