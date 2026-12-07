@@ -245,7 +245,7 @@ export const SHAPES: readonly ShapeDef[] = [
   { id: SHAPE_DOLOMITE, name: 'dolomite rhombohedron', mineral: 'dolomite', material: 'Dolomite', faces: toShapeFaces(dolomiteFaces()), growth: { ratio: [1, DOLOMITE_CAP, 1], lengthen: false } },
 ];
 
-/** Checks a shape list: ids equal indices, 1 to MAX_SHAPE_FACES faces, unit normals, a known material, a crystal mineral of the table. Throws on the first problem. */
+/** Checks a shape list: ids equal indices, 1 to MAX_SHAPE_FACES faces, unit normals, a known material, a crystal mineral of the table, and every habit of the table's minerals a shape of that mineral and material. Throws on the first problem. */
 export function validateShapes(shapes: readonly ShapeDef[], minerals: readonly MineralDef[] = MINERALS): void {
   shapes.forEach((s, i) => {
     if (!minerals.some((m) => m.id === s.mineral && m.growth === 'crystal')) throw new Error(`shape ${s.name}: ${s.mineral} is not a crystal mineral of the table`);
@@ -254,6 +254,15 @@ export function validateShapes(shapes: readonly ShapeDef[], minerals: readonly M
     if (!(s.material in Material)) throw new Error(`shape ${s.name}: unknown material ${s.material}`);
     for (const f of s.faces) if (Math.abs(Math.hypot(...f.n) - 1) > 1e-5) throw new Error(`shape ${s.name}: normal is not a unit vector`);
   });
+  // minerals to shapes: every habit of a crystal mineral is a shape of that mineral, in the mineral's material
+  for (const m of minerals) {
+    for (const h of m.habits) {
+      const sh = shapes[h];
+      if (!sh) throw new Error(`mineral ${m.id}: habit ${h} is not in the shape table`);
+      if (sh.mineral !== m.id) throw new Error(`mineral ${m.id}: habit ${h} (${sh.name}) belongs to ${sh.mineral}`);
+      if (sh.material !== m.material) throw new Error(`mineral ${m.id}: habit ${h} (${sh.name}) has material ${sh.material}, the mineral has ${m.material}`);
+    }
+  }
 }
 
 /** The shape of an id; an id outside the table reads as the last row (like the WGSL shapeRow). */

@@ -26,7 +26,7 @@ fn candidate(i: u32) -> u32 {
   let layAllowed = u.mnLayer < MN_SLOTS;
   let lay = layAllowed && chooseLayer(i, cc, u.mn[min(u.mnLayer, MN_SLOTS - 1u)].ceq);
   if (lay) { return 0u; }
-  var pr = array<f32, 8>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  var pr = array<f32, MN_CHANNELS>();
   var sum = 0.0;
   for (var s = 0u; s < MN_SLOTS; s++) {
     let m = u.mn[s].mineral;
@@ -52,15 +52,15 @@ fn candidate(i: u32) -> u32 {
   let h = hash3(i, u.step, u.seed);
   if (u01(h) >= sum) { return 0u; }
   let pick = u01(pcg(h ^ 0x68bc21ebu)) * sum;
-  var ch = 8u;
+  var ch = MN_CHANNELS;
   var last = 0u;
   var acc = 0.0;
-  for (var c = 0u; c < 8u; c++) {
+  for (var c = 0u; c < MN_CHANNELS; c++) {
     if (pr[c] > 0.0) { last = c; }
     acc += pr[c];
-    if (ch == 8u && pick < acc) { ch = c; }
+    if (ch == MN_CHANNELS && pick < acc) { ch = c; }
   }
-  if (ch == 8u) { ch = last; }
+  if (ch == MN_CHANNELS) { ch = last; }
   let s = ch / 2u;
   let secondary = (ch & 1u) != 0u;
   let m = u.mn[s].mineral;

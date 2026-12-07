@@ -337,7 +337,7 @@ async function boot() {
         const cut = renderer.getCut();
         const orbit = renderer.getCamera();
         const basis = orbitBasis(orbit);
-        const halves = cut ? halvesTransform(cut.plane, cut.open, 0.42 * st.grid.sizeCm, 0.12, [0, 0, 1]) : null;
+        const halves = renderer.getHalves();
         return {
           variant: app.variant, grid: st.grid, totalYears: st.totalYears, version: st.version,
           crystalCount: count, timelineSamples: TIMELINE_SAMPLES, crystalRecord: 'fe-record',

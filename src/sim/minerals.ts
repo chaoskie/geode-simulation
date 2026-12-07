@@ -310,6 +310,8 @@ export function validateStageMinerals(stages: readonly Stage[], table: readonly 
     for (const e of entries) {
       const def = table.find((m) => m.id === e.id);
       if (!def) { bad.push(`${s.name}: unknown mineral "${e.id}"`); known = false; continue; }
+      // a track mineral reads Composition.drives[driveTrack]; only the calcite track has a legacy source (the stage's calcite track), every other needs its own drive
+      if (def.solute === 'track' && def.driveTrack !== 'calcite' && !e.drive) bad.push(`${s.name}: ${e.id} is a track mineral and needs a drive track (it never grows without one)`);
       if (def.growth === 'crystal' && e.habit !== undefined && !(e.habit >= 0 && e.habit < def.habits.length)) bad.push(`${s.name}: ${e.id} habit ${e.habit} outside its ${def.habits.length} habits`);
     }
     if (known && groups(entries, table).length > MINERAL_SLOTS) bad.push(`${s.name}: more than ${MINERAL_SLOTS} active minerals (silica layers share one slot)`);
@@ -450,7 +452,7 @@ export function packSlots(dv: DataView, offset: number, slots: MineralSlot[]): v
 
 /** WGSL of the slot struct (`MSlot`) and its constants. The uniform U has a field `mn: array<MSlot, MN_SLOTS>` (simulation.ts). */
 export function slotStructWgsl(): string {
-  return `struct MSlot {\n${SLOT_FIELDS.map(([n, t]) => `  ${n}: ${t},`).join('\n')}\n};\nconst MN_SLOTS: u32 = ${MINERAL_SLOTS}u;\nconst MIN_NONE: u32 = ${MIN_NONE}u;\n`;
+  return `struct MSlot {\n${SLOT_FIELDS.map(([n, t]) => `  ${n}: ${t},`).join('\n')}\n};\nconst MN_SLOTS: u32 = ${MINERAL_SLOTS}u;\nconst MN_CHANNELS: u32 = ${2 * MINERAL_SLOTS}u;\nconst MIN_NONE: u32 = ${MIN_NONE}u;\n`;
 }
 
 const arr = (type: string, items: (string | number)[], suffix = '') => `array<${type}, ${items.length}>(${items.map((x) => `${x}${suffix}`).join(', ')})`;

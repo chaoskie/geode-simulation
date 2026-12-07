@@ -10,7 +10,7 @@ import type { SimGpuState } from '../sim/layout';
 import { materialWgsl } from '../sim/materials';
 import { readBuffer } from '../sim/simulation';
 import { OrbitController, defaultOrbit, orbitBasis, orbitFromView, viewBasis, type OrbitCamera, type ViewCamera } from './camera';
-import { halvesTransform, norm, type CutPlane, type CutStyle, type Halves, type Mat3 } from './cut';
+import { activeHalves, norm, type CutPlane, type CutStyle, type Halves, type Mat3 } from './cut';
 import { DistanceField, fieldRebuildDue } from './distanceField';
 import { DEFAULT_FIBROUS, LOOKS, type Look } from './look';
 import { CITRINE_SIGMA, PRASIOLITE_SIGMA, bleachShare, heatColour } from './heat';
@@ -374,9 +374,10 @@ export class Renderer {
   setHalves(h: Halves | null) { this.halvesFixed = h; }
 
   private halves(): Halves {
-    if (this.halvesFixed) return this.halvesFixed;
-    return halvesTransform(this.cut!.plane, this.cut!.open, 0.42 * this.state!.grid.sizeCm, 0.12, [0, 0, 1]);
+    return activeHalves(this.cut, this.halvesFixed, this.state!.grid.sizeCm)!;
   }
+  /** The half transforms the renderer draws with (fixed ones from an import, else the book opening); null for the whole geode or no state. */
+  getHalves(): Halves | null { return this.state ? activeHalves(this.cut, this.halvesFixed, this.state.grid.sizeCm) : null; }
 
   /** Levels (cm along world up) of the whole geode and of the two halves; null when the baked cell water is to be drawn. */
   private waterLevels(): { whole: number; a: number; b: number } | null {
