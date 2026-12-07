@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { cavityIsEnclosed, generateCavity, type CavitySpec } from '../src/sim/cavity';
+import { PRESETS, getPreset, validatePreset } from '../src/sim/presets';
+import { septarianBlocksCavity } from './cavityFixtures';
+
+const same = (a: Uint32Array, b: Uint32Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+describe('septarian preset', () => {
+  const p = getPreset('septarian');
+  it('is listed, validates, and runs fringe then wall calcite at body temperatures', () => {
+    expect(Object.keys(PRESETS)).toContain('septarian');
+    expect(validatePreset(p)).toEqual([]);
+    expect(p.stages.map((s) => s.phases[0])).toEqual(['calciteFringe', 'calcite']);
+    expect(p.stages[1].calciteSubstrate).toBe('wall');
+    for (const s of p.stages) for (const [, t] of s.temperatureC!.pts) { expect(t).toBeGreaterThanOrEqual(9); expect(t).toBeLessThanOrEqual(43); }
+  });
+  it('uses the fixture cavity', () => {
+    expect(p.cavity.cavity.crack).toEqual(septarianBlocksCavity.cavity.crack);
+  });
+});
+
+describe('block network (septarian preset)', { timeout: 60_000 }, () => {
+  const spec = septarianBlocksCavity;
+  const { blocks, ...noBlocks } = spec.cavity.crack!;
+  const without: CavitySpec = { ...spec, cavity: { ...spec.cavity, crack: noBlocks } };
+  it('is deterministic, enclosed, and opens more cavity than without blocks', () => {
+    expect(blocks).toBeDefined();
+    const a = generateCavity(spec, 64, 2), b = generateCavity(spec, 64, 2);
+    expect(same(a.cell, b.cell)).toBe(true);
+    expect(cavityIsEnclosed(a)).toBe(true);
+    expect(a.counts.cavity).toBeGreaterThan(generateCavity(without, 64, 2).counts.cavity);
+  });
+  it('keeps the crack fraction in the 10 to 20 % band on seeds 1 to 4 and varies with the seed', () => {
+    const fr = [1, 2, 3, 4].map((s) => {
+      const g = generateCavity(spec, 64, s);
+      return g.counts.cavity / (g.counts.cavity + g.counts.host);
+    });
+    for (const f of fr) { expect(f).toBeGreaterThan(0.1); expect(f).toBeLessThan(0.2); }
+    expect(new Set(fr.map((f) => f.toFixed(4))).size).toBeGreaterThan(1);
+  });
+});

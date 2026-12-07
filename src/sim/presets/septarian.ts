@@ -1,0 +1,75 @@
+// Septarian concretion (Jurassic British type, Hendry 2006, Pratt 2001, Paxton 2021): a ferroan calcite body cut by many thin
+// shrinkage septa into polygonal blocks around a wide central void; the septa are lined with brown fibrous calcite that closes the thin
+// outer ones, then yellow sparry calcite grows on the walls and leaves an open void in the centre on some seeds.
+// Values follow docs/research/presets.md section 8. "sim choice" = no source gives a number. The body cementation and the rupture are
+// pre-history: the crack generator writes the cracked body at t = 0 (docs/sim-model.md, "Crack cavity").
+
+import { flat, stage, type Preset } from './types';
+
+const DUR = 'presets.md section 8 (relative duration, sim choice)';
+const COOL = 'Paxton2021 (9 to 19 °C for the body and early cements)';
+
+export const septarian: Preset = {
+  id: 'septarian',
+  label: 'Septarian',
+  description: 'Grey ferroan calcite concretion cut into polygonal blocks by thin septa: brown fibrous calcite on the walls, then yellow calcite spar around a wide central void.',
+  provisional: true,
+  end: 'drain',
+  params: {
+    yearsPerStep: 1000,
+    calciteNucleation: 0.02, // sparse spar points on the fringe (sim choice)
+    calciteSpacingCm: 0.5,
+  },
+  cavity: {
+    boxCm: 20,
+    nodule: { radiiCm: [8, 8, 8], bumpAmp: 0.03, bumpFreq: 2 },
+    cavity: {
+      shape: 'crack',
+      radiiCm: [6.8, 6.8, 6.8],
+      noiseAmp: 0.04,
+      noiseFreq: 4,
+      crack: {
+        // many thin radial septa (16 sectors, 30 % of the boundaries open) plus a block network of 44 Voronoi cells (sim choices: ref-38
+        // shows tens of polygonal blocks), a wide polygonal centre, two partial shells
+        partition: { random: 16 },
+        widthCm: 0.7,
+        taperExp: 1,
+        reachFrac: 0.96,
+        coreRadiusCm: 2.4,
+        coreFaceCm: 3.1,
+        openFrac: 0.3,
+        jitter: 0.35,
+        blocks: { count: 44, widthCm: 0.8, taperExp: 0.5 },
+        shells: [
+          { radiusFrac: 0.5, widthCm: 0.5 },
+          { radiusFrac: 0.68, widthCm: 0.4 },
+        ],
+        ribAmp: 0.3,
+        ribW: 0.8,
+      },
+    },
+  },
+  stages: [
+    stage({
+      name: 'fibrous fringe',
+      durationYears: 45_000,
+      durationSrc: DUR,
+      phases: ['calciteFringe'],
+      temperatureC: flat(15, COOL),
+      silicaPpm: flat(0, 'none (carbonate stage)'),
+      calcite: flat(0.5, 'Hendry2006 (brown fibrous calcite fringe), sim choice drive'),
+      fePpm: flat(20, 'Hendry2006 (ferroan, brown), sim choice'),
+    }),
+    stage({
+      name: 'calcite spar',
+      durationYears: 150_000,
+      durationSrc: DUR,
+      phases: ['calcite'],
+      calciteSubstrate: 'wall',
+      calciteHabit: 'scalenohedron',
+      temperatureC: flat(15, COOL + '; the spar sits at the body temperature because at 30 °C the spar closes the centre on every seed (sim choice, Paxton2021 gives up to 43 °C)'),
+      silicaPpm: flat(0, 'none (carbonate stage)'),
+      calcite: flat(0.5, 'Hendry2006 (yellow ferroan sparry calcite), sim choice drive'),
+    }),
+  ],
+};

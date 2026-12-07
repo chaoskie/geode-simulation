@@ -19,6 +19,8 @@
     "interiorAgateShare": "stageShare of the interior stage minus quartzShare: the blue-grey chalcedony interior",
     "bubblePercent": "gas share of the remaining void in percent (100 when drained)",
     "enhydro": "1 when the run ends as an enhydro (sealed with water), else 0",
+    "fringeCm": "median brown fibrous calcite (lining) length along rays",
+    "crackFraction": "cavity volume / nodule volume (initial crack network, unchanged by infill)",
     "coreLobes": "mean star lobe count over three orthogonal central cuts of the final grid (src/sim/starMetrics.ts)"
   },
   "presets": {
@@ -70,6 +72,12 @@
       { "metric": "stageShare.0", "range": [0.02, 0.3], "weight": 0.5, "source": "Staples1965 (opal first, then chalcedony, then quartz: the opal rim is deposited and is thin)" },
       { "metric": "stageShare.1", "range": [0.3, 0.95], "weight": 0.5, "source": "Staples1965 (banded chalcedony is the bulk of the infill); photo:ref-26", "photo": true },
       { "metric": "stageShare.2", "range": [0.1, 0.45], "weight": 0.5, "source": "Staples1965 (euhedral quartz in any remaining void); photo:ref-26 (estimated: the drusy quartz centre about a third of the radius)", "photo": true }
+    ],
+    "septarian": [
+      { "metric": "crackFraction", "range": [0.1, 0.2], "weight": 1, "source": "Hendry2006 (up to 43 % volume reduction at rupture, presets.md section 8 machine table); sim default 10 to 20 % of the nodule, a cut of photo:ref-38 shows about the same area share for the septa and the centre", "photo": true },
+      { "metric": "fringeCm", "range": [0.1, 0.5], "weight": 1, "source": "presets.md section 8 visual signature (brown fibrous layer 1 to 5 mm, sim choice); Hendry2006 (fibrous calcite fringe)" },
+      { "metric": "calciteFraction", "range": [0.25, 0.6], "weight": 1, "source": "Hendry2006 (yellow sparry calcite after the fringe); photo:ref-38, photo:ref-32 (estimated: spar fills the centre and the wide septa)", "photo": true },
+      { "metric": "voidShare", "range": [0, 0.45], "weight": 0.5, "source": "Hendry2006 and presets.md section 8 (sometimes a central void with terminations): an open centre on some seeds, so 0 is allowed; upper bound by photo:ref-38 (estimated)", "photo": true }
     ]
   }
 }

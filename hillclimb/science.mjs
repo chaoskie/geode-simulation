@@ -73,6 +73,7 @@ export function derive(r) {
     sizeSpread: m.crystalSizeSpread,
     survivorRatio: m.crystalsNucleated ? m.crystalsSurviving / m.crystalsNucleated : 0,
     shellFalloff: falloff,
+    fringeCm: pr.cm.lining ?? 0,
     calciteFraction: (m.volumesCm3.Calcite ?? 0) / m.cavityVolumeCm3,
     quartzShare: pr.share.quartz,
     interiorAgateShare: Math.max(0, (pr.stageShare[3] ?? 0) - pr.share.quartz),

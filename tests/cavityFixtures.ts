@@ -72,3 +72,32 @@ export const septarianCavity: CavitySpec = {
     },
   },
 };
+
+/** The septarian preset cavity (src/sim/presets/septarian.ts): thin radial septa, a Voronoi block network, a wide polygonal centre, partial shells. */
+export const septarianBlocksCavity: CavitySpec = {
+  boxCm: 20,
+  nodule: { radiiCm: [8, 8, 8], bumpAmp: 0.03, bumpFreq: 2 },
+  cavity: {
+    shape: 'crack',
+    radiiCm: [6.8, 6.8, 6.8],
+    noiseAmp: 0.04,
+    noiseFreq: 4,
+    crack: {
+      partition: { random: 16 },
+      widthCm: 0.7,
+      taperExp: 1,
+      reachFrac: 0.96,
+      coreRadiusCm: 2.4,
+      coreFaceCm: 3.1,
+      openFrac: 0.3,
+      jitter: 0.35,
+      blocks: { count: 44, widthCm: 0.8, taperExp: 0.5 },
+      shells: [
+        { radiusFrac: 0.5, widthCm: 0.5 },
+        { radiusFrac: 0.68, widthCm: 0.4 },
+      ],
+      ribAmp: 0.3,
+      ribW: 0.8,
+    },
+  },
+};
