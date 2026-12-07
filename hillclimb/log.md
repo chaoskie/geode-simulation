@@ -676,3 +676,12 @@ Scores, `--eval --seeds 1,2,3,4` (seed 1 / 2 / 3 / 4): parana-amethyst 0.0011 / 
 What this does to earlier conclusions: the round 4 rejection of the chalcedony stage x1.3 and x1.69 stands (voidFraction and sizeSpread worse), and its gain on the score no longer exists, because the cliff that paid for it is gone.
 
 Hashes (seed 1, n = 128), unchanged by this round: parana cbf2dc6d, moroccan b609edd2, quartz 321505ee, enhydro c615a30d, keokuk a437ab47, celestine 1f9aceac, thunderegg 5607adf9, septarian 96143c5f. The last two differ from the table at the end of round 4, which repeats the values from before the septarian and thunderegg stage changes of the look round (see the hashes line of that round); the current values are the ones above and are the same with and without this round's change.
+
+### Unseen seeds 5 to 8 (genius check, 2026-12-07)
+
+`node hillclimb/science.mjs --eval --seeds 5,6,7,8 --state baseline` after the science harness change. Most presets stay at or near 0 on seeds the climbs never saw: quartz-geode (except seed 6), enhydro-agate, keokuk, celestine and septarian 0 on all four; parana-amethyst 0.0012 / 0 / 0 / 0 (voidFraction 0.197 on seed 5).
+
+Misses worth a look:
+- thunderegg seed 5: no quartz centre at all (`stageShare.3` 0, score 0.026); seed 8 quartz share 0.06; seed 6 coreLobes 3.33 (score 0.012). The quartz centre is fragile since the white chalcedony stage (preset details round) takes silica before it.
+- quartz-geode seed 6: the new `shellFalloff` reads exactly 0 (score 0.0023), probably a degenerate fit (too few shells or one dense shell); check `crystalDensitySlope` on that seed.
+- moroccan-agate: interiorAgateShare 0.144 to 0.149 against 0.15 on three seeds, celadoniteCm half a cell on seed 6, voidShare 0.089 on seed 7. Small.
