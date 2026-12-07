@@ -78,7 +78,7 @@ Model hooks: `Stage.depthM?` track (then `temperatureC` optional); `Composition`
 - High-temperature kinetics hit the 0.5 cell per step cap unless `yearsPerStep` drops to 5 to 20; the supply limit does not scale with T.
 - Nucleation densities are per cell, calibrated at n = 128; a smaller box needs preset overrides, or an opt-in per-area normalisation.
 - The amorphous silica change (issue 34) moved the Moroccan agate (stages at 90 and 80 °C), not Parana (its 86 °C pulse is quartz only).
-- Lattice constants, axis settings, calcite rate laws and celestine and barite solubility trends are from memory until the research step (#33) verifies them.
+- Lattice constants and axis settings are verified (docs/research/pressure-temperature.md, Handbook of Mineralogy and Miyake et al. 1978; celestine cell also checked for #48). Still from memory or a 1983 database only: calcite rate laws and activation energy, and celestine and barite solubility trends.
 
 ## Decisions taken as defaults (open to the maintainer, issue #51)
 
