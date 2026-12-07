@@ -106,7 +106,8 @@ try {
       console.log('depth: readout after regrow, stage 2 pinned =', JSON.stringify(await pt()));
       await shot('depth-pt');
     }
-    await page.getByRole('button', { name: 'Grow to the end' }).click();
+    // a short preset can already be grown after the grow-seconds wait: then there is nothing to click
+    if ((await phase()) === 'growing') await page.getByRole('button', { name: 'Grow to the end' }).click({ timeout: 5000 }).catch(() => {});
     await until('grown');
     await shot('plane');
 
@@ -133,6 +134,8 @@ try {
     await until('opened', 60_000);
     if (flow.includes('tilt')) { await wait(300); await shot('opened-early'); await wait(4500); await shot('opened-drained'); }
     await shot('opened');
+    // the "What you see" text, so a preset's wording can be checked against what it grew
+    console.log(`[${tag}] info (${preset}):\n` + (await page.locator('.zones').first().evaluate((el) => [...el.querySelectorAll('li')].map((li) => `  ${li.querySelector('h3').textContent}: ${li.querySelector('p').textContent}`).join('\n'))));
     if (flow.includes('close')) {
       await page.getByRole('button', { name: 'Close it again' }).click();
       await until('grown', 20_000);
