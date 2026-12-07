@@ -536,7 +536,7 @@ Not done: the dark druse of ref-12 (hematite-dusted quartz is not modelled, the 
 | moroccan-agate | b609edd2 (larger lens, broad band packets, dark and pink bands, Moroccan look round) |
 | quartz-geode | 321505ee |
 | enhydro-agate | c615a30d |
-| thunderegg | 5607adf9 (dark wall band, white chalcedony stage, preset details round; was b35c6946) |
+| thunderegg | 2a3f7794 (banded stage 30 kyr, white stage 2.6 kyr, robust seeds round; was 5607adf9) |
 | septarian | 96143c5f (white then yellow spar, shorter spar, preset details round; was 08e5dfda) |
 | septarian-check (hidden) | 44f1bd2d |
 | keokuk | a437ab47 (late pyrite and dolomite stages) |
@@ -685,3 +685,28 @@ Misses worth a look:
 - thunderegg seed 5: no quartz centre at all (`stageShare.3` 0, score 0.026); seed 8 quartz share 0.06; seed 6 coreLobes 3.33 (score 0.012). The quartz centre is fragile since the white chalcedony stage (preset details round) takes silica before it.
 - quartz-geode seed 6: the new `shellFalloff` reads exactly 0 (score 0.0023), probably a degenerate fit (too few shells or one dense shell); check `crystalDensitySlope` on that seed.
 - moroccan-agate: interiorAgateShare 0.144 to 0.149 against 0.15 on three seeds, celadoniteCm half a cell on seed 6, voidShare 0.089 on seed 7. Small.
+
+### Robust seeds (thunderegg quartz centre, shellFalloff on degenerate fits, 2026-12-07)
+
+Preset stage durations (`src/sim/presets/thunderegg.ts`) and `crystalDensitySlope` (`science.mjs`, `tests/science.test.ts`) only. No kernel, `params.ts`, level-band or look change.
+
+**Thunderegg cause.** The quartz centre is the void left after the chalcedony stages, and the quartz stage (silica 380) fills all of it (changing its duration from 4500 to 3000 or 2000 yr moved stageShare.3 by under 0.01), so its share is what the banded and white stages leave. The banded stage's share varies a lot over seeds (stageShare.1 0.33 to 0.75 at 33 kyr) and the stage is pulsed, so past about 29.6 kyr it deposits little more on a seed (stageShare.1 identical at 29.6, 30, 30.5, 31.5 kyr), whereas 33 kyr is on the next pulse and fills the void of seeds 5 and 8 completely or nearly so. The white stage deposits about the same on every seed. A shorter banded stage alone moved the failure to the other end (29 kyr: seed 6 quartz 0.478, over 0.45); a longer white stage alone closed seed 5 again (white 3 kyr: seed 5 0.05). Both together: banded 33 -> 30 kyr, white 1.5 -> 2.6 kyr; the quartz stage, supply and level-band settings are unchanged.
+
+`--eval --seeds 1..8`, thunderegg, before -> after:
+
+| seed | score | stageShare.1 | stageShare.2 (white) | stageShare.3 (quartz) | coreLobes |
+|---|---|---|---|---|---|
+| 1 | 0 -> 0 | 0.550 -> 0.441 | 0.103 -> 0.110 | 0.216 -> 0.335 | 4.33 -> 4.33 |
+| 2 | 0.0059 -> 0 | 0.626 -> 0.495 | 0.120 -> 0.106 | 0.077 -> 0.275 | 4.33 -> 4.33 |
+| 3 | 0 -> 0 | 0.569 -> 0.433 | 0.096 -> 0.109 | 0.201 -> 0.337 | 4.67 -> 4.67 |
+| 4 | 0 -> 0 | 0.556 -> 0.431 | 0.096 -> 0.111 | 0.220 -> 0.355 | 4.67 -> 4.67 |
+| 5 | 0.0260 -> 0 | 0.746 -> 0.567 | 0.132 -> 0.109 | 0 -> 0.147 | 4.67 -> 4.67 |
+| 6 | 0.0121 -> 0.0121 | 0.423 -> 0.331 | 0.096 -> 0.102 | 0.377 -> 0.449 | 3.33 -> 3.33 |
+| 7 | 0 -> 0 | 0.526 -> 0.399 | 0.098 -> 0.105 | 0.288 -> 0.409 | 4.67 -> 4.67 |
+| 8 | 0.0104 -> 0 | 0.652 -> 0.495 | 0.123 -> 0.109 | 0.060 -> 0.264 | 4.67 -> 4.67 |
+
+Quartz share is 0.147 to 0.449 on all eight seeds (target 0.1 to 0.45), white 0.10 to 0.11 (target 0.01 to 0.15), voidShare 0, agate share and opal unchanged in range. The one remaining miss is seed 6 coreLobes 3.33 (target 3.5 to 6), a property of the crack geometry that the stage durations do not change (it was 3.33 before). The margins are thin at both ends (seed 6 0.449 against 0.45, seed 5 0.147 against 0.1): the spread of stageShare.1 over seeds is intrinsic to the preset, the change centres it. Look render (`look.mjs --preset thunderegg`, ref-26 face / ref-30 saw): DIST 0.2806 -> 0.2782 (face 0.207 -> 0.202, saw 0.354 -> 0.354); flat water-level bands, white band and a drusy centre are visible. Section images: `hillclimb/runs/science/thunderegg-current-s5-final.png` (local).
+
+**quartz-geode seed 6 cause.** The fit was not degenerate in size (22 shells with crystals): the densest shell by density was the innermost one (0.125 cm, 2 crystals on 32 cells, density 0.0625, against 0.0555 at the true druse base at 4.875 cm). The fit then started at the centre with nothing inward of it, fewer than 3 points, and the function returned 0. Fix: the base is the densest shell among shells with at least 5 crystals (a Poisson count of 2 is not a density), and every case with nothing to fit (no thickness, under 3 shells, no shell with 5 crystals, under 3 points from the base inward, all at one depth) now returns null; `derive` passes it on, `scorePreset` leaves a missing metric out of the score (shown as `missing`), and the mean over seeds skips it. Target unchanged. Result: quartz-geode seed 6 shellFalloff 0 -> 1.639 (score 0.0023 -> 0); every other value on seeds 1 to 8 of parana-amethyst, quartz-geode and keokuk is identical to before. Tests: degenerate cases give null, and a tiny dense centre shell does not zero the slope. A profile whose density rises to the innermost shell used to give a value below 0.05 or 0, now null.
+
+Hashes (seed 1, n = 128): thunderegg 5607adf9 -> 2a3f7794; parana cbf2dc6d, moroccan b609edd2, quartz 321505ee, enhydro c615a30d, keokuk a437ab47, celestine 1f9aceac, septarian 96143c5f unchanged.
