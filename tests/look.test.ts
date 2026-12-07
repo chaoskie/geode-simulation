@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOOKS } from '../src/render/look';
-import { UNIFORM_VEC4S, sceneWgsl } from '../src/render/sceneShader';
+import { MAX_OPTICS_MINERALS, UNIFORM_VEC4S, sceneWgsl } from '../src/render/sceneShader';
+import { MINERALS, OPTICS_MODELS } from '../src/sim/minerals';
 
 describe('looks', () => {
   it('every look defines every knob', () => {
@@ -50,7 +51,27 @@ describe('scene shader', () => {
     const src = sceneWgsl();
     const start = src.indexOf('struct Uniforms {');
     const block = src.slice(start, src.indexOf('\n}', start));
-    const count = (block.match(/vec4f/g) ?? []).length;
+    const arrays = [...block.matchAll(/array<vec4f, (\d+)>/g)].reduce((n, m) => n + Number(m[1]), 0);
+    const count = (block.replace(/array<vec4f, \d+>/g, '').match(/vec4f/g) ?? []).length + arrays;
     expect(count).toBe(UNIFORM_VEC4S);
+  });
+});
+
+describe('optics table', () => {
+  it('is read by the scene shader through the mineral of the shape and keeps no quartz or calcite constant in the crystal paths', () => {
+    const src = sceneWgsl();
+    expect(src).toContain('fn crModel(');
+    expect(src).toContain('OPT_OPAQUE_METAL');
+    expect(src).toMatch(/fn crIor\(kind: u32\) -> f32 \{ return optA\(kind\)\.x; \}/);
+    expect(src).not.toContain('U.calcB.x');
+    expect(src).not.toContain('NQ.y');
+  });
+  it('names the models in the order of OPTICS_MODELS', () => {
+    const src = sceneWgsl();
+    OPTICS_MODELS.forEach((m, i) => expect(src).toContain(`const OPT_${m.toUpperCase().replace(/-/g, '_')}: u32 = ${i}u;`));
+  });
+  it('refuses a mineral table longer than the optics array', () => {
+    const many = Array.from({ length: MAX_OPTICS_MINERALS + 1 }, (_, i) => ({ ...MINERALS[0], id: `m${i}` }));
+    expect(() => sceneWgsl(many)).toThrow();
   });
 });
