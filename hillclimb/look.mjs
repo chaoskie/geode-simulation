@@ -2,7 +2,16 @@
 // crops render and targets consistently and scores them with the features of imageFeatures.js (same as compare.mjs).
 //
 //   node hillclimb/look.mjs [--photos DIR] [--preset parana-amethyst,moroccan-agate,quartz-geode] [--tag name]
-//                           [--score-only] [--port 5241] [--json]
+//                           [--score-only] [--port 5241] [--json] [--legacy] [--look-set JSON] [--stage-set JSON]
+//
+// Scoring compares only the specimen: photos through their polygon mask (hillclimb/masks/<ref>.json, every photo used
+// below needs one), renders through the flat background (everything connected to the image border and as dark as it).
+// --legacy scores the whole image the old way (no masks), for comparison with older tables in log-look.md.
+// --look-set '{"septarian":{"calciteMilk":0.6}}' overrides look knobs of the page's LOOKS table before rendering (numbers,
+// arrays and one level of nested objects such as fibrous), to try a variant without editing src/.
+// --stage-set '{"septarian":{"0":{"fePpm":[40,110]}}}' replaces the track of a stage of a preset (stage index, track name, from and to
+// of a linear ramp), re-runs the simulation with it and then renders; the preset object is patched in the page only.
+// Overlays of every compared pair (crop, mask outside tinted magenta) go to <tag>/overlays/ for checking the masks by eye.
 //
 // Renders go to hillclimb/runs/look/<tag>/ (gitignored); the score table is printed and written to scores.json there.
 // The photos are local only (reference/photos/ is gitignored); pass --photos when they live elsewhere.
@@ -20,6 +29,10 @@ const photos = opt('photos', join(root, 'reference', 'photos'));
 const tag = opt('tag', 'latest');
 const outDir = join(root, 'hillclimb', 'runs', 'look', tag);
 const scoreOnly = args.includes('--score-only');
+const legacy = args.includes('--legacy');
+const lookSet = JSON.parse(opt('look-set', '{}'));
+const stageSet = JSON.parse(opt('stage-set', '{}'));
+const masksDir = join(root, 'hillclimb', 'masks');
 const PORT = Number(opt('port', 5241));
 const SEED = 1;
 const [W, H] = [1200, 900];
@@ -93,7 +106,26 @@ async function render() {
       await page.goto(`${url}/?auto=1&preset=${preset}&seed=${SEED}&offscreen=1&scale=1`);
       await page.waitForFunction(() => window.__geode, null, { timeout: 20 * 60_000 });
       await page.evaluate(() => window.__geode.ready);
-      info[preset] = { simSeconds: (Date.now() - t0) / 1000, crystals: await page.evaluate(() => window.__geode.crystalStats()) };
+      if (stageSet[preset]) {
+        await page.evaluate(async ({ preset, set }) => {
+          const { getPreset } = await import('/src/sim/presets/index.ts');
+          const p = getPreset(preset);
+          for (const [idx, tracks] of Object.entries(set)) for (const [track, [from, to]] of Object.entries(tracks)) p.stages[Number(idx)][track] = { pts: [[0, from], [1, to]], src: 'look.mjs --stage-set' };
+          await window.__geode.load(preset, 1);
+          await window.__geode.runToEnd();
+        }, { preset, set: stageSet[preset] });
+      }
+      if (Object.keys(lookSet).length) {
+        // the renderer holds the objects of the LOOKS table of this module instance, so patching them in place is enough
+        await page.evaluate(async (set) => {
+          const { LOOKS } = await import('/src/render/look.ts');
+          for (const [name, knobs] of Object.entries(set)) {
+            if (!LOOKS[name]) throw new Error(`no look ${name}`);
+            for (const [k, v] of Object.entries(knobs)) LOOKS[name][k] = v && typeof v === 'object' && !Array.isArray(v) ? { ...LOOKS[name][k], ...v } : v;
+          }
+        }, lookSet);
+      }
+      info[preset] = { stageSet: stageSet[preset], simSeconds: (Date.now() - t0) / 1000, crystals: await page.evaluate(() => window.__geode.crystalStats()) };
       const views = [...new Set(TARGETS[preset].map((t) => t[0]))];
       for (const view of views) {
         const v = VIEWS[view];
@@ -114,6 +146,12 @@ async function render() {
 
 const toDataUrl = (f) => `data:image/${extname(f).slice(1).replace('jpg', 'jpeg')};base64,${readFileSync(f).toString('base64')}`;
 
+function photoMask(photo) {
+  const f = join(masksDir, `${photo.replace(/\.[^.]+$/, '')}.json`);
+  if (!existsSync(f)) throw new Error(`no mask for ${photo}: expected ${f} (see hillclimb/README.md, Specimen masks), or pass --legacy`);
+  return JSON.parse(readFileSync(f, 'utf8'));
+}
+
 async function score() {
   const pairs = [];
   for (const preset of presets) for (const [view, rc, photo, pc, w] of TARGETS[preset]) {
@@ -121,22 +159,30 @@ async function score() {
     if (!existsSync(file)) throw new Error(`missing render ${file}`);
     // a half of the halves view is located from the render itself (left or right of the image centre)
     const rcrop = rc === 'left' ? [0, 0, 0.5, 1] : rc === 'right' ? [0.5, 0, 1, 1] : rc ?? undefined;
-    pairs.push({ preset, view, photo, w, a: { url: toDataUrl(join(photos, photo)), crop: pc ?? undefined }, b: { url: toDataUrl(file), crop: rcrop } });
+    const a = { url: toDataUrl(join(photos, photo)), crop: pc ?? undefined };
+    const b = { url: toDataUrl(file), crop: rcrop };
+    if (!legacy) { a.mask = photoMask(photo); b.auto = 'flood'; }
+    pairs.push({ preset, view, photo, w, a, b, tag: `${preset}-${view}-${photo.replace(/\.[^.]+$/, '')}${rc === 'left' || rc === 'right' ? '-' + rc : ''}` });
   }
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage();
     await page.addScriptTag({ content: readFileSync(new URL('./imageFeatures.js', import.meta.url), 'utf8') });
-    const res = await page.evaluate(async (pairs) => {
+    const res = await page.evaluate(async ({ pairs, debug }) => {
       const out = [];
       for (const p of pairs) {
-        const fa = await geodeFeatures(p.a.url, { crop: p.a.crop });
-        const fb = await geodeFeatures(p.b.url, { crop: p.b.crop });
-        out.push(geodeDistance(fa, fb));
+        const fa = await geodeFeatures(p.a.url, { ...p.a, debug });
+        const fb = await geodeFeatures(p.b.url, { ...p.b, debug });
+        out.push({ ...geodeDistance(fa, fb), coverage: [fa.coverage, fb.coverage], pngs: [fa.debugPng, fb.debugPng] });
       }
       return out;
-    }, pairs.map(({ a, b }) => ({ a, b })));
-    return pairs.map((p, i) => ({ preset: p.preset, view: p.view, photo: p.photo, w: p.w, ...res[i] }));
+    }, { pairs: pairs.map(({ a, b }) => ({ a, b })), debug: !legacy });
+    const ovDir = join(outDir, 'overlays');
+    if (!legacy) {
+      mkdirSync(ovDir, { recursive: true });
+      pairs.forEach((p, i) => res[i].pngs.forEach((png, k) => writeFileSync(join(ovDir, `${p.tag}-${k ? 'render' : 'photo'}.png`), Buffer.from(png.split(',')[1], 'base64'))));
+    }
+    return pairs.map((p, i) => ({ preset: p.preset, view: p.view, photo: p.photo, w: p.w, coverage: res[i].coverage, total: res[i].total, terms: res[i].terms }));
   } finally { await browser.close(); }
 }
 
@@ -145,7 +191,7 @@ const rows = await score();
 const perPreset = {};
 for (const r of rows) { const a = (perPreset[r.preset] ??= { sum: 0, w: 0 }); a.sum += r.total * r.w; a.w += r.w; }
 const summary = Object.fromEntries(Object.entries(perPreset).map(([k, v]) => [k, v.sum / v.w]));
-for (const r of rows) console.log(`${r.preset.padEnd(16)} ${r.view.padEnd(7)} ${r.photo} ${r.total.toFixed(3)}  ${Object.entries(r.terms).map(([k, v]) => `${k}=${v.toFixed(2)}`).join(' ')}`);
+for (const r of rows) console.log(`${r.preset.padEnd(16)} ${r.view.padEnd(7)} ${r.photo} ${r.total.toFixed(3)}  ${legacy ? '' : `cov ${r.coverage.map((c) => c.toFixed(2)).join('/')}  `}${Object.entries(r.terms).map(([k, v]) => `${k}=${v.toFixed(2)}`).join(' ')}`);
 for (const [k, v] of Object.entries(summary)) console.log(`DIST ${k} ${v.toFixed(4)}`);
-writeFileSync(join(outDir, 'scores.json'), JSON.stringify({ tag, seed: SEED, summary, rows, info }, null, 2));
+writeFileSync(join(outDir, legacy ? 'scores-legacy.json' : 'scores.json'), JSON.stringify({ tag, seed: SEED, scoring: legacy ? 'legacy' : 'masked', lookSet, summary, rows, info }, null, 2));
 if (args.includes('--json')) console.log(JSON.stringify(summary));
