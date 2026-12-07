@@ -66,3 +66,11 @@ Targets in `targets.json` estimated from reference photos are marked `"photo": t
 Runs (`runs/`) are local and gitignored; `log.md` keeps the history of every accepted and rejected step.
 
 `derive()` also returns `coreLobes` (mean star lobe count over three orthogonal central cuts of the final grid) and `crackFraction` (cavity volume over nodule volume). They come from `src/sim/starMetrics.ts` through `CheckResult.star` and can be used as target metrics in `targets.json`; no preset targets them yet. Definitions in `docs/sim-model.md`.
+
+### Which presets a trial re-runs
+
+A global parameter step only re-runs the presets it can change; the others keep their cached score. The set is derived from the data (`affectedPresets` in `science.mjs`): a parameter that a mineral of `src/sim/minerals.ts` reads (any `...Param` field of the table, or `bandAbove`) only matters for presets with that mineral in a stage (phases plus `minerals` entries), a parameter whose label says "in a stage with <option>" only for presets with a stage that sets it, and every other parameter for all presets; a preset that overrides the parameter is left out. `node hillclimb/science.mjs --dump-dims` lists every dimension with its `affects`; `--trial <dimension> [--all]` times one trial on those presets (or on all, to compare) and writes nothing. A new mineral or stage option is picked up without editing the script, as long as its parameters are named in the table the same way.
+
+### shellFalloff
+
+`shellFalloff` is the slope of the crystal density through the druse in e-folds per druse thickness (`crystalDensitySlope`): weighted fit of ln(distinct crystals per non-rock cell) against depth in 0.25 cm shells, from the densest shell inward, depth divided by the median crystal length along rays. It replaced a ratio of two 1 cm shells that flipped when the druse base crossed a shell edge; the reasoning, the smoothness check and the target are in `log.md`, science round 5.

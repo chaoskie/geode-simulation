@@ -205,21 +205,30 @@ function zoomPanel(s: Snapshot, size = 56, scale = 8): string {
   return cv.toDataURL('image/png');
 }
 
-/** Distinct crystals that have a cell in each spherical shell (bins of 1 cm around the cavity centre). */
-function shellCrystalCounts(s: Snapshot, cellCm: number): { rCm: number; crystals: number }[] {
+/** One spherical shell around the cavity centre: distinct crystals with a cell in it, and its cells that are not rock
+ * (cavity, fill and rind; the part of the shell's area that lies inside the nodule). */
+export interface Shell { rCm: number; crystals: number; cells: number }
+
+/** Distinct crystals per spherical shell (bins of binCm around the cavity centre). Shell 1 cm wide: shellFalloff of
+ * earlier rounds; 0.25 cm: input of the depth fit in hillclimb/science.mjs (crystalDensitySlope). */
+function shellCrystalCounts(s: Snapshot, cellCm: number, binCm: number): Shell[] {
   const { n } = s;
-  const bins: Set<number>[] = [];
+  const sets: Set<number>[] = [];
+  const open: number[] = [];
   for (let z = 0; z < n; z++)
     for (let y = 0; y < n; y++)
       for (let x = 0; x < n; x++) {
         const c = s.cell[x + n * (y + n * z)];
-        const id = c >>> CELL_CRYSTAL_SHIFT;
-        if (!id) continue;
         const r = Math.hypot(x + 0.5 - s.centre[0], y + 0.5 - s.centre[1], z + 0.5 - s.centre[2]) * cellCm;
-        const b = Math.floor(r);
-        (bins[b] ??= new Set()).add(id);
+        const b = Math.floor(r / binCm);
+        const m = c & 0xff;
+        if (!isRockMat(m) && !isOutsideMat(m)) open[b] = (open[b] ?? 0) + 1;
+        const id = c >>> CELL_CRYSTAL_SHIFT;
+        if (id) (sets[b] ??= new Set()).add(id);
       }
-  return bins.map((set, b) => ({ rCm: b + 0.5, crystals: set ? set.size : 0 })).filter((e) => e.crystals > 0);
+  const out: Shell[] = [];
+  for (let b = 0; b < sets.length; b++) if (sets[b]?.size) out.push({ rCm: (b + 0.5) * binCm, crystals: sets[b].size, cells: open[b] ?? 0 });
+  return out;
 }
 
 /** Radial profile along rays from the cavity centre: per ray, the wall distance and the length of each material and of
@@ -394,7 +403,9 @@ export interface CheckResult {
   runMs: number;
   steps: number;
   msPerStep: number;
-  shells: { rCm: number; crystals: number }[];
+  shells: Shell[];
+  /** the same in 0.25 cm shells */
+  shellsFine: Shell[];
   profile: RadialProfile;
   stageLog: string[];
   /** FNV-1a hash of the final cell and born buffers, for determinism checks. */
@@ -474,7 +485,7 @@ async function main() {
     const result: CheckResult = {
       crystalStats: await crystalStats(sim, snap),
       preset: presetId, n, seed, metrics, star: starMetrics(snap.cell, n, snap.centre), runMs, steps: sim.totalSteps, msPerStep: runMs / sim.totalSteps,
-      shells: shellCrystalCounts(snap, sim.cellCm), profile: radialProfile(snap, sim.cellCm, stageEnds), stageLog, hash: fnv(snap), images,
+      shells: shellCrystalCounts(snap, sim.cellCm, 1), shellsFine: shellCrystalCounts(snap, sim.cellCm, 0.25), profile: radialProfile(snap, sim.cellCm, stageEnds), stageLog, hash: fnv(snap), images,
     };
     say(`star: coreLobes ${result.star.coreLobes.toFixed(2)} (cuts x/y/z ${result.star.lobesPerCut.join('/')}), crackFraction ${result.star.crackFraction.toFixed(4)}`);
     say(JSON.stringify({ ...result, images: Object.keys(images) }, null, 1));
