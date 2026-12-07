@@ -427,3 +427,7 @@ Open for the septarian look (not done here): the host colour (neutral grey again
 | septarian | 0.3428 | 0.3796 |
 
 Compare later look rounds against the new column; `node hillclimb/look.mjs --old-metric` keeps the old one. Images: `hillclimb/runs/look/baseline-local`, `lilac-before`, `lilac-after`, `th-r1`, `th-r2`, `sept-yellow`, `sept-warmhost` (local, gitignored).
+
+## Cycles baseline with the local colour terms (2026-12-07)
+
+`scripts/cycles-check.mjs` calls `compare.mjs`, which now includes the palette and local terms (issue 19). The same frames (byte-identical to the previous baseline, checked after the optics table, issue 47) score parana 0.1834 and moroccan 0.0769 (masked, local terms) against 0.1507 and 0.0625 (masked, old weights; `compare.mjs --old-metric`) and 0.124 and 0.065 (`--legacy`). Compare later Cycles rounds against 0.1834 / 0.0769.
