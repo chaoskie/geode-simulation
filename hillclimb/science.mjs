@@ -50,16 +50,37 @@ const RENDER_ONLY = new Set(['irradiationDose', 'feScale', 'alScale']);
 
 // ---------- metrics and score ----------
 
+/**
+ * Slope of the crystal density with depth through the druse, in e-folds per druse thickness (positive = fewer crystals
+ * further in, "fewer and larger crystals inward", formation.md section 4).
+ *
+ * `shells`: distinct crystals and non-rock cells per 0.25 cm shell around the cavity centre (check.ts shellsFine).
+ * `thicknessCm`: the druse's own thickness, the median crystal length along rays (profile.cm.crystal).
+ * Density per shell = crystals / cells (crystal sections per unit of the shell area that lies inside the nodule, up to a
+ * constant). The fit starts at the densest shell (the base of the druse, below the chalcedony rind), runs inward over
+ * every shell with a crystal, and weights each shell by its crystal count (the variance of ln of a count is 1/count), so
+ * the thin tail of a few tall crystals cannot move it. Depth is (r_peak - r) / thickness. The old definition divided the
+ * counts of two 1 cm shells and flipped from 0.8 to 0.13 whenever the druse base crossed a shell edge (log.md, science round 5).
+ */
+export function crystalDensitySlope(shells, thicknessCm) {
+  if (!(thicknessCm > 0)) return 0;
+  const rows = shells.filter((s) => s.crystals > 0 && s.cells > 0).map((s) => ({ r: s.rCm, rho: s.crystals / s.cells, w: s.crystals }));
+  if (rows.length < 3) return 0;
+  const peak = rows.reduce((a, b) => (b.rho > a.rho ? b : a));
+  const pts = rows.filter((q) => q.r <= peak.r).map((q) => ({ x: (peak.r - q.r) / thicknessCm, y: Math.log(q.rho), w: q.w }));
+  if (pts.length < 3) return 0;
+  let sw = 0, sx = 0, sy = 0;
+  for (const q of pts) { sw += q.w; sx += q.w * q.x; sy += q.w * q.y; }
+  const mx = sx / sw, my = sy / sw;
+  let sxx = 0, sxy = 0;
+  for (const q of pts) { sxx += q.w * (q.x - mx) ** 2; sxy += q.w * (q.x - mx) * (q.y - my); }
+  return sxx > 0 ? -sxy / sxx : 0;
+}
+
 export function derive(r) {
   const m = r.metrics;
   const pr = r.profile;
-  const shells = [...r.shells].sort((a, b) => a.rCm - b.rCm);
-  let falloff = 0;
-  if (shells.length) {
-    const peak = shells.reduce((a, b) => (b.crystals > a.crystals ? b : a));
-    const inner = shells.find((s) => Math.abs(s.rCm - (peak.rCm - 1)) < 1e-6);
-    falloff = inner ? inner.crystals / peak.crystals : 0;
-  }
+  const falloff = crystalDensitySlope(r.shellsFine ?? [], pr.cm.crystal);
   const d = {
     celadoniteCm: pr.cm.celadonite,
     agateCm: pr.cm.agate,
@@ -110,15 +131,62 @@ const sig = (x) => Number(x.toPrecision(4));
 async function loadModel(server) {
   const params = await server.ssrLoadModule('/src/sim/params.ts');
   const presets = await server.ssrLoadModule('/src/sim/presets/index.ts');
-  return { PARAMS: params.PARAMS, PRESETS: presets.PRESETS };
+  const minerals = await server.ssrLoadModule('/src/sim/minerals.ts');
+  return { PARAMS: params.PARAMS, PRESETS: presets.PRESETS, MINERALS: minerals.MINERALS, stageMinerals: minerals.stageMinerals };
+}
+
+/**
+ * Which mineral of the mineral table reads which parameter: every `...Param` field of a mineral (rate, nucleation
+ * channels, spacing, dispersion) and `bandAbove`, found by walking the table, not listed by hand.
+ * Returns Map(param key -> Set(mineral id)).
+ */
+export function mineralParamUsers(minerals, paramKeys) {
+  const keys = new Set(paramKeys);
+  const users = new Map();
+  const walk = (node, id) => {
+    if (!node || typeof node !== 'object') return;
+    for (const [k, v] of Object.entries(node)) {
+      if (typeof v === 'string' && (/Param$/.test(k) || k === 'bandAbove') && keys.has(v)) {
+        if (!users.has(v)) users.set(v, new Set());
+        users.get(v).add(id);
+      } else if (k !== 'optics' && v && typeof v === 'object') walk(v, id);
+    }
+  };
+  for (const m of minerals) walk(m, m.id);
+  return users;
+}
+
+/**
+ * The presets a global parameter can change, derived from the data:
+ * - a parameter a mineral reads (mineralParamUsers) only matters for presets with that mineral in a stage
+ *   (stageMinerals: the minerals the stage's phases imply plus its `minerals` entries);
+ * - a parameter whose label says "in a stage with <option>" (settleStrength, settleWallDamp: levelBands) only matters
+ *   for presets with a stage that has that option set;
+ * - anything else may matter for every preset.
+ * A preset that overrides the parameter itself is never affected by the global value. The result is a superset of the
+ * truth where a mineral reads the parameter only on some paths (calcite crystals read the carbonate rate only on a
+ * wall substrate), never a subset; hillclimb/log.md, science round 5, checks it against the final-state hashes.
+ */
+export function affectedPresets(param, ids, presets, users, stageMinerals) {
+  const own = (id) => presets[id].params && param.key in presets[id].params;
+  const minerals = users.get(param.key);
+  const option = /\bin a stage with (\w+)/.exec(param.label)?.[1];
+  const uses = (id) => {
+    const stages = presets[id].stages;
+    if (minerals) return stages.some((st) => stageMinerals(st).some((e) => minerals.has(e.id)));
+    if (option) return stages.some((st) => Boolean(st[option]));
+    return true;
+  };
+  return ids.filter((id) => !own(id) && uses(id));
 }
 
 /** The tunable dimensions: global uncertain params, per-preset overrides of uncertain params, stage durations. */
 function dimensions(model) {
   const dims = [];
+  const users = mineralParamUsers(model.MINERALS, model.PARAMS.map((p) => p.key));
   for (const p of model.PARAMS) {
     if (!p.uncertain || RENDER_ONLY.has(p.key)) continue;
-    const affects = PRESET_IDS.filter((id) => !(model.PRESETS[id].params && p.key in model.PRESETS[id].params));
+    const affects = affectedPresets(p, PRESET_IDS, model.PRESETS, users, model.stageMinerals);
     if (!affects.length) continue;
     const log = p.max / p.min >= 20 && p.min > 0;
     dims.push({ id: p.key, kind: 'global', key: p.key, min: p.min, max: p.max, log, affects, init: p.default });
@@ -322,6 +390,18 @@ async function main() {
 
     if (flag('dump-dims')) {
       console.log(JSON.stringify(dims));
+      return;
+    }
+
+    if (flag('trial')) {
+      // time one climb trial (the first step up of one dimension, mean over the climb seeds) on the presets it affects,
+      // or with --all on every preset (what a global trial cost before the scoping); writes nothing
+      const d = dims.find((x) => x.id === opt('trial'));
+      if (!d) throw new Error(`no dimension ${opt('trial')}`);
+      const ids = flag('all') ? PRESET_IDS : d.affects;
+      const t1 = Date.now();
+      const ev = await evaluateSeeds(runner, dims, { ...initValues, [d.id]: move(d, d.init, initialStep(d), 1) }, ids, CLIMB_SEEDS);
+      console.log(`trial ${d.id} on ${ids.length} presets (${ids.join(', ')}), seeds ${CLIMB_SEEDS.join(',')}: ${((Date.now() - t1) / 1000).toFixed(1)} s; scores ` + ids.map((id) => `${id} ${ev[id].score.toFixed(4)}`).join(', '));
       return;
     }
 

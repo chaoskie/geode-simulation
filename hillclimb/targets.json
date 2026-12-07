@@ -12,7 +12,7 @@
     "crystalLengthRel": "crystalLengthCm / median wall distance",
     "sizeSpread": "p90 / p10 of the prism width (2 m) of the surviving quartz crystals (exposed, at least 8 cells): how wide the size distribution of the points is",
     "survivorRatio": "crystalsSurviving / crystalsNucleated (geometric selection)",
-    "shellFalloff": "distinct crystals in the 1 cm shell just inside the most populated shell, divided by that peak count (fewer crystals inward)",
+    "shellFalloff": "slope of the crystal density through the druse, in e-folds per druse thickness (positive = fewer crystals inward): weighted fit of ln(distinct crystals per non-rock cell) against depth in 0.25 cm shells, from the densest shell inward, depth divided by the median crystal length along rays (crystalDensitySlope in science.mjs)",
     "calciteFraction": "calcite volume / cavity volume",
     "quartzShare": "median quartz length / wall distance",
     "stageShare.N": "median length of solid deposited in stage N / wall distance",
@@ -34,7 +34,7 @@
       { "metric": "crystalLengthRel", "range": [0.08, 0.3], "weight": 0.5, "source": "photo:ref-01 (estimated: amethyst crust about a tenth of the radius), photo:ref-23", "photo": true },
       { "metric": "survivorRatio", "range": [0.1, 0.5], "weight": 1, "source": "Kolmogorov1949; ArduinRode2025 (mm-scale anhedral quartz coarsening inward to euhedral points). Qualitative, the range is a sim choice" },
       { "metric": "sizeSpread", "range": [2.5, 6], "weight": 0.5, "source": "photo:ref-01, photo:ref-11, photo:ref-23 (estimated by eye: many small points among larger ones, the largest tips about three to six times the width of the smallest; no scale in the photos, so the ratio is rough); Randolph1977 and Ulrich1989 (size spread of crystals of one age)", "photo": true },
-      { "metric": "shellFalloff", "range": [0.2, 0.6], "weight": 0.5, "source": "Kolmogorov1949 (fewer, larger crystals inward); range from the x1.5 size per shell sim choice of presets.md section 5" },
+      { "metric": "shellFalloff", "range": [0.35, 4], "weight": 0.15, "source": "formation.md section 4 (Kolmogorov1949, vanderDrift1967: crystal count falls and size rises inward; the sign only, the h^-1/2 exponent of 2D models is unverified there). Lower end 0.5 ln 2 = 0.35: that law over a druse of thickness T above a base at h0 = T, its weakest selection. No upper end is sourced: 4 (55-fold fall in one druse thickness) is a stop value. Weight lowered from 0.5 for that" },
       { "metric": "calciteFraction", "range": [0.005, 0.1], "weight": 0.5, "source": "Gilg2014 (late calcite), photo:ref-23 (a few calcite crystals on the amethyst)" }
     ],
     "moroccan-agate": [
@@ -55,7 +55,7 @@
       { "metric": "voidFraction", "range": [0.15, 0.5], "weight": 1, "source": "IGS-EM3 (hollow geodes); photo:ref-19 (estimated)", "photo": true },
       { "metric": "survivorRatio", "range": [0.1, 0.5], "weight": 1, "source": "IGS-EM3 (points larger and fewer toward the centre); Kolmogorov1949. Qualitative, the range is a sim choice" },
       { "metric": "sizeSpread", "range": [2, 5], "weight": 0.5, "source": "photo:ref-19, photo:ref-02 (estimated by eye: short and long points side by side, the longest about two to five times the width of the smallest; rough)", "photo": true },
-      { "metric": "shellFalloff", "range": [0.2, 0.6], "weight": 0.5, "source": "IGS-EM3; presets.md section 5 machine table (quartz size x1.5 per shell, sim choice)" }
+      { "metric": "shellFalloff", "range": [0.35, 4], "weight": 0.15, "source": "IGS-EM3 (quartz points coarsen inward, no number); range and weight as for parana-amethyst (formation.md section 4, Kolmogorov1949, vanderDrift1967)" }
     ],
     "enhydro-agate": [
       { "metric": "enhydro", "range": [1, 1], "weight": 3, "source": "presets.md section 3 (the shell seals while water fills the void); formation.md section 1" },
@@ -82,7 +82,7 @@
       { "metric": "crystalLengthRel", "range": [0.12, 0.4], "weight": 1, "source": "photo:ref-19, photo:ref-16 (estimated: points and botryoidal quartz a sixth to a third of the radius)", "photo": true },
       { "metric": "survivorRatio", "range": [0.1, 0.5], "weight": 1, "source": "Warren2016 and IGS-EM3 (crystal size increases toward the centre); Kolmogorov1949. Qualitative, the range is a sim choice" },
       { "metric": "sizeSpread", "range": [2, 5], "weight": 0.5, "source": "photo:ref-19 (estimated by eye, rough); Warren2016 (size coarsens inward: p90 / p10 of the prism width is the only size metric the sim has)", "photo": true },
-      { "metric": "shellFalloff", "range": [0.2, 0.6], "weight": 0.5, "source": "Warren2016 (megaquartz coarsens inward: fewer, larger crystals per shell); IGS-EM3; presets.md section 5 machine table (x1.5 per shell, sim choice)" },
+      { "metric": "shellFalloff", "range": [0.35, 4], "weight": 0.15, "source": "Warren2016 (megaquartz coarsens inward, no number); IGS-EM3; range and weight as for parana-amethyst (formation.md section 4, Kolmogorov1949, vanderDrift1967)" },
       { "metric": "calciteFraction", "range": [0, 0.05], "weight": 0.25, "source": "Mahaffey2022, ISGS-Geobit3 (late calcite exists, a minor phase); photo:ref-16 (a few brown crystals)", "photo": true },
       { "metric": "pyriteFraction", "range": [0, 0.005], "weight": 0.25, "source": "Mahaffey2022 (pyrite in the geode suite, a minor phase); photo:ref-16, photo:ref-19 (estimated: a few small cubes or glints, no crust)", "photo": true },
       { "metric": "dolomiteFraction", "range": [0, 0.03], "weight": 0.25, "source": "Mahaffey2022 (dolomite in the late suite, minor); photo:ref-16 (estimated: brown blocky crystals on part of the quartz, a thin crust at most)", "photo": true }
