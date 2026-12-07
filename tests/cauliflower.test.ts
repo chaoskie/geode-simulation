@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cauliflowerField, cauliflowerLobes, cavityIsEnclosed, generateCavity, type CavitySpec } from '../src/sim/cavity';
+import { isOutsideMat } from '../src/sim/layout';
 import { PRESETS, getPreset, validatePreset } from '../src/sim/presets';
 
 const same = (a: Uint32Array, b: Uint32Array) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -60,5 +61,34 @@ describe('keokuk preset', { timeout: 60_000 }, () => {
   });
   it('a cauliflower cavity without a cauliflower spec throws', () => {
     expect(() => generateCavity({ ...p.cavity, cauliflower: undefined }, 16, 1)).toThrow();
+  });
+});
+
+describe('cauliflower knobs', { timeout: 60_000 }, () => {
+  const base = getPreset('keokuk');
+  const without = (): CavitySpec => {
+    const c: CavitySpec = JSON.parse(JSON.stringify(base.cavity));
+    delete c.cauliflower!.knobs;
+    return c;
+  };
+  it('are part of the keokuk preset, change the outline, and are off when unset', () => {
+    expect(base.cavity.cauliflower!.knobs).toBeDefined();
+    expect(same(generateCavity(without(), 48, 1).cell, generateCavity(without(), 48, 1).cell)).toBe(true);
+    expect(same(generateCavity(without(), 48, 1).cell, generateCavity(base.cavity, 48, 1).cell)).toBe(false);
+  });
+  it('make the surface rougher: more outside/non-outside boundary faces than the smooth outline', () => {
+    const faces = (spec: CavitySpec) => {
+      const n = 96, g = generateCavity(spec, n, 1);
+      const out = (i: number) => isOutsideMat(g.cell[i] & 0xff);
+      let f = 0;
+      for (let z = 1; z < n - 1; z++) for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
+        const i = x + n * (y + n * z), o = out(i);
+        if (o !== out(i + 1)) f++;
+        if (o !== out(i + n)) f++;
+        if (o !== out(i + n * n)) f++;
+      }
+      return f;
+    };
+    expect(faces(base.cavity)).toBeGreaterThan(faces(without()) * 1.15);
   });
 });

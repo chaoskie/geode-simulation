@@ -427,3 +427,22 @@ Open for the septarian look (not done here): the host colour (neutral grey again
 | septarian | 0.3428 | 0.3796 |
 
 Compare later look rounds against the new column; `node hillclimb/look.mjs --old-metric` keeps the old one. Images: `hillclimb/runs/look/baseline-local`, `lilac-before`, `lilac-after`, `th-r1`, `th-r2`, `sept-yellow`, `sept-warmhost` (local, gitignored).
+
+## Geometry round (masked rule, new metric, seed 1)
+
+Images: `hillclimb/runs/look/base` (before) and `hillclimb/runs/look/after` (local, gitignored).
+
+| preset / view | before | after |
+|---|---|---|
+| thunderegg face / ref-26 | 0.237 | 0.218 |
+| thunderegg saw / ref-30 | 0.392 | 0.348 |
+| thunderegg (mean) | 0.3145 | 0.2829 |
+| septarian face / ref-38 | 0.373 | 0.381 |
+| septarian face / ref-32 | 0.392 | 0.380 |
+| septarian (mean) | 0.3796 | 0.3806 |
+| keokuk face / ref-16 | 0.141 | 0.136 |
+| keokuk face / ref-19 | 0.212 | 0.209 |
+| keokuk exterior / ref-13 | 0.367 | 0.373 |
+| keokuk (mean) | 0.2155 | 0.2135 |
+
+By eye: thunderegg is clearly closer (a broad star with banded agate that fills most of the nodule, agate bands out to the wall). Septarian now shows a fine network of thin septa that reaches the rim and a larger, lobed centre, but the metric does not move: the photo's septa are thick, dark and branching, and the science cap on the crack fraction (0.2) forbids thicker ones. A fatter variant (crack fraction 0.26) scored 0.342 and looked closer to ref-38 but fails the science target. Keokuk exterior is visibly knobbly (the metric does not see it: texture 0.30 -> 0.22, lum and radial dominated by the lighting of a single stone against a pile of stones in ref-13); the rind is thinner and varies in thickness.

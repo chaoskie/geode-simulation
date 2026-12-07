@@ -38,10 +38,10 @@ export const thunderegg: Preset = {
     nodule: { radiiCm: [7.5, 7.5, 7.5], bumpAmp: 0.03, bumpFreq: 2 },
     cavity: {
       shape: 'crack',
-      radiiCm: [6.3, 6.3, 6.3],
+      radiiCm: [6.7, 6.7, 6.7],
       noiseAmp: 0.04,
       noiseFreq: 4,
-      crack: { partition: 'dodecahedron', widthCm: 3.8, taperExp: 1.2, reachFrac: 0.95, coreRadiusCm: 1.2, coreFaceCm: 2.6, openFrac: 0.8, jitter: 0.3, ribAmp: 0.5, ribW: 0.7 },
+      crack: { partition: 'dodecahedron', widthCm: 5, taperExp: 1.2, reachFrac: 0.95, coreRadiusCm: 1.2, coreFaceCm: 3.4, openFrac: 0.8, jitter: 0.3, ribAmp: 0.5, ribW: 0.7 },
     },
   },
   stages: [
@@ -61,7 +61,7 @@ export const thunderegg: Preset = {
     }),
     stage({
       name: 'banded chalcedony',
-      durationYears: 19_650, // was 21_850: the settling sinks fill faster, the quartz centre needs its void (issue 52)
+      durationYears: 36_000, // was 21_850 then 19_650: the larger cavity (geometry round) needs more silica to fill
       durationSrc: DUR,
       phases: ['chalcedony'],
       levelBands: true, // issue 52: settled silica fills the lobe floors flat (docs/sim-model.md, "Water-level bands")
