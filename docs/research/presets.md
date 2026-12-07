@@ -409,6 +409,10 @@ Temperature:
 | 5 | Late cements | 0.2 | 85-140 if MVT-linked (analogue, uncertain) | none | sphalerite, millerite, pyrite, chalcopyrite; barite, celestine; bitumen [Mahaffey2022; ISGS-Geobit3] | basinal brine 22-26 wt% (analogue) [Wenz2012] | calcite (brownish early generation), dolomite, kaolinite, siderite | rhombs, hair-like millerite |
 | 6 | Weathering | 0.05 | ambient | none | pyrite to goethite, iron staining | meteoric | n/a | geodes weather out [IGS-EM3] |
 
+### Implementation (issue 49)
+
+`presets/keokuk.ts` implements stages 2 to 5 for the cauliflower cavity (union of 5 to 12 spheres, docs/sim-model.md "Cauliflower cavity and the keokuk preset"). Durations 150 / 250 / 250 / 60 kyr and temperatures of 35, 45 to 60, 65 to 45 and 60 °C are sim choices inside the table above. The late calcite stage is kept small and below the 85 to 140 °C of the MVT analogue (that link is not shown, see Temperature). Pyrite, dolomite, sphalerite and the Mahaffey2022 late suite wait for the mineral table. Targets come from ref-16 (rim, hollow share), ref-19 (points) and ref-13 (exterior), all uncertain as to locality, and from Warren2016 for inward coarsening (the only size metric is the p90 / p10 prism width and the per-shell crystal count).
+
 ### Visual signature
 
 - **Size:** typically 5-15 cm, up to 76 cm [IGS-EM3]. Illinois: under 2.5 cm to over 60 cm, average 7.5-13 cm [ISGS-Geobit3].

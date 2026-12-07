@@ -259,3 +259,24 @@ Source of the geology: presets.md section 8 (Hendry2006: brown fibrous calcite f
 - **Check preset** `septarian-check` (`presets/septarian-check.ts`, in `HIDDEN_PRESETS`, not in `presetIds`): the septarian crack fixture, a 60 kyr fringe stage at 15 °C, then a 120 kyr `'wall'` calcite stage. At the end of the fringe stage the narrow outer cracks are closed and the wide centre is open; the spar stage then fills the centre with separate crystals and leaves a small void. Run: `node scripts/sim-check.mjs septarian-check --snap 0.33`.
 - **Septarian preset** (`presets/septarian.ts`, issue 41, listed): 16 radial sectors (30 % of the boundaries open, 0.7 cm), 44 Voronoi blocks (0.8 cm, taper exponent 0.5), a polygonal centre (`coreFaceCm` 3.1), two partial shells, then a 45 kyr fringe stage and a 150 kyr `'wall'` spar stage at 15 °C. Crack fraction 0.18 to 0.19 on seeds 1 to 4; the fringe is 0.43 cm; the spar leaves an open centre of 0.07 to 0.25 of the wall distance (an open void on every seed in the sim, not only some: at 30 °C or a 220 kyr spar stage it closes on all seeds, so the 15 °C choice is the one that leaves a void). Run: `node scripts/sim-check.mjs septarian`.
 - **Not done:** rendering of FibrousCalcite and of fibres (issue 40). A cell part-filled by a fringe stage keeps its fill if a silica stage follows (shared `fillb`); no preset does this.
+
+## Cauliflower cavity and the keokuk preset (issue 49, `cauliflower` in `cavity.ts`, `presets/keokuk.ts`)
+
+Cavity shape for the knobbly exterior of a silicified anhydrite nodule (Chowns1974, Warren2016: the cauliflower outline is the coalesced, chicken-wire nodule; ref-13 exterior). It is additive: without the optional `CavitySpec.cauliflower` field and the shape `'cauliflower'` the generator takes the old branches, and the grid hashes of all earlier presets are unchanged (`tests/cavityCrack.test.ts`).
+
+1. `cauliflowerLobes(spec, seed)` draws 5 to 12 spheres (`lobes` is a range, the seed picks the count; the range is clamped to 5..12). Directions are jittered Fibonacci points (`crackDirections`). Sphere `i` has its centre at `a_i = spreadFrac (1 + jitter u)` along its direction and radius `r_i = a_i + (1 - spreadFrac)(1 - jitter v) >= a_i`, so every sphere contains the origin: the union is connected and star-shaped. Everything is divided by the largest reach, so `radiiCm[0]` is the radius of the farthest lobe tip. Pure function of the seed. The construction is our reading of "a union of overlapping spheres", not a published model.
+2. The nodule is `min_i(|p - c_i| / r_i) - 1 < 0` at the scale `nodule.radiiCm[0]` (plus the usual low-frequency bumps, here fine ones for the knobbles). The cavity is the same union at the scale `cavity.radiiCm[0]`. A shrunk copy of a sphere that contains the origin lies inside the sphere, so the cavity is always enclosed; the rind is `(1 - k) r_i` thick at least, with `k` the radius ratio (about 0.84). Tests: 5 to 12 lobes over 40 seeds, enclosure on seeds 1 to 4.
+3. The anhydrite nodule and its replacement are pre-history: the generator writes the nodule and the hollow at t = 0, and the stages start with the replacement of the rim.
+
+Keokuk v1 stages (all temperatures and durations are sim choices inside the ranges of presets.md section 5; sequence from Warren2016 citing Milliken 1979 and Chowns1974):
+
+| # | Stage | Duration | T (°C) | Silica (ppm) | Phase | Source |
+|---|---|---|---|---|---|---|
+| 1 | chalcedony rind (length-slow, volume-for-volume at the rim) | 150 kyr | 35 | 260 | chalcedony | Warren2016, Folk1971; presets.md stage 2 |
+| 2 | megaquartz, coarsening inward | 250 kyr | 45 to 60 | 110 to 90 | quartz | Warren2016; presets.md stage 3 |
+| 3 | drusy quartz, fewer and larger points | 250 kyr | 65 to 45 | 80 to 60 | quartz | Warren2016, IGS-EM3; presets.md stage 4 |
+| 4 | late calcite (minor) | 60 kyr | 60 | none, calcite drive 0.2 | calcite, scalenohedra | Mahaffey2022, ISGS-Geobit3, ref-16; the 85 to 140 °C of presets.md stage 5 is an MVT analogue and is not used |
+
+Not in v1: pyrite, dolomite, sphalerite, kaolinite, barite, celestine (they need the mineral table), mammillary blue-grey interior layers, weathering. Megaquartz with anhydrite inclusions is plain quartz here: inward coarsening comes only from competition between crystals (fewer, larger survivors), not from a changing nucleation rate.
+
+Result at seed 1, n = 128 (hash 34847eb2): rind about 0.22 cm (4 % of the wall distance), quartz 22 % of it, hollow 72 % of the radius, 39 % of the cavity volume, prism width p10/p50/p90 0.39/0.62/0.92 cm. Targets: `hillclimb/targets.json` (`keokuk`). The only target off on seeds 1 to 4 is `survivorRatio` (0.53 to 0.54, range up to 0.5).

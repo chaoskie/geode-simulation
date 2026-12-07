@@ -529,3 +529,11 @@ Thunderegg chalcedony stage opts in to `levelBands` (settleStrength 4) and its d
 | septarian-check (hidden) | 44f1bd2d |
 
 `node scripts/sim-check.mjs <presets>` prints them. A change that should leave a preset alone must reproduce its hash; update this table when a preset changes on purpose.
+
+### Keokuk preset v1 (issue 49)
+
+New preset `keokuk` (cauliflower nodule and cavity, chalcedony rind, megaquartz, drusy quartz, a little late calcite), new targets (`agateCm` [0.15, 0.5], `agateShare` [0.03, 0.12], `voidShare` [0.35, 0.75], `voidFraction` [0.15, 0.55], `crystalLengthRel` [0.12, 0.4], `survivorRatio` [0.1, 0.5], `sizeSpread` [2, 5], `shellFalloff` [0.2, 0.6], `calciteFraction` [0, 0.05]) and a look entry. Hand-tuned, not climbed. First run at lobe spread 0.3 gave an almost round outline; 0.45 gives the two or three lobed outline of ref-13. Silica and temperature tracks were taken from the quartz geode with a three-step quartz sequence (moderate, then low silica).
+
+Score per seed (`--eval --seeds 1,2,3,4`): keokuk 0.0174, 0.0124, 0.0151, 0.0139 on seeds 1 to 4 (survivorRatio 0.53 to 0.54 against an upper bound of 0.5 is the only miss). Existing presets unchanged: hashes seed 1, n = 128: parana aac311b0, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, thunderegg 00ff9cc1, septarian-check 44f1bd2d, septarian ab45d1e1. Keokuk seed 1: 34847eb2.
+
+Look loop (`node hillclimb/look.mjs --preset keokuk`, views face against ref-16 and ref-19, exterior against ref-13): distance 0.284 / 0.246 / 0.450 (mean 0.316). The cut-face rind of host is thicker and more uniform than in ref-16, and the exterior is smoother and rounder than the real nodules; both are first-pass values, not tuned.

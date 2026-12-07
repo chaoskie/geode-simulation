@@ -33,6 +33,7 @@ const VIEWS = {
   face: { crack: 'crack', cam: 'cut-face' },
   saw: { crack: 'saw', cam: 'cut-face' },
   druse: { crack: 'crack', cam: 'closeup' },
+  exterior: { crack: null, cam: 'exterior' },
 };
 
 // Targets per preset: [view, render crop, photo, photo crop, weight]. Crops are fractions x0,y0,x1,y1.
@@ -59,6 +60,11 @@ const TARGETS = {
 TARGETS.thunderegg = [
   ['face', FACE, 'ref-26.png', null, 1],
   ['saw', FACE, 'ref-30.png', [0.08, 0.0, 0.55, 1.0], 1],
+];
+TARGETS.keokuk = [
+  ['face', FACE, 'ref-16.png', [0.02, 0.0, 0.96, 0.98], 1],
+  ['face', FACE, 'ref-19.png', null, 0.5],
+  ['exterior', null, 'ref-13.png', [0.3, 0.35, 0.7, 0.7], 0.5],
 ];
 const presets = opt('preset', Object.keys(TARGETS).join(',')).split(',');
 
@@ -87,7 +93,7 @@ async function render() {
       const views = [...new Set(TARGETS[preset].map((t) => t[0]))];
       for (const view of views) {
         const v = VIEWS[view];
-        await page.evaluate(({ v }) => { const g = window.__geode; g.crack({ normal: [1, 0, 0], offset: 0 }, v.crack); g.setCamera(v.cam); }, { v });
+        await page.evaluate(({ v }) => { const g = window.__geode; if (v.crack) g.crack({ normal: [1, 0, 0], offset: 0 }, v.crack); else g.crack(null); g.setCamera(v.cam); }, { v });
         await page.evaluate(() => window.__geode.renderNow());
         const dataUrl = await page.evaluate(() => window.__geode.screenshot());
         writeFileSync(join(outDir, `${preset}-${view}.png`), Buffer.from(dataUrl.split(',')[1], 'base64'));

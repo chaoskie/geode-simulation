@@ -1,4 +1,5 @@
 import { enhydroAgate } from './enhydro-agate';
+import { keokuk } from './keokuk';
 import { moroccanAgate } from './moroccan-agate';
 import { thunderegg } from './thunderegg';
 import { paranaAmethyst } from './parana-amethyst';
@@ -16,6 +17,7 @@ export const PRESETS: Record<string, Preset> = {
   [enhydroAgate.id]: enhydroAgate,
   [thunderegg.id]: thunderegg,
   [septarian.id]: septarian,
+  [keokuk.id]: keokuk,
 };
 
 /** Presets reachable by id (sim-check, tests) but not listed in the UI. */
