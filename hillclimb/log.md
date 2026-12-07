@@ -527,6 +527,7 @@ Thunderegg chalcedony stage opts in to `levelBands` (settleStrength 4) and its d
 | thunderegg | 41dc50e7 (water-level bands, issue 52) |
 | septarian | ab45d1e1 |
 | septarian-check (hidden) | 44f1bd2d |
+| keokuk | 34847eb2 |
 
 `node scripts/sim-check.mjs <presets>` prints them. A change that should leave a preset alone must reproduce its hash; update this table when a preset changes on purpose.
 
