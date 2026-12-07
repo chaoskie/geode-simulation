@@ -3,6 +3,7 @@ import { moroccanAgate } from './moroccan-agate';
 import { thunderegg } from './thunderegg';
 import { paranaAmethyst } from './parana-amethyst';
 import { quartzGeode } from './quartz-geode';
+import { septarian } from './septarian';
 import { septarianCheck } from './septarian-check';
 import type { Preset } from './types';
 
@@ -14,6 +15,7 @@ export const PRESETS: Record<string, Preset> = {
   [quartzGeode.id]: quartzGeode,
   [enhydroAgate.id]: enhydroAgate,
   [thunderegg.id]: thunderegg,
+  [septarian.id]: septarian,
 };
 
 /** Presets reachable by id (sim-check, tests) but not listed in the UI. */

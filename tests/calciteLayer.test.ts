@@ -58,7 +58,7 @@ describe('septarian-check preset', () => {
     expect(b.calciteWall).toBe(1);
   });
   it('existing presets keep the default quartz substrate', () => {
-    for (const id of presetIds()) {
+    for (const id of presetIds().filter((id) => id !== 'septarian')) {
       const c = compositionAt(getPreset(id), resolveParams(), 1);
       expect(c.calciteWall).toBe(0);
       expect(c.phases & PHASE_BIT.calciteFringe).toBe(0);

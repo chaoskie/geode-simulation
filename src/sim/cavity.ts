@@ -37,6 +37,13 @@ export interface CrackSpec {
   /** Exterior ribs, both in cm: nodule radius + ribAmp * exp(-(gap / ribW)^2), gap = distance to the nearest sector boundary. */
   ribAmp?: number;
   ribW?: number;
+  /**
+   * Block network (septarian): a second, centre-independent partition. `count` seed points are drawn in the ball of radius Rc (minimum
+   * spacing enforced), and the walls between neighbouring Voronoi cells open as thin cracks, so the body is cut into polygonal blocks.
+   * widthCm is the full opening at the centre, tapering like the radial cracks (exponent taperExp, default taperExp of the crack, zero at Rc).
+   * Default off.
+   */
+  blocks?: { count: number; widthCm: number; taperExp?: number };
 }
 
 export interface CavitySpec {
@@ -197,6 +204,34 @@ export function makeCrackField(crack: CrackSpec, scaleCm: number, seed: number):
   const openFrac = crack.openFrac ?? 1;
   const openSeed = seed ^ 0x2b7e1516;
   const pairOpen = (i: number, j: number) => openFrac >= 1 || hash3i(Math.min(i, j), Math.max(i, j), 29, openSeed) < openFrac;
+  let sites: Float64Array | undefined;
+  const bl = crack.blocks;
+  if (bl && bl.count > 1) {
+    const rng = mulberry32((seed ^ 0x4d2c91a7) | 0);
+    const pts: number[] = [];
+    let minD = 1.6 * rc * Math.cbrt(1 / bl.count);
+    for (let tries = 0; pts.length < bl.count * 3; tries++) {
+      if (tries > 4000) { minD *= 0.9; tries = 0; }
+      const u = rng() * 2 - 1, a = rng() * 2 * Math.PI, rr = rc * 1.05 * Math.cbrt(rng()), q = Math.sqrt(1 - u * u);
+      const c: Vec3 = [rr * q * Math.cos(a), rr * u, rr * q * Math.sin(a)];
+      let ok = true;
+      for (let i = 0; i < pts.length; i += 3) if (Math.hypot(pts[i] - c[0], pts[i + 1] - c[1], pts[i + 2] - c[2]) < minD) { ok = false; break; }
+      if (ok) pts.push(c[0], c[1], c[2]);
+    }
+    sites = Float64Array.from(pts);
+  }
+  const bw0 = bl ? bl.widthCm / 2 : 0, bk = bl?.taperExp ?? k;
+  const blockGap = (x: number, y: number, z: number) => {
+    const s = sites!;
+    let d1 = Infinity, d2 = Infinity, i1 = -1, i2 = -1;
+    for (let i = 0; i < s.length; i += 3) {
+      const dx = x - s[i], dy = y - s[i + 1], dz = z - s[i + 2];
+      const d = dx * dx + dy * dy + dz * dz;
+      if (d < d1) { d2 = d1; i2 = i1; d1 = d; i1 = i; } else if (d < d2) { d2 = d; i2 = i; }
+    }
+    const sep = Math.hypot(s[i1] - s[i2], s[i1 + 1] - s[i2 + 1], s[i1 + 2] - s[i2 + 2]) || 1;
+    return (d2 - d1) / (2 * sep);
+  };
   const gapAt = (x: number, y: number, z: number) => {
     let best = -Infinity, si = 0;
     for (let i = 0; i < m; i++) {
@@ -232,6 +267,7 @@ export function makeCrackField(crack: CrackSpec, scaleCm: number, seed: number):
       if (d < faceR * (1 + noise)) return true;
     }
     if (r < rc && gap < w0 * Math.pow(1 - r / rc, k) * (1 + noise)) return true;
+    if (sites && r < rc && blockGap(x, y, z) < bw0 * Math.pow(1 - r / rc, bk) * (1 + noise)) return true;
     for (let s = 0; s < shells.length; s++) {
       const rk = shells[s].radiusFrac * scaleCm;
       if (rk >= shellEnd) continue;

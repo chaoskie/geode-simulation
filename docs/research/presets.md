@@ -613,6 +613,14 @@ Utah (Orderville area):
   - then filled with yellow-amber calcite spar, sometimes leaving a central void with crystal points.
 - **Sizes:** sold specimens are usually 10-50 cm (sim choice). Natural concretions run up to 2 m (Moeraki) or several m [Pratt2001].
 
+### What the sim preset takes (`src/sim/presets/septarian.ts`, issue 41)
+
+- Stages 3 and 5 of the table are simulated: the brown fibrous fringe (45 kyr, 15 °C, [Paxton2021]) and the yellow spar on the walls (150 kyr, `calciteSubstrate: 'wall'`, 15 °C). Stage 1 (body) and stage 2 (rupture) are pre-history: the body is ferroan calcite Host (grey by the look entry, cemented at 9 to 18 °C [Paxton2021]) and the crack generator writes the cracked body at t = 0. Stages 4 and 6 are not taken.
+- Cracks: 16 thin radial septa (30 % open), a 44-cell Voronoi block network, two partial shells and a wide polygonal centre, all thin and tapering to zero at the rim [Pratt2001]. Tens of polygonal blocks and thin septa are read from ref-38 (and ref-32), not from a source: sim choices.
+- Contraction: [Hendry2006] gives up to 43 % volume reduction; the sim takes 18 to 19 % of the nodule volume as a section of the photos suggests (target crackFraction 0.10 to 0.20, sim default 20 % in the table above).
+- Fringe 0.43 cm (target 0.1 to 0.5 cm, sim choice; the table says 1 to 5 mm). Spar temperature is 15 °C although [Paxton2021] allows up to 43 °C: warmer spar closes the central void on every seed.
+- Not taken: siderite envelope, late cements, the aragonite claim for Utah.
+
 ### Machine table
 
 | parameter | value / range | unit | sim default | source |
