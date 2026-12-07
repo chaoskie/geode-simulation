@@ -45,9 +45,10 @@ describe('kernel sources', () => {
     expect(growthWgsl).toContain('newThick(p, true)');
   });
   it('secondary quartz seeds need a quartz crystal under them and calcite is kept sparse', () => {
-    expect(nucleateWgsl).toContain('u.secNuc');
-    expect(nucleateWgsl).toContain('onQuartzCrystal');
-    expect(nucleateWgsl).toContain('u.calSpacing');
+    // both are slot data now: the secondary channel (substrate mask of the mineral's own material), the spacing in cells
+    expect(nucleateWgsl).toContain('u.mn[s].nucS');
+    expect(nucleateWgsl).toContain('u.mn[s].subS');
+    expect(nucleateWgsl).toContain('u.mn[s].spacing');
   });
   it('stats offsets do not overlap', () => {
     expect(STAT.LAYER + 192).toBeLessThanOrEqual(STAT.MODE);

@@ -1,16 +1,18 @@
 // The simulation: owns the GPU buffers, steps the kernels and exposes the state to the renderer.
 // See docs/design.md ("One step") and docs/sim-model.md for the model and its calibration.
 
-import { cellsPerStep } from './calibration';
 import { generateCavity, type CavityGrid } from './cavity';
-import { arrheniusFactor, amorphousSilicaSolubilityPpm, enhydroBubbleFraction, quartzSolubilityAtPressurePpm } from './chemistry';
+import { enhydroBubbleFraction } from './chemistry';
 import {
   CHEM_AL_MAX_PPM, CHEM_FE_MAX_PPM, CHEM_MN_MAX_PPM, CRYSTAL_BYTES, MATERIALS, MAX_CRYSTALS, MAX_MATERIALS, Material, TIMELINE_ROWS, TIMELINE_SAMPLES,
   isCrystalMat, isLayerMat, isVoidMat, isWaterMat,
   type GridSpec, type SimGpuState,
 } from './layout';
-import { crystalShapeWgsl, crystalSizesWgsl } from './crystalShape';
+import { SHAPES, crystalShapeWgsl, crystalSizesWgsl, type ShapeDef } from './crystalShape';
 import { materialWgsl } from './materials';
+import {
+  MINERALS, MINERAL_SLOTS, SLOT_BYTES, mineralSlots, mineralWgsl, packSlots, slotStructWgsl, validateMinerals, validateStageMinerals, type MineralDef,
+} from './minerals';
 import { resolveParams, type ParamOverrides, type ParamValues } from './params';
 import { presetDurationYears, validatePreset, type Preset } from './presets';
 import { compositionAt, timelineColumn } from './timeline';
@@ -24,23 +26,28 @@ import metricsWgsl from './gpu/metrics.wgsl?raw';
 import nucleateWgsl from './gpu/nucleate.wgsl?raw';
 import supplyWgsl from './gpu/supply.wgsl?raw';
 
-/** Fields of the per-step uniform block, in order. WGSL struct and CPU packing are both generated from this list. */
+/**
+ * Fields of the per-step uniform block, in order, followed by the mineral block (MINERAL_SLOTS slots of struct MSlot, minerals.ts).
+ * WGSL struct and CPU packing are both generated from this list. What belongs to one mineral (solubility, rate, drive, nucleation) is
+ * in its slot; what is left here is stage-wide: time, the fluid, the layer regime, the wall and the shape parameters.
+ */
 const UNIFORM_FIELDS: [string, 'u32' | 'f32'][] = [
   ['n', 'u32'], ['step', 'u32'], ['seed', 'u32'], ['stage', 'u32'],
   ['time', 'f32'], ['dt', 'f32'], ['tempC', 'f32'], ['cin', 'f32'],
-  ['ceqQ', 'f32'], ['ceqA', 'f32'], ['velL', 'f32'], ['velQ', 'f32'],
-  ['depletion', 'f32'], ['samThr', 'f32'], ['opalThr', 'f32'], ['phases', 'u32'],
-  ['nucDensity', 'f32'], ['coneCos', 'f32'], ['rateR', 'f32'], ['rateZ', 'f32'],
-  ['aniso', 'f32'], ['termElong', 'f32'], ['gravity', 'f32'], ['gravThr', 'f32'],
-  ['sealT0', 'f32'], ['sealExp', 'f32'], ['recharge', 'f32'], ['alpha', 'f32'],
-  ['calciteDrive', 'f32'], ['calciteAniso', 'f32'], ['chem', 'u32'], ['hCm', 'f32'],
+  ['depletion', 'f32'], ['samThr', 'f32'], ['mnLayer', 'u32'], ['aniso', 'f32'],
+  ['termElong', 'f32'], ['rateR', 'f32'], ['rateZ', 'f32'], ['gravity', 'f32'],
+  ['gravThr', 'f32'], ['sealT0', 'f32'], ['sealExp', 'f32'], ['recharge', 'f32'],
+  ['alpha', 'f32'], ['calciteAniso', 'f32'], ['chem', 'u32'], ['hCm', 'f32'],
   ['iters', 'u32'], ['bubbleFrac', 'f32'], ['sealThr', 'f32'], ['endMode', 'u32'],
-  ['numWG', 'u32'], ['secNuc', 'f32'], ['secSqz', 'f32'], ['coneCos2', 'f32'],
-  ['druse', 'f32'], ['calNuc', 'f32'], ['calSpacing', 'f32'], ['calHabit', 'u32'],
-  ['blend', 'f32'], ['gravRamp', 'f32'], ['grd', 'f32'], ['lateNuc', 'f32'],
-  ['velC', 'f32'], ['velCal', 'f32'], ['calWall', 'u32'], ['levelBands', 'u32'], ['settle', 'f32'],
+  ['numWG', 'u32'], ['druse', 'f32'], ['blend', 'f32'], ['gravRamp', 'f32'],
+  ['levelBands', 'u32'], ['settle', 'f32'],
 ];
-const UNIFORM_SLOT = 256; // minUniformBufferOffsetAlignment
+/** Byte offset of the mineral block: the fields rounded up to 16 bytes (an array in a uniform struct starts on a 16 byte boundary). */
+export const MINERAL_BLOCK_OFFSET = Math.ceil((UNIFORM_FIELDS.length * 4) / 16) * 16;
+/** Per-step slot of the uniform buffer: the fields and the mineral block must fit, and the offset must be a multiple of minUniformBufferOffsetAlignment (256). */
+export const UNIFORM_SLOT = 1024;
+/** Bytes of one step's uniform: the fields, padding, and the mineral block. */
+export const UNIFORM_BYTES = MINERAL_BLOCK_OFFSET + MINERAL_SLOTS * SLOT_BYTES;
 const UNIFORM_SLOTS = 64; // steps encoded per submit
 
 /** Word offsets into the stats buffer (mirrored as WGSL constants). */
@@ -51,10 +58,11 @@ export const STAT = {
   WORDS: 320, CLEAR_RUN_WORDS: 256, MAT_WORDS: MAX_MATERIALS,
 } as const;
 
-function header(): string {
-  const struct = `struct U {\n${UNIFORM_FIELDS.map(([n, t]) => `  ${n}: ${t},`).join('\n')}\n};\n@group(0) @binding(0) var<uniform> u: U;\n`;
+function header(minerals: readonly MineralDef[]): string {
+  const pads = Array.from({ length: (MINERAL_BLOCK_OFFSET - UNIFORM_FIELDS.length * 4) / 4 }, (_, i) => `  _pad${i}: u32,`);
+  const struct = `${slotStructWgsl()}struct U {\n${UNIFORM_FIELDS.map(([n, t]) => `  ${n}: ${t},`).concat(pads).join('\n')}\n  mn: array<MSlot, MN_SLOTS>,\n};\n@group(0) @binding(0) var<uniform> u: U;\n`;
   const consts = (Object.entries(STAT) as [string, number][]).map(([k, v]) => `const S_${k}: u32 = ${v}u;`).join('\n');
-  return `${struct}\n${consts}\n${materialWgsl()}\n${commonWgsl}\n`;
+  return `${struct}\n${consts}\n${materialWgsl()}\n${mineralWgsl(minerals)}\n${commonWgsl}\n`;
 }
 
 interface KernelDef { src: string; entry: string; shape?: boolean }
@@ -72,6 +80,9 @@ const KERNELS: Record<string, KernelDef> = {
   endApply: { src: finalizeWgsl, entry: 'endApply' },
   cellStats: { src: metricsWgsl, entry: 'cellStats', shape: true },
 };
+
+/** Optional tables of a run: a test passes its own mineral (with a shape) to show that a mineral needs no kernel code. */
+export interface SimTables { minerals?: readonly MineralDef[]; shapes?: readonly ShapeDef[] }
 
 export interface SimMetrics {
   /** Simulated years so far. */
@@ -181,6 +192,9 @@ export class Simulation {
   readonly totalYears: number;
   readonly totalSteps: number;
   readonly yearsPerStep: number;
+  /** The mineral and shape tables this run was compiled with (the built-in ones unless a test passed its own). */
+  readonly minerals: readonly MineralDef[];
+  readonly shapes: readonly ShapeDef[];
 
   private buf!: Record<string, GPUBuffer>;
   private timeline!: GPUTexture;
@@ -192,8 +206,10 @@ export class Simulation {
   private finalized = false;
   private versionCounter = 1;
 
-  private constructor(device: GPUDevice, preset: Preset, seed: number, params: ParamValues) {
+  private constructor(device: GPUDevice, preset: Preset, seed: number, params: ParamValues, tables: SimTables) {
     this.device = device;
+    this.minerals = tables.minerals ?? MINERALS;
+    this.shapes = tables.shapes ?? SHAPES;
     this.preset = preset;
     this.seed = seed >>> 0;
     this.params = params;
@@ -205,11 +221,12 @@ export class Simulation {
     this.totalSteps = Math.ceil(this.totalYears / this.yearsPerStep);
   }
 
-  static async create(device: GPUDevice, preset: Preset, seed = 1, overrides: ParamOverrides = {}): Promise<Simulation> {
-    const problems = validatePreset(preset);
+  static async create(device: GPUDevice, preset: Preset, seed = 1, overrides: ParamOverrides = {}, tables: SimTables = {}): Promise<Simulation> {
+    const minerals = tables.minerals ?? MINERALS;
+    const problems = [...validatePreset(preset), ...validateMinerals(minerals), ...validateStageMinerals(preset.stages, minerals)];
     if (problems.length) throw new Error(`invalid preset ${preset.id}:\n${problems.join('\n')}`);
     const params = resolveParams(preset.params, overrides);
-    const sim = new Simulation(device, preset, seed, params);
+    const sim = new Simulation(device, preset, seed, params, tables);
     await sim.init();
     return sim;
   }
@@ -258,8 +275,8 @@ export class Simulation {
     device.queue.writeBuffer(this.buf.concA, 0, conc);
 
     // pipelines
-    const head = header();
-    const shape = crystalShapeWgsl() + crystalSizesWgsl();
+    const head = header(this.minerals);
+    const shape = crystalShapeWgsl(this.shapes, this.minerals) + crystalSizesWgsl();
     const modules = new Map<string, GPUShaderModule>();
     const layouts = new Map<string, { layout: GPUBindGroupLayout; bindings: BindingInfo[]; pl: GPUPipelineLayout }>();
     await Promise.all(
@@ -309,10 +326,7 @@ export class Simulation {
     const dt = this.yearsPerStep;
     const t = step * dt;
     const comp = compositionAt(this.preset, p, t + dt / 2);
-    const velL = cellsPerStep(p, comp.tempC, this.cellCm);
-    // carbonate rate in cells per step for a driving force of 1: calciteRateScale (cm per 1000 yr at 25 °C) with the calcite activation
-    // energy (the fringe layer, and the crystals of a 'wall' stage). Not tied to the silica calibration: calcite is orders of magnitude faster at 25 °C.
-    const velC = (p.calciteRateScale * arrheniusFactor(comp.tempC, p.calciteEaKJ) * (dt / 1000)) / this.cellCm;
+    const slots = mineralSlots({ table: this.minerals, stage: this.preset.stages[comp.stage], comp, params: p, cellCm: this.cellCm, dt });
     const clamp255 = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
     const chem =
       (clamp255((comp.fePpm / CHEM_FE_MAX_PPM) * 255) |
@@ -320,30 +334,27 @@ export class Simulation {
         (clamp255((comp.mnPpm / CHEM_MN_MAX_PPM) * 255) << 16) |
         (clamp255(p.irradiationDose * 255) << 24)) >>> 0;
     const endT = compositionAt(this.preset, p, this.totalYears).tempC;
+    // the silica layer slot (chalcedony, celadonite, opal-CT share one), MINERAL_SLOTS when the stage deposits none
+    const layer = slots.findIndex((s) => this.minerals[s.mineral].growth === 'layer' && this.minerals[s.mineral].solute === 'silica-amorphous');
     const v: Record<string, number> = {
       n: this.grid.n, step, seed: this.seed, stage: comp.stage,
       time: t, dt, tempC: comp.tempC, cin: comp.silicaPpm,
-      ceqQ: quartzSolubilityAtPressurePpm(comp.tempC, comp.pressureBar), ceqA: amorphousSilicaSolubilityPpm(comp.tempC),
-      velL, velQ: velL * p.quartzRateFactor,
-      depletion: p.depletionPpm, samThr: p.samThreshold, opalThr: p.opalThreshold, phases: comp.phases,
-      nucDensity: p.nucleationDensity, coneCos: Math.cos((p.cAxisConeDeg * Math.PI) / 180), rateR: p.rateR, rateZ: p.rateZ,
+      depletion: p.depletionPpm, samThr: p.samThreshold, mnLayer: layer < 0 ? MINERAL_SLOTS : layer, rateR: p.rateR, rateZ: p.rateZ,
       aniso: p.caxisAnisotropy, termElong: p.terminationElongation, gravity: p.gravityLayering, gravThr: p.gravityThreshold, levelBands: this.preset.stages[comp.stage]?.levelBands ? 1 : 0, settle: p.settleStrength,
       sealT0: p.sealThicknessCm, sealExp: p.sealExponent, recharge: 1 - Math.exp((-p.rechargePerKyr * dt) / 1000), alpha: p.diffusionAlpha,
-      calciteDrive: comp.calcite, calciteAniso: p.calciteAnisotropy, chem, hCm: this.cellCm,
+      calciteAniso: p.calciteAnisotropy, chem, hCm: this.cellCm,
       iters: p.diffusionIters, bubbleFrac: enhydroBubbleFraction(endT), sealThr: p.sealThreshold,
       endMode: this.preset.end === 'auto' ? 0 : this.preset.end === 'drain' ? 1 : 2,
       numWG: Math.ceil(this.grid.n ** 3 / (256 * 16)),
-      secNuc: p.secondaryNucleation, secSqz: p.secondarySqz, coneCos2: Math.cos((p.secondaryConeDeg * Math.PI) / 180), druse: p.druseTransmission,
-      calNuc: p.calciteNucleation, calSpacing: Math.max(0, Math.round(p.calciteSpacingCm / this.cellCm)), calHabit: comp.calciteHabit,
-      velC, velCal: comp.calciteWall ? velC : velL * p.quartzRateFactor, calWall: comp.calciteWall,
-      blend: p.regimeBlend, gravRamp: p.gravityRamp, grd: p.growthDispersion, lateNuc: p.lateNucleation,
+      druse: p.druseTransmission, blend: p.regimeBlend, gravRamp: p.gravityRamp,
     };
-    const buf = new ArrayBuffer(UNIFORM_FIELDS.length * 4);
+    const buf = new ArrayBuffer(UNIFORM_BYTES);
     const dv = new DataView(buf);
     UNIFORM_FIELDS.forEach(([name, type], i) => {
       if (type === 'u32') dv.setUint32(i * 4, v[name] >>> 0, true);
       else dv.setFloat32(i * 4, v[name], true);
     });
+    packSlots(dv, MINERAL_BLOCK_OFFSET, slots);
     return buf;
   }
 

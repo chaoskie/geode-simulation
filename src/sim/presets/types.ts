@@ -75,11 +75,27 @@ export interface Boiling {
   src: string;
 }
 
+/**
+ * A mineral of a stage, by id in the mineral table (src/sim/minerals.ts). The phases of a stage already switch on their minerals
+ * (`PHASE_MINERAL`); an entry here adds a mineral that has no phase, or sets options of one that has.
+ */
+export interface StageMineral {
+  id: string;
+  /** Drive track of a 'track' mineral (relative supersaturation, like `calcite`); read as `Composition.drives[id]`. */
+  drive?: Track;
+  /** Index into the mineral's habits (default 0). */
+  habit?: number;
+  /** The mineral's crystals also seed on wall surfaces and grow at their own rate (as `calciteSubstrate: 'wall'`). */
+  wall?: boolean;
+}
+
 export interface Stage {
   name: string;
   durationYears: number;
   durationSrc: string;
   phases: PhaseName[];
+  /** Further minerals of the stage, or options of the ones the phases imply (optional, see StageMineral). A stage needs a phase or a mineral. */
+  minerals?: StageMineral[];
   /** Fluid temperature. Optional when `depthM` is given: then T = surfaceTempC + gradient * depth (docs/sim-model.md). */
   temperatureC?: Track;
   /** Burial depth in metres. Sets the fluid pressure, and the temperature of a stage without `temperatureC`. */
@@ -156,7 +172,7 @@ export function validatePreset(p: Preset): string[] {
     const where = `${p.id}/${s.name}`;
     if (!(s.durationYears > 0)) bad.push(`${where}: duration must be positive`);
     if (!s.durationSrc) bad.push(`${where}: duration has no source`);
-    if (s.phases.length === 0) bad.push(`${where}: no phases`);
+    if (s.phases.length === 0 && !s.minerals?.length) bad.push(`${where}: no phases`);
     if (si > 0 && p.stages[si - 1].name === s.name) bad.push(`${where}: duplicate stage name`);
     if (!s.temperatureC && !s.depthM) bad.push(`${where}: needs a temperatureC or a depthM track`);
     for (const t of tracks) {

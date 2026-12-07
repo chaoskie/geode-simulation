@@ -16,58 +16,80 @@ const CPT: u32 = 16u;          // cells per thread
 const WG: u32 = 256u;
 var<workgroup> sh: array<u32, 256>;
 
-// 0 = no seed here, 1 = quartz seed on the wall, 2 = secondary quartz seed on a crystal, 3 = calcite seed.
+// Candidate seed at cell i: 0 = none, else 1 + channel, where channel = 2 * slot + (0 primary, 1 secondary). Each active crystal slot has
+// two channels with their own probability; the probabilities add in slot order, one hash decides whether a seed appears and where in the
+// sum it falls decides the channel. Silica crystals seed with a probability that grows with the excess over their solubility, track
+// crystals with the stage track (docs/sim-model.md "Nucleation"). The substrate masks, spacing and cones come from the slot.
 fn candidate(i: u32) -> u32 {
   if (mat(cell[i]) != M_FLUID) { return 0u; }
   let cc = conc[i];
-  let layAllowed = (u.phases & (PH_CEL | PH_CHAL | PH_OPAL)) != 0u;
-  let lay = layAllowed && chooseLayer(i, cc);
+  let layAllowed = u.mnLayer < MN_SLOTS;
+  let lay = layAllowed && chooseLayer(i, cc, u.mn[min(u.mnLayer, MN_SLOTS - 1u)].ceq);
   if (lay) { return 0u; }
-  var pQ = 0.0;
-  var pS = 0.0;
-  var pC = 0.0;
-  if ((u.phases & PH_QUARTZ) != 0u && cc > u.ceqQ) {
-    pQ = u.nucDensity * u.velQ * (cc - u.ceqQ) / REF_DRIVE;
-    // secondary nucleation on crystal surfaces only above S_qz = secSqz (sugary quartz, ArduinRode2025; Sunagawa1999: at high driving force nucleation recurs in front of the tips)
-    pS = u.secNuc * u.velQ * max(cc - u.ceqQ * u.secSqz, 0.0) / REF_DRIVE
-       + u.lateNuc * u.velQ * (cc - u.ceqQ) / REF_DRIVE;   // late channel: a low rate at any S_qz above 1, so new points keep appearing between the first ones (power-law secondary nucleation, Garside and Davey 1980)
+  var pr = array<f32, 8>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+  var sum = 0.0;
+  for (var s = 0u; s < MN_SLOTS; s++) {
+    let m = u.mn[s].mineral;
+    if (m == MIN_NONE) { break; }
+    if (MINERAL_LAYER[m] != 0u) { continue; }
+    var p0 = 0.0;
+    var p1 = 0.0;
+    if (MINERAL_SOLUTE[m] == SOL_TRACK) {
+      if (u.mn[s].drive > 0.0) { p0 = u.mn[s].nucP * u.mn[s].vel * u.mn[s].drive; }
+    } else if (cc > u.mn[s].ceq) {
+      let ceq = u.mn[s].ceq;
+      p0 = u.mn[s].nucP * u.mn[s].vel * (cc - ceq) / REF_DRIVE;
+      // secondary nucleation on crystal surfaces only above S = sqzS (sugary quartz, ArduinRode2025; Sunagawa1999: at high driving force nucleation recurs in front of the tips)
+      p1 = u.mn[s].nucS * u.mn[s].vel * max(cc - ceq * u.mn[s].sqzS, 0.0) / REF_DRIVE
+         + u.mn[s].nucL * u.mn[s].vel * (cc - ceq) / REF_DRIVE;   // late channel: a low rate at any S above 1, so new points keep appearing between the first ones (power-law secondary nucleation, Garside and Davey 1980)
+    }
+    pr[2u * s] = p0;
+    pr[2u * s + 1u] = p1;
+    sum += p0;
+    sum += p1;
   }
-  if ((u.phases & PH_CALCITE) != 0u && u.calciteDrive > 0.0) { pC = u.calNuc * u.velCal * u.calciteDrive; }
-  let p = pQ + pS + pC;
-  if (p <= 0.0) { return 0u; }
+  if (sum <= 0.0) { return 0u; }
   let h = hash3(i, u.step, u.seed);
-  if (u01(h) >= p) { return 0u; }
-  let pick = u01(pcg(h ^ 0x68bc21ebu)) * p;
-  let kind = select(select(2u, 1u, pick < pQ + pS), 0u, pick < pQ);   // 0 wall quartz, 1 secondary quartz, 2 calcite
+  if (u01(h) >= sum) { return 0u; }
+  let pick = u01(pcg(h ^ 0x68bc21ebu)) * sum;
+  var ch = 8u;
+  var last = 0u;
+  var acc = 0.0;
+  for (var c = 0u; c < 8u; c++) {
+    if (pr[c] > 0.0) { last = c; }
+    acc += pr[c];
+    if (ch == 8u && pick < acc) { ch = c; }
+  }
+  if (ch == 8u) { ch = last; }
+  let s = ch / 2u;
+  let secondary = (ch & 1u) != 0u;
+  let m = u.mn[s].mineral;
+  let sub = select(u.mn[s].subP, u.mn[s].subS, secondary);
   let c = coordOf(i);
-  var sub = false;
+  var nb = 0u;           // bit m set: a face neighbour has material m
   var onCrystal = false;
-  var onQuartzCrystal = false;
-  var onWall = false;
   for (var k = 0u; k < 6u; k++) {
     let q = c + NB6[k];
     if (!inBounds(q)) { continue; }
     let v = cell[ilin(q)];
-    let m = mat(v);
-    if (kind == 0u && isWall(m)) { sub = true; }
-    if (isWall(m)) { onWall = true; }
-    if ((v >> 8u) != 0u) { onCrystal = true; if (m == M_QUARTZ) { onQuartzCrystal = true; } }
+    let nm = mat(v);
+    if (nm < 32u) { nb |= 1u << nm; }
+    if ((v >> 8u) != 0u) { onCrystal = true; }
   }
-  if (kind == 1u) { return select(0u, 2u, onQuartzCrystal); }
-  if (kind == 2u) {
-    // late calcite sits on quartz and stays sparse: no other calcite within calSpacing cells (no gap filling)
-    if (!onQuartzCrystal && !(u.calWall != 0u && onWall)) { return 0u; }   // stage calciteSubstrate 'wall': also on wall and fringe surfaces
-    let r = i32(u.calSpacing);
+  if ((nb & sub) == 0u) { return 0u; }
+  // a bare-wall channel (wall quartz) seeds only where no crystal touches the cell
+  if (!secondary && MINERAL_BARE[m] != 0u && onCrystal) { return 0u; }
+  // sparse minerals (late calcite, no gap filling): no other crystal of the material within `spacing` cells
+  let r = i32(u.mn[s].spacing);
+  if (r > 0) {
+    let own = SHAPE_MATERIAL[shapeRow(u.mn[s].form)];
     for (var dz = -r; dz <= r; dz++) { for (var dy = -r; dy <= r; dy++) { for (var dx = -r; dx <= r; dx++) {
       let q = c + vec3i(dx, dy, dz);
       if (!inBounds(q)) { continue; }
-      if (mat(cell[ilin(q)]) == M_CALCITE && dx * dx + dy * dy + dz * dz <= r * r) { return 0u; }
+      if (mat(cell[ilin(q)]) == own && dx * dx + dy * dy + dz * dz <= r * r) { return 0u; }
     }}}
-    return 3u;
   }
-  if (!sub) { return 0u; }
-  if (onCrystal) { return 0u; }
-  return 1u;
+  return 1u + ch;
 }
 
 @compute @workgroup_size(256)
@@ -196,16 +218,20 @@ fn write(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: 
   for (var j = 0u; j < CPT; j++) {
     let i = base + j;
     if (i >= total) { break; }
-    let kind1 = candidate(i);
-    if (kind1 == 0u) { continue; }
+    let code = candidate(i);
+    if (code == 0u) { continue; }
     let id = firstId + rank;
     rank++;
     if (id >= MAX_CRYSTALS) { continue; }
-    let kind = select(0u, 1u + u.calHabit, kind1 == 3u);   // crystal kind: 0 quartz, 1 calcite rhombohedron, 2 scalenohedron
+    let ch = code - 1u;
+    let slot = ch / 2u;
+    let secondary = (ch & 1u) != 0u;
+    let kind = u.mn[slot].form;   // shape id of the crystal: the habit the stage picked for the mineral
+    let bare = !secondary && MINERAL_BARE[u.mn[slot].mineral] != 0u;
     let c = coordOf(i);
     let h = hash3(i, u.step ^ 0x5bd1e995u, u.seed);
-    let nIn = wallNormal(c, kind1 != 1u);
-    let q = cAxisQuat(nIn, select(u.coneCos, u.coneCos2, kind1 != 1u), h, pcg(h + 1u), pcg(h + 2u));
+    let nIn = wallNormal(c, !bare);
+    let q = cAxisQuat(nIn, select(u.mn[slot].coneS, u.mn[slot].coneP, !secondary), h, pcg(h + 1u), pcg(h + 2u));
     let sizes = crystalSizes(SEED_SIZE, kind);
     let b = id * CW;
     let pos = vec3f(c) + vec3f(0.5);

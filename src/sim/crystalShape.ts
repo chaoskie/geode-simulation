@@ -23,6 +23,7 @@
 
 import { Material } from './layout';
 import { materialConst } from './materials';
+import { MINERALS, crystalMineralIds, mineralIndex, type MineralDef } from './minerals';
 
 export const QUARTZ_R_ANGLE_DEG = 51.79;
 export const QUARTZ_RATE = { m: 1.0, r: 1.1, z: 0.9 } as const;
@@ -106,9 +107,13 @@ export function crystalFaces(kind: number): Face[] {
 
 /** Face table limit per shape (the scene shader loops over the faces of one crystal; more would cost frame time). */
 export const MAX_SHAPE_FACES = 24;
-/** Minerals a shape can belong to. The mineral picks the driving force, the growth velocity and the optics (WGSL constants MIN_*). */
-export const SHAPE_MINERALS = ['quartz', 'calcite'] as const;
-export type ShapeMineral = (typeof SHAPE_MINERALS)[number];
+/**
+ * Minerals a shape can belong to: the crystal rows of the mineral table (minerals.ts). The mineral picks the driving force, the growth
+ * velocity (its slot in the per-step mineral block) and the optics; WGSL constants MIN_<ID> are the row indices of the table.
+ */
+export const SHAPE_MINERALS = crystalMineralIds();
+/** Id of a mineral of the table. */
+export type ShapeMineral = string;
 
 export interface ShapeFace { n: Vec3; slot: 0 | 1 | 2; mul: number }
 export interface ShapeDef {
@@ -136,9 +141,10 @@ export const SHAPES: readonly ShapeDef[] = [
   { id: SHAPE_CALCITE_SCALENO, name: 'calcite scalenohedron', mineral: 'calcite', material: 'Calcite', faces: toShapeFaces(calciteScalenoFaces()), growth: { ratio: [1, CALCITE_SCALENO_CAP, 1], lengthen: true } },
 ];
 
-/** Checks a shape list: ids equal indices, 1 to MAX_SHAPE_FACES faces, unit normals, a known material. Throws on the first problem. */
-export function validateShapes(shapes: readonly ShapeDef[]): void {
+/** Checks a shape list: ids equal indices, 1 to MAX_SHAPE_FACES faces, unit normals, a known material, a crystal mineral of the table. Throws on the first problem. */
+export function validateShapes(shapes: readonly ShapeDef[], minerals: readonly MineralDef[] = MINERALS): void {
   shapes.forEach((s, i) => {
+    if (!minerals.some((m) => m.id === s.mineral && m.growth === 'crystal')) throw new Error(`shape ${s.name}: ${s.mineral} is not a crystal mineral of the table`);
     if (s.id !== i) throw new Error(`shape ${s.name}: id ${s.id} is not its index ${i}`);
     if (s.faces.length < 1 || s.faces.length > MAX_SHAPE_FACES) throw new Error(`shape ${s.name}: ${s.faces.length} faces (1 to ${MAX_SHAPE_FACES})`);
     if (!(s.material in Material)) throw new Error(`shape ${s.name}: unknown material ${s.material}`);
@@ -172,8 +178,8 @@ export function shapeSizes(shape: ShapeDef, m: number, calciteAniso: number): Ve
 }
 
 /** The flat face table: per shape the first face and the face count, and the faces themselves. */
-export function buildShapeTable(shapes: readonly ShapeDef[]) {
-  validateShapes(shapes);
+export function buildShapeTable(shapes: readonly ShapeDef[], minerals: readonly MineralDef[] = MINERALS) {
+  validateShapes(shapes, minerals);
   const first: number[] = [], count: number[] = [], faces: ShapeFace[] = [];
   for (const s of shapes) { first.push(faces.length); count.push(s.faces.length); faces.push(...s.faces); }
   return { first, count, faces };
@@ -184,20 +190,20 @@ const v3 = (v: Vec3) => `vec3f(${v.map((x) => x.toFixed(7)).join(', ')})`;
 const arr = (type: string, items: string[]) => `array<${type}, ${items.length}>(${items.join(', ')})`;
 
 /** WGSL of the shape table and the functions over it. Include once per module, after materialWgsl() (the material constants M_*). */
-export function crystalShapeWgsl(shapes: readonly ShapeDef[] = SHAPES): string {
-  const t = buildShapeTable(shapes);
+export function crystalShapeWgsl(shapes: readonly ShapeDef[] = SHAPES, minerals: readonly MineralDef[] = MINERALS): string {
+  const t = buildShapeTable(shapes, minerals);
   const qz = quartzFaces();
   const S = shapes.length;
-  const minerals = SHAPE_MINERALS.map((m, i) => `const MIN_${m.toUpperCase()}: u32 = ${i}u;`).join('\n');
+  const minConsts = minerals.map((m, i) => `const MIN_${m.id.toUpperCase().replace(/-/g, '_')}: u32 = ${i}u;`).join('\n');
   return /* wgsl */ `
-${minerals}
+${minConsts}
 
 // ---- shape table (generated from SHAPES in crystalShape.ts) ----
 // a shape owns faces SHAPE_FIRST .. SHAPE_FIRST + SHAPE_COUNT - 1 of the flat face table; the plane of a face is dot(n, p) = sizes[slot] * mul
 const SHAPE_N: u32 = ${S}u;
 const SHAPE_FIRST = ${arr('u32', t.first.map((x) => `${x}u`))};
 const SHAPE_COUNT = ${arr('u32', t.count.map((x) => `${x}u`))};
-const SHAPE_MINERAL = ${arr('u32', shapes.map((s) => `${SHAPE_MINERALS.indexOf(s.mineral)}u`))};
+const SHAPE_MINERAL = ${arr('u32', shapes.map((s) => `${mineralIndex(s.mineral, minerals)}u`))};
 const SHAPE_MATERIAL = ${arr('u32', shapes.map((s) => materialConst(s.material)))};
 const SHAPE_RATIO = ${arr('vec3f', shapes.map((s) => v3(s.growth?.ratio ?? [1, 1, 1])))};
 const SHAPE_LENGTHEN = ${arr('u32', shapes.map((s) => `${s.growth?.lengthen ? 1 : 0}u`))};
