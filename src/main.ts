@@ -69,6 +69,12 @@ const mirrorOffscreen = async (renderer: Renderer, canvas: HTMLCanvasElement, pa
 };
 
 const q = new URLSearchParams(location.search);
+type LiveApp = { renderer: Renderer; sim: () => Simulation | null };
+/** Counters for the live growth measurements (scripts/live-check.mjs): steps done, frames drawn, distance field builds. */
+const liveStats = (a: LiveApp) => {
+  const sim = a.sim();
+  return { t: performance.now(), steps: sim?.stepCount ?? 0, totalSteps: sim?.totalSteps ?? 0, done: sim?.done ?? false, frames: a.renderer.framesRendered, dfBuilds: a.renderer.dfBuilds };
+};
 /** The interface shows unless a capture or automation mode asked for a clean canvas. */
 const chrome = !(q.get('auto') === '1' || q.has('test') || q.has('preset') || q.has('import'));
 type ViewName = 'exterior' | 'cut-face' | 'halves' | 'closeup';
@@ -183,6 +189,7 @@ async function boot() {
         renderer.setState(st);
       },
     };
+    (window as unknown as { __geode: unknown }).__geode = { liveStats: () => liveStats({ renderer, sim: () => app.sim }) };
     if (q.get('offscreen') === '1') void mirrorOffscreen(renderer, canvas, () => swapping);
     startUi(engine, { start: q.get('start'), seed });
     return;
@@ -218,7 +225,7 @@ async function boot() {
     if (q.get('live') === '1') {
       const perFrame = Math.max(1, Math.ceil(sim.totalSteps / 600));
       const tick = () => {
-        if (!sim.done) { sim.step(perFrame); app.state = sim.state; renderer.setState(app.state); requestAnimationFrame(tick); }
+        if (!sim.done) { sim.step(perFrame); app.state = sim.state; renderer.setState(app.state, { live: !sim.done }); requestAnimationFrame(tick); }
       };
       requestAnimationFrame(tick);
     } else if (q.get('run') !== '0') await runToEnd();
@@ -339,6 +346,27 @@ async function boot() {
           camera: { orbit, eye: basis.eye, right: basis.right, up: basis.up, fwd: basis.fwd, tanHalfFov: basis.tanHalfFov, width: canvas.width, height: canvas.height, scale: renderer.scale },
           look: renderer.getLook(),
         };
+      },
+      /** Counters for live growth: { t, steps, totalSteps, done, frames, dfBuilds } (scripts/live-check.mjs). */
+      liveStats: () => liveStats({ renderer, sim: () => app.sim }),
+      /**
+       * Cost of one growth frame's parts with the GPU otherwise idle (wall clock to completion, not timestamps): ms per
+       * simulation step (mean over `steps`), the distance field rebuild and the band statistics (renderer.profileRebuild).
+       * Run it on a simulation started with `run=0`, after advance(fraction).
+       */
+      async profileGrowth(steps = 8) {
+        const sim = app.sim;
+        if (!sim || sim.done) return null;
+        const n = Math.min(steps, sim.totalSteps - sim.stepCount - 1);
+        await sim.idle();
+        const t0 = performance.now();
+        sim.step(n);
+        await sim.idle();
+        const stepMs = (performance.now() - t0) / n;
+        app.state = sim.state;
+        renderer.setState(app.state);
+        await renderer.idle();
+        return { fraction: sim.stepCount / sim.totalSteps, stepMs, ...(await renderer.profileRebuild()) };
       },
       async metrics(frames = 20) {
         const t = await renderer.benchmark(frames);

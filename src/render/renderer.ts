@@ -11,7 +11,7 @@ import { materialWgsl } from '../sim/materials';
 import { readBuffer } from '../sim/simulation';
 import { OrbitController, defaultOrbit, orbitBasis, orbitFromView, viewBasis, type OrbitCamera, type ViewCamera } from './camera';
 import { halvesTransform, norm, type CutPlane, type CutStyle, type Halves, type Mat3 } from './cut';
-import { DistanceField } from './distanceField';
+import { DistanceField, fieldRebuildDue } from './distanceField';
 import { DEFAULT_FIBROUS, LOOKS, type Look } from './look';
 import { CITRINE_SIGMA, PRASIOLITE_SIGMA, heatColour } from './heat';
 import { PRESENT_WGSL, UNIFORM_VEC4S, sceneWgsl } from './sceneShader';
@@ -21,6 +21,8 @@ import {
 
 /** Timeline silica (ppm) of a clear and of a fully milky band when the cell histogram has too little agate to measure them (these were the look knobs silicaClear and silicaMilky). */
 const DEFAULT_SILICA_RANGE: [number, number] = [240, 520];
+/** Byte offset of the silica range (x and y of uniform vec4 24) in the scene uniform buffer: written by the GPU, not by writeUniforms. */
+const SILICA_RANGE_OFFSET = 24 * 16;
 
 export interface FrameStats {
   frames: number; meanMs: number; medianMs: number; p95Ms: number; minMs: number; maxMs: number;
@@ -75,12 +77,17 @@ export class Renderer {
   private raf = 0;
   private onFrame: (() => void) | null = null;
   lastFrameMs = 0;
-  /** Silica (ppm) that maps to a clear and to a milky agate band, measured from the timeline of the current state. */
-  private silicaRange: [number, number] | null = null;
-  private statsPipeline: GPUComputePipeline | null = null;
+  /** The GPU computes the silica range (uniform vec4 24, x and y) itself: see runBandStats. */
+  private stats: { hist: GPUBuffer; params: GPUBuffer; histPipe: GPUComputePipeline; pctPipe: GPUComputePipeline; pctBg: GPUBindGroup } | null = null;
   private statsDone: Promise<void> = Promise.resolve();
+  /** Minimum ms between distance field rebuilds while a live simulation grows (setState with `live`). The finished state always rebuilds. */
+  liveFieldMs = 250;
+  private fieldBuiltMs = 0;
+  private fieldStale = false;
   /** How many times the distance field was rebuilt. */
   dfBuilds = 0;
+  /** Frames drawn by render() since the renderer was created (live growth measurements). */
+  framesRendered = 0;
 
   /**
    * `offscreen: true` never touches the canvas swap chain: frames go to an internal texture that capture() reads back.
@@ -110,6 +117,7 @@ export class Renderer {
     this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge' });
     this.presentSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.uniforms = device.createBuffer({ label: 'scene uniforms', size: this.ubo.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(this.uniforms, SILICA_RANGE_OFFSET, new Float32Array(DEFAULT_SILICA_RANGE)); // until the first band statistics pass
     this.presentUniforms = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
     this.sceneModule = device.createShaderModule({ label: 'scene', code: sceneWgsl() });
@@ -146,7 +154,12 @@ export class Renderer {
 
   // ---------- public API ----------
 
-  setState(state: SimGpuState) {
+  /**
+   * `live: true` marks a state that is still growing: the distance field and the band statistics are then rebuilt at most
+   * every `liveFieldMs` (the cells and crystals are always current, only the blurred field lags by a few steps; the loop
+   * catches up once growth pauses). A state without `live` (the finished simulation, a test volume) always rebuilds.
+   */
+  setState(state: SimGpuState, opts: { live?: boolean } = {}) {
     const { device } = this.gpu;
     this.state = state;
     if (!this.df || this.df.n !== state.grid.n) {
@@ -155,11 +168,8 @@ export class Renderer {
       this.dfVersion = -1;
     }
     if (this.dfVersion !== state.version || this.dfCell !== state.cell) {
-      this.df.build(state.cell);
-      this.dfVersion = state.version;
-      this.dfCell = state.cell;
-      this.dfBuilds++;
-      void this.analyzeTimeline(state);
+      const due = fieldRebuildDue({ live: !!opts.live, built: this.dfVersion >= 0, sameCells: this.dfCell === state.cell, nowMs: performance.now(), builtMs: this.fieldBuiltMs, intervalMs: this.liveFieldMs });
+      if (due) this.rebuildField(state); else this.fieldStale = true;
     }
     this.sceneBg = device.createBindGroup({
       layout: this.sceneBgl,
@@ -177,20 +187,34 @@ export class Renderer {
     this.requestFrame();
   }
 
+  private rebuildField(state: SimGpuState) {
+    this.df!.build(state.cell);
+    this.dfVersion = state.version;
+    this.dfCell = state.cell;
+    this.dfBuilds++;
+    this.fieldBuiltMs = performance.now();
+    this.fieldStale = false;
+    this.statsDone = this.runBandStats(state);
+    this.requestFrame();
+  }
+
   /**
    * The silica values in a timeline depend on the preset, so band opacity is normalised to the silica the agate itself
    * recorded: a histogram of timeline silica at the born time of every chalcedony and opal cell, mapped from its 10th to
    * its 90th percentile. Normalising over the whole timeline let the quartz and calcite stages (low silica) push every
    * agate band to milky. Read back once per structure change; the Look thresholds are used until it arrives.
    */
-  private analyzeTimeline(state: SimGpuState) {
-    this.statsDone = this.runBandStats(state);
-  }
-  private async runBandStats(state: SimGpuState) {
+  /**
+   * On the GPU, with no readback: a compute pass fills the histogram, a one-thread pass reads its percentiles and a buffer
+   * copy puts the two numbers into the scene uniform buffer (vec4 24, x and y: bytes 384 to 391, which writeUniforms then
+   * skips). Too little agate (fewer than 64 cells, or a range under 1 ppm) keeps DEFAULT_SILICA_RANGE. The percentile is the
+   * first bin whose running count reaches q of the total, in integer arithmetic (acc * 10 >= total, acc * 10 >= 9 * total).
+   */
+  private runBandStats(state: SimGpuState): Promise<void> {
     const { device } = this.gpu;
     const BINS = 512, MAXPPM = 1024;
-    if (!this.statsPipeline) {
-      const module = device.createShaderModule({ label: 'agate band stats', code: materialWgsl() + /* wgsl */ `
+    if (!this.stats) {
+      const histModule = device.createShaderModule({ label: 'agate band stats', code: materialWgsl() + /* wgsl */ `
         @group(0) @binding(0) var tl: texture_2d<f32>;
         @group(0) @binding(1) var<storage, read> cells: array<u32>;
         @group(0) @binding(2) var<storage, read> born: array<f32>;
@@ -209,14 +233,37 @@ export class Renderer {
           let k = u32(clamp(si / ${MAXPPM}.0 * ${BINS}.0, 0.0, ${BINS - 1}.0));
           atomicAdd(&hist[k], 1u);
         }` });
-      this.statsPipeline = device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint: 'main' } });
+      const pctModule = device.createShaderModule({ label: 'agate band percentiles', code: /* wgsl */ `
+        @group(0) @binding(0) var<storage, read_write> hist: array<u32>;
+        @group(0) @binding(1) var<storage, read_write> range: vec2f;
+        fn pct(num: u32, total: u32) -> f32 {
+          var acc = 0u;
+          for (var k = 0u; k < ${BINS}u; k++) { acc += hist[k]; if (acc * 10u >= num * total) { return (f32(k) + 0.5) * ${MAXPPM}.0 / ${BINS}.0; } }
+          return ${MAXPPM}.0;
+        }
+        @compute @workgroup_size(1) fn main() {
+          var total = 0u;
+          for (var k = 0u; k < ${BINS}u; k++) { total += hist[k]; }
+          let lo = pct(1u, total);
+          let hi = pct(9u, total);
+          if (total < 64u || hi - lo <= 1.0) { range = vec2f(${DEFAULT_SILICA_RANGE[0]}.0, ${DEFAULT_SILICA_RANGE[1]}.0); } else { range = vec2f(lo, hi); }
+        }` });
+      const hist = device.createBuffer({ label: 'agate hist', size: BINS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      const range = device.createBuffer({ label: 'agate range', size: 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+      const params = device.createBuffer({ label: 'agate stats params', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const histPipe = device.createComputePipeline({ layout: 'auto', compute: { module: histModule, entryPoint: 'main' } });
+      const pctPipe = device.createComputePipeline({ layout: 'auto', compute: { module: pctModule, entryPoint: 'main' } });
+      const pctBg = device.createBindGroup({ layout: pctPipe.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: { buffer: hist } },
+        { binding: 1, resource: { buffer: range } },
+      ] });
+      this.stats = { hist, params, histPipe, pctPipe, pctBg };
+      this.rangeBuf = range;
     }
+    const { hist, params, histPipe, pctPipe, pctBg } = this.stats;
     const n = state.grid.n ** 3;
-    const hist = device.createBuffer({ size: BINS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
-    const rb = device.createBuffer({ size: BINS * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    const params = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(params, 0, new Float32Array([state.totalYears, n, 0, 0]));
-    const bg = device.createBindGroup({ layout: this.statsPipeline.getBindGroupLayout(0), entries: [
+    const bg = device.createBindGroup({ layout: histPipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: state.timeline.createView() },
       { binding: 1, resource: { buffer: state.cell } },
       { binding: 2, resource: { buffer: state.born } },
@@ -224,25 +271,21 @@ export class Renderer {
       { binding: 4, resource: { buffer: params } },
     ] });
     const groups = Math.ceil(n / 256);
-    const enc = device.createCommandEncoder();
+    const enc = device.createCommandEncoder({ label: 'agate band stats' });
+    enc.clearBuffer(hist);
     const pass = enc.beginComputePass();
-    pass.setPipeline(this.statsPipeline);
+    pass.setPipeline(histPipe);
     pass.setBindGroup(0, bg);
     pass.dispatchWorkgroups(Math.min(groups, 65535), Math.ceil(groups / 65535));
+    pass.setPipeline(pctPipe);
+    pass.setBindGroup(0, pctBg);
+    pass.dispatchWorkgroups(1);
     pass.end();
-    enc.copyBufferToBuffer(hist, 0, rb, 0, BINS * 4);
+    enc.copyBufferToBuffer(this.rangeBuf!, 0, this.uniforms, SILICA_RANGE_OFFSET, 8);
     device.queue.submit([enc.finish()]);
-    await rb.mapAsync(GPUMapMode.READ);
-    const h = Array.from(new Uint32Array(rb.getMappedRange().slice(0)));
-    rb.unmap(); rb.destroy(); hist.destroy(); params.destroy();
-    if (state !== this.state) return;
-    const total = h.reduce((a, b) => a + b, 0);
-    if (total < 64) { this.silicaRange = null; this.requestFrame(); return; }
-    const pct = (q: number) => { let acc = 0; for (let k = 0; k < BINS; k++) { acc += h[k]; if (acc >= q * total) return (k + 0.5) * MAXPPM / BINS; } return MAXPPM; };
-    const lo = pct(0.1), hi = pct(0.9);
-    this.silicaRange = hi - lo > 1 ? [lo, hi] : null;
-    this.requestFrame();
+    return device.queue.onSubmittedWorkDone().then(() => this.requestFrame());
   }
+  private rangeBuf: GPUBuffer | null = null;
 
   /**
    * Cut along a plane (cm from the grid centre) or pass null for the whole geode. `open` 0..1 opens the halves like a book.
@@ -419,6 +462,7 @@ export class Renderer {
     const dt = this.lastLoopMs ? Math.min(0.1, (now - this.lastLoopMs) / 1000) : 0;
     this.lastLoopMs = now;
     if (this.drain && !this.manualWaterClock) { this.stepWater(dt); if (this.waterBusy()) this.dirty = true; }
+    if (this.fieldStale && this.state && now - this.fieldBuiltMs >= this.liveFieldMs) this.rebuildField(this.state);
     if (!this.dirty) return;
     this.dirty = false;
     this.render();
@@ -447,8 +491,11 @@ export class Renderer {
         { binding: 2, resource: { buffer: this.presentUniforms } },
       ] });
     }
+    this.framesRendered++;
     this.writeUniforms(sw, sh);
-    device.queue.writeBuffer(this.uniforms, 0, this.ubo.buffer as ArrayBuffer, 0, this.ubo.byteLength);
+    // every uniform except the silica range at bytes 384 to 391, which the band statistics pass writes on the GPU
+    device.queue.writeBuffer(this.uniforms, 0, this.ubo.buffer as ArrayBuffer, 0, SILICA_RANGE_OFFSET);
+    device.queue.writeBuffer(this.uniforms, SILICA_RANGE_OFFSET + 8, this.ubo.buffer as ArrayBuffer, SILICA_RANGE_OFFSET + 8, this.ubo.byteLength - SILICA_RANGE_OFFSET - 8);
     device.queue.writeBuffer(this.presentUniforms, 0, new Float32Array([this.look.exposure, 0.35, this.look.saturation, this.look.warmth ?? 0]));
     const enc = device.createCommandEncoder();
     const timed = this.wantTiming && this.gpu.timestamps;
@@ -522,6 +569,23 @@ export class Renderer {
     return { width: rb.width, height: rb.height, data: out };
   }
 
+  /**
+   * Rebuilds the distance field and then the band statistics of the current state, each timed to completion with the GPU
+   * otherwise idle (wall clock around onSubmittedWorkDone): how much a live growth frame spends on them.
+   */
+  async profileRebuild(): Promise<{ dfMs: number; statsMs: number }> {
+    const st = this.state;
+    if (!st || !this.df) throw new Error('no state');
+    await this.idle();
+    const t0 = performance.now();
+    this.df.build(st.cell);
+    await this.gpu.device.queue.onSubmittedWorkDone();
+    const t1 = performance.now();
+    this.statsDone = this.runBandStats(st);
+    await this.statsDone;
+    return { dfMs: t1 - t0, statsMs: performance.now() - t1 };
+  }
+
   /** Resolves when the GPU finished everything submitted so far. */
   async idle() { await this.statsDone; await this.gpu.device.queue.onSubmittedWorkDone(); }
 
@@ -570,6 +634,7 @@ export class Renderer {
     this.df?.destroy();
     this.sceneTex?.destroy();
     this.timer?.set.destroy(); this.timer?.resolve.destroy(); this.timer?.read.destroy();
+    this.stats?.hist.destroy(); this.stats?.params.destroy(); this.rangeBuf?.destroy();
   }
 
   // ---------- internals ----------
@@ -618,7 +683,7 @@ export class Renderer {
     v4(21, ...L.smokySigma, L.smokyGain);
     v4(22, ...L.bandClear);
     v4(23, ...L.bandMilky);
-    v4(24, this.silicaRange?.[0] ?? DEFAULT_SILICA_RANGE[0], this.silicaRange?.[1] ?? DEFAULT_SILICA_RANGE[1], L.agateDepthCm, L.exposure);
+    v4(24, DEFAULT_SILICA_RANGE[0], DEFAULT_SILICA_RANGE[1], L.agateDepthCm, L.exposure); // x, y: overwritten on the GPU, see runBandStats
     v4(25, L.sparkle, L.exteriorRough, performance.now() / 1000, L.crystalMilk);
     v4(26, ...L.background);
     v4(27, ...L.calciteSigma, L.calciteIor);

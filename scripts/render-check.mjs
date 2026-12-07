@@ -3,7 +3,7 @@
 // hillclimb/runs/render/ (gitignored) and prints frame timings. Starts vite on port 5199 unless one is running.
 //
 //   node scripts/render-check.mjs [--only parana] [--preset parana-amethyst,moroccan-agate] [--views exterior,cut-face,halves]
-//                                 [--scale 0.5] [--size 1920x1080] [--water] [--tag name]
+//                                 [--scale 0.5] [--size 1920x1080] [--water] [--tag name] [--port 5199]
 // Test volumes by default; --preset runs the real simulation to the end of its timeline first.
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
@@ -25,7 +25,7 @@ const tag = opt('tag', '');
 const water = args.includes('--water');
 const presets = opt('preset', null);
 const variants = presets ? presets.split(',') : only ? [only] : ['parana', 'morocco'];
-const PORT = 5199;
+const PORT = Number(opt('port', 5199));
 const url = `http://localhost:${PORT}`;
 
 async function up() { try { return (await fetch(url)).ok; } catch { return false; } }
