@@ -81,6 +81,8 @@ export class Renderer {
   private statsDone: Promise<void> = Promise.resolve();
   /** How many times the distance field was rebuilt. */
   dfBuilds = 0;
+  /** Frames drawn by render() since the renderer was created (live growth measurements). */
+  framesRendered = 0;
 
   /**
    * `offscreen: true` never touches the canvas swap chain: frames go to an internal texture that capture() reads back.
@@ -447,6 +449,7 @@ export class Renderer {
         { binding: 2, resource: { buffer: this.presentUniforms } },
       ] });
     }
+    this.framesRendered++;
     this.writeUniforms(sw, sh);
     device.queue.writeBuffer(this.uniforms, 0, this.ubo.buffer as ArrayBuffer, 0, this.ubo.byteLength);
     device.queue.writeBuffer(this.presentUniforms, 0, new Float32Array([this.look.exposure, 0.35, this.look.saturation, this.look.warmth ?? 0]));
@@ -520,6 +523,23 @@ export class Renderer {
     rb.buffer.unmap();
     rb.buffer.destroy();
     return { width: rb.width, height: rb.height, data: out };
+  }
+
+  /**
+   * Rebuilds the distance field and then the band statistics of the current state, each timed to completion with the GPU
+   * otherwise idle (wall clock around onSubmittedWorkDone): how much a live growth frame spends on them.
+   */
+  async profileRebuild(): Promise<{ dfMs: number; statsMs: number }> {
+    const st = this.state;
+    if (!st || !this.df) throw new Error('no state');
+    await this.idle();
+    const t0 = performance.now();
+    this.df.build(st.cell);
+    await this.gpu.device.queue.onSubmittedWorkDone();
+    const t1 = performance.now();
+    this.statsDone = this.runBandStats(st);
+    await this.statsDone;
+    return { dfMs: t1 - t0, statsMs: performance.now() - t1 };
   }
 
   /** Resolves when the GPU finished everything submitted so far. */
