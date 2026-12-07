@@ -469,6 +469,16 @@ Temperature:
 | 5 | Colour centre formation | post-growth | < 200 | n/a | natural irradiation (secondary sources only) | n/a | pale to medium blue |
 | 6 | Weathering near the top of the unit | 0.1 | ambient | n/a | oxidising, Fe oxides | brownish staining | n/a |
 
+### Implementation (issue 48)
+
+`presets/celestine.ts` is the mineral-table pilot: a mineral row `celestine` (track driven by the stage track `celestine`, no Sr or SO4 transport), a shape row (spear prism {210} with {101} and {011} terminations), material `Celestine` (id 11) and no new WGSL function. Stages: a 120 kyr chalcedony lining (30 °C), a 60 kyr thin white quartz druse (40 °C, the white crust of ref-14, dealer descriptions only) and a 400 kyr celestine stage (30 °C, drive 0.3), all temperatures, durations and drives sim choices inside the table above. The cavity is a squat ellipsoid (5.0 by 4.2 by 6.6 cm).
+
+Sources opened for this step: the Handbook of Mineralogy celestine entry (PDF from the Mineral Data Publishing site; cell a 8.359, b 5.352, c 6.866 in Pnma; forms {001}, {210}, {011}, {101}, {102}, {122}; elongated along [010] or [001], to 45 cm; optics alpha 1.619 to 1.622, beta 1.622 to 1.624, gamma 1.630 to 1.632, mean used 1.625; pleochroism weak, indigo-blue when blue). The webmineral page (cell and axial ratio 1.5618:1:1.2828, the same cell; optics 1.621 to 1.632) agrees. Mindat sits behind a bot challenge page and was not opened. Not opened: Bernstein1979 (the 200 °C bleach is taken from the snippets above), Wilson2010.
+
+Interfacial angles: neither opened source lists them, so the angles are computed from the Handbook cell with `g = (h/a, k/b, l/c)`: (210) to (2-10) 75.98 degrees, {101} normal 39.4 degrees from c (78.8 between the two faces), {011} normal 52.1 degrees from c (104.1 between). They are not checked against a printed table; the one comparison is the 78 degrees of the barite {210} prism "from memory" in pressure-temperature.md section 7. Flagged. The Pnma/Pbnm mapping is used as written there ({210} Pnma = {021} Pbnm); axes of the shape are (a, b, c) = (x, y, z).
+
+Flagged sim choices: the termination supports (3.6 and 2.9 times the prism one, a spear of about three widths; ref-14 shows chunkier blades); the rate (`celestineRateScale`, `celestineEaKJ`) and nucleation (`celestineNucleation`, `celestineSpacingCm`) parameters, none with a source; the absorption `sigma` (0.45, 0.12, 0) per cm and haze, fitted by eye to ref-14; the bleach range 150 to 250 °C around the single 200 °C number. Solubility: only the 1983 database value (log K -6.578, dH +0.228 kcal/mol, pressure-temperature.md section 4) exists and it is not used, the stage track sets the drive. Targets in `hillclimb/targets.json` are ranges chosen around the first run (photo estimates), so a score of 0 says the preset sits inside its own estimates, not that it matches Sakoany.
+
 ### Visual signature
 
 - **Exterior:** not documented in the sources read. Sim choice: dull grey-beige marly limestone rind, roughly spheroidal.

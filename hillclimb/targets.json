@@ -84,6 +84,13 @@
       { "metric": "shellFalloff", "range": [0.2, 0.6], "weight": 0.5, "source": "Warren2016 (megaquartz coarsens inward: fewer, larger crystals per shell); IGS-EM3; presets.md section 5 machine table (x1.5 per shell, sim choice)" },
       { "metric": "calciteFraction", "range": [0, 0.05], "weight": 0.25, "source": "Mahaffey2022, ISGS-Geobit3 (late calcite exists, a minor phase); photo:ref-16 (a few brown crystals)", "photo": true }
     ],
+    "celestine": [
+      { "metric": "agateCm", "range": [0.1, 0.3], "weight": 1, "source": "presets.md section 6 visual signature (a thin pale rind, sim choice); photo:ref-14 (estimated: the lining is a few mm); one grid cell is 1.25 mm", "photo": true },
+      { "metric": "quartzShare", "range": [0.03, 0.15], "weight": 0.5, "source": "photo:ref-14 (estimated: a white sugary crust a tenth of the radius or less before the blue crystals); presets.md section 6 (dealer descriptions: quartz or chalcedony inside, unsourced)", "photo": true },
+      { "metric": "voidFraction", "range": [0.3, 0.7], "weight": 1, "source": "photo:ref-14 (estimated: the blue crystals fill about half of the hollow, a large open void remains); presets.md section 6 (large open void)", "photo": true },
+      { "metric": "voidShare", "range": [0.55, 0.9], "weight": 0.5, "source": "photo:ref-14 (estimated: the open hollow is most of the radius along a ray); presets.md section 6", "photo": true },
+      { "metric": "stageShare.2", "range": [0.08, 0.4], "weight": 1, "source": "presets.md section 6 stage 4 (celestine is the longest stage, few large crystals); photo:ref-14 (estimated: spears reach a quarter to a third of the radius along a median ray)", "photo": true }
+    ],
     "septarian": [
       { "metric": "crackFraction", "range": [0.1, 0.35], "weight": 1, "source": "Hendry2006 (up to 43 % volume reduction at rupture, presets.md section 8 machine table); the upper bound was a sim default of 0.2, raised to 0.35 (still under Hendry) because photo:ref-38 shows wider septa than 0.2 allows (geometry round, variant s2)", "photo": true },
       { "metric": "fringeCm", "range": [0.1, 0.5], "weight": 1, "source": "presets.md section 8 visual signature (brown fibrous layer 1 to 5 mm, sim choice); Hendry2006 (fibrous calcite fringe)" },

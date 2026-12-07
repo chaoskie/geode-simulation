@@ -528,6 +528,7 @@ Thunderegg chalcedony stage opts in to `levelBands` (settleStrength 4) and its d
 | septarian | 08e5dfda (wider septa, genius review of the geometry round) |
 | septarian-check (hidden) | 44f1bd2d |
 | keokuk | 642056b2 (knobs, thinner rind, geometry round) |
+| celestine | 1f9aceac (issue 48) |
 
 `node scripts/sim-check.mjs <presets>` prints them. A change that should leave a preset alone must reproduce its hash; update this table when a preset changes on purpose.
 
@@ -572,3 +573,11 @@ Hashes seed 1, n = 128: thunderegg 41dc50e7 -> 7e6091f0, septarian ab45d1e1 -> 1
 ### Septarian wider septa (genius review of the geometry round)
 
 The geometry round kept the septarian at crackFraction under 0.2, the upper bound of a sim default, although a variant with wider septa (blocks 0.5 cm, floor 0.2 cm; s2) looked closest to ref-38 and scored 0.342 against 0.381 on the look metric. Hendry2006 reports up to 43 % volume reduction, so the bound is raised to 0.35 and s2 is applied. Science on seeds 1 to 4: crackFraction 0.23 to 0.24 (inside); calciteFraction 0.24 against the photo-estimated lower bound 0.25 (score about 0.005 to 0.01 on seeds 1 to 3, 0 on seed 4). A longer spar stage (x1.1, x1.2) only reaches 0.244 to 0.246 because the centre is nearly full, so the stage is unchanged and the small miss is accepted. Septarian hash 1d43f4ca -> 08e5dfda.
+
+### Celestine preset (issue 48)
+
+New preset `celestine` (thin chalcedony lining, thin white quartz druse, then a long celestine stage: a few large pale blue spears), added as a mineral-table row, a shape row and material 11, with no new WGSL. Hand-tuned, not climbed. New targets (`agateCm` [0.1, 0.3], `quartzShare` [0.03, 0.15], `voidFraction` [0.3, 0.7], `voidShare` [0.55, 0.9], `stageShare.2` [0.08, 0.4]), all photo estimates from ref-14 and chosen around the first run, so they only say the preset sits inside its own estimates. Score per seed (`--eval --seeds 1,2,3,4`): 0 on all four.
+
+Look loop (`node hillclimb/look.mjs --preset celestine`, face view against ref-14 with the new mask): distance 0.229 (first render, dark teal slender spears) -> 0.209 (druse crust, squat cavity) -> 0.168 (lighter, bluer absorption).
+
+Hashes, seed 1, n = 128, existing presets unchanged: parana cbf2dc6d, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, thunderegg 41dc50e7, septarian ab45d1e1, septarian-check 44f1bd2d, keokuk de036bee. Celestine seed 1: 1f9aceac.

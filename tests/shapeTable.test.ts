@@ -6,6 +6,7 @@ import {
   buildShapeTable,
   calciteRhombFaces,
   calciteScalenoFaces,
+  celestineFaces,
   crystalShapeWgsl,
   crystalSignedGauge,
   crystalSizesWgsl,
@@ -44,7 +45,7 @@ function rng(seed: number) {
 
 // a cube as a test-only shape: six faces on the three axes, all on support slot 0, one face (the base) with a multiplier of 2
 const CUBE: ShapeDef = {
-  id: 3, name: 'cube', mineral: 'calcite', material: 'Calcite',
+  id: 4, name: 'cube', mineral: 'calcite', material: 'Calcite',
   faces: [
     { n: [1, 0, 0], slot: 0, mul: 1 }, { n: [-1, 0, 0], slot: 0, mul: 1 },
     { n: [0, 1, 0], slot: 1, mul: 1 }, { n: [0, -1, 0], slot: 1, mul: 1 },
@@ -66,9 +67,9 @@ describe('shape table', () => {
     }
   });
 
-  it('keeps ids, minerals and materials of the first three shapes', () => {
-    expect(SHAPES.map((s) => [s.id, s.mineral, s.material])).toEqual([[0, 'quartz', 'Quartz'], [1, 'calcite', 'Calcite'], [2, 'calcite', 'Calcite']]);
-    expect(SHAPES.map((s) => s.faces.length)).toEqual([quartzFaces().length, 6, 18]);
+  it('keeps ids, minerals and materials of the first four shapes', () => {
+    expect(SHAPES.map((s) => [s.id, s.mineral, s.material])).toEqual([[0, 'quartz', 'Quartz'], [1, 'calcite', 'Calcite'], [2, 'calcite', 'Calcite'], [3, 'celestine', 'Celestine']]);
+    expect(SHAPES.map((s) => s.faces.length)).toEqual([quartzFaces().length, 6, 18, 9]);
     for (const s of SHAPES) expect(s.faces.length).toBeLessThanOrEqual(MAX_SHAPE_FACES);
     expect(() => validateShapes(SHAPES)).not.toThrow();
   });
@@ -92,21 +93,21 @@ describe('shape table', () => {
     const shapes = [...SHAPES, CUBE];
     const sizes: Sizes = { m: 1.5, r: 2, z: 3 };
     // inside, on a face, outside; the base face sits at 2 * z
-    expect(crystalSignedGauge(3, [0, 0, 0], sizes, shapes)).toBe(-1.5);
-    expect(crystalSignedGauge(3, [1.5, 0, 0], sizes, shapes)).toBe(0);
-    expect(crystalSignedGauge(3, [0, 2.5, 0], sizes, shapes)).toBe(0.5);
-    expect(crystalSignedGauge(3, [0, 0, -6], sizes, shapes)).toBe(0);
-    expect(shapeSignedGauge(shapeDef(3, shapes), [0.5, -0.5, 0.5], [1, 1, 1])).toBe(-0.5);
+    expect(crystalSignedGauge(4, [0, 0, 0], sizes, shapes)).toBe(-1.5);
+    expect(crystalSignedGauge(4, [1.5, 0, 0], sizes, shapes)).toBe(0);
+    expect(crystalSignedGauge(4, [0, 2.5, 0], sizes, shapes)).toBe(0.5);
+    expect(crystalSignedGauge(4, [0, 0, -6], sizes, shapes)).toBe(0);
+    expect(shapeSignedGauge(shapeDef(4, shapes), [0.5, -0.5, 0.5], [1, 1, 1])).toBe(-0.5);
     const t = buildShapeTable(shapes);
-    expect(t.first).toEqual([0, 13, 19, 37]);
-    expect(t.count).toEqual([13, 6, 18, 6]);
+    expect(t.first).toEqual([0, 13, 19, 37, 46]);
+    expect(t.count).toEqual([13, 6, 18, 9, 6]);
     const w = crystalShapeWgsl(shapes);
-    expect(w).toContain('const SHAPE_N: u32 = 4u;');
-    expect(w).toContain('const SHAPE_FIRST = array<u32, 4>(0u, 13u, 19u, 37u);');
-    expect(w).toContain('array<vec3f, 43>');   // SF_N: 13 + 6 + 18 + 6 faces
-    expect(w).toContain('array<u32, 43>');
-    expect(w).toContain('const SF_MUL = array<f32, 43>(');
-    expect(w).toContain('const SHAPE_MATERIAL = array<u32, 4>(M_QUARTZ, M_CALCITE, M_CALCITE, M_CALCITE);');
+    expect(w).toContain('const SHAPE_N: u32 = 5u;');
+    expect(w).toContain('const SHAPE_FIRST = array<u32, 5>(0u, 13u, 19u, 37u, 46u);');
+    expect(w).toContain('array<vec3f, 52>');   // SF_N: 13 + 6 + 18 + 9 + 6 faces
+    expect(w).toContain('array<u32, 52>');
+    expect(w).toContain('const SF_MUL = array<f32, 52>(');
+    expect(w).toContain('const SHAPE_MATERIAL = array<u32, 5>(M_QUARTZ, M_CALCITE, M_CALCITE, M_CELESTINE, M_CALCITE);');
     // no function is generated per shape: the same text with one more row in each table
     const fns = (s: string) => (s.match(/^fn \w+/gm) ?? []).join(',');
     expect(fns(w)).toBe(fns(crystalShapeWgsl()));
@@ -116,7 +117,7 @@ describe('shape table', () => {
     const w = crystalShapeWgsl();
     const lit = (n: Vec3) => `vec3f(${n.map((v) => v.toFixed(7)).join(', ')})`;
     const sf = w.slice(w.indexOf('const SF_N'), w.indexOf('const SF_SLOT'));
-    const want = [...quartzFaces(), ...calciteRhombFaces(), ...calciteScalenoFaces()].map((f) => lit(f.n));
+    const want = [...quartzFaces(), ...calciteRhombFaces(), ...calciteScalenoFaces(), ...celestineFaces()].map((f) => lit(f.n));
     expect(sf.match(/vec3f\([^)]*\)/g)).toEqual(want);
   });
 

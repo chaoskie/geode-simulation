@@ -11,7 +11,7 @@ import { flat, stage, type Preset } from '../src/sim/presets/types';
 export const TESTITE: MineralDef = {
   id: 'testite', label: 'Testite', material: 'Calcite', growth: 'crystal', solute: 'track', driveTrack: 'testite',
   rate: { kind: 'arrhenius', eaParam: 'calciteEaKJ', scaleParam: 'calciteRateScale', src: 'test' },
-  habits: [3],
+  habits: [4],
   nucleation: {
     primary: { substrate: ['wall'], bare: true, densityParam: 'calciteNucleation', coneParam: 'cAxisConeDeg' },
     spacingParam: 'calciteSpacingCm',
@@ -27,9 +27,9 @@ export const TESTITE_GLASS: MineralDef = {
 };
 
 const s3 = 1 / Math.sqrt(3);
-/** An octahedron: eight faces on slot 0. Shape id 3 (the built-in shapes are 0 to 2). */
+/** An octahedron: eight faces on slot 0. Shape id 4 (the built-in shapes are 0 to 3). */
 export const OCTAHEDRON: ShapeDef = {
-  id: 3, name: 'octahedron', mineral: 'testite', material: 'Calcite',
+  id: 4, name: 'octahedron', mineral: 'testite', material: 'Calcite',
   faces: [1, -1].flatMap((x) => [1, -1].flatMap((y) => [1, -1].map((z) => ({ n: [x * s3, y * s3, z * s3] as [number, number, number], slot: 0 as const, mul: 1 })))),
   growth: { ratio: [1, 1, 1], lengthen: false },
 };
