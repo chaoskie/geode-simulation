@@ -34,6 +34,8 @@ export interface Look {
    */
   agateGain: number;
   exposure: number;
+  /** White balance of the presented frame, 0 = neutral; 0.1 lifts red by 10 % and lowers blue by 10 % (cream white of a warm lit photo). Optional, default 0. */
+  warmth?: number;
   /** Saturation applied before tone mapping (AgX desaturates), 1 = unchanged. */
   saturation: number;
   /** Strength of the extra glints on crystal facets. */
@@ -83,7 +85,7 @@ export const LOOKS: Record<string, Look> = {
     rust: [0.42, 0.2, 0.08],
     celadonite: [0.09, 0.13, 0.1],
     host: [0.12, 0.105, 0.09],
-    amethystSigma: [1.4, 2.6, 0.45],
+    amethystSigma: [0.7, 2.6, 0.45],
     amethystGain: 7,
     amethystFeLo: 0.07,
     amethystFeHi: 0.17,
@@ -94,7 +96,7 @@ export const LOOKS: Record<string, Look> = {
     agateDepthCm: 0.55,
     agateGain: 0.8,
     exposure: 1.0,
-    saturation: 1.12,
+    saturation: 1.2,
     sparkle: 3.0,
     crystalMilk: 0.15,
     calciteSigma: [0.03, 0.09, 0.28],
@@ -122,6 +124,7 @@ export const LOOKS: Record<string, Look> = {
     agateDepthCm: 0.55,
     agateGain: 1.0,
     exposure: 1.0,
+    warmth: 0.12,
     saturation: 1.12,
     sparkle: 1.8,
     crystalMilk: 0.4,
@@ -150,6 +153,7 @@ export const LOOKS: Record<string, Look> = {
     agateDepthCm: 0.4,
     agateGain: 1.0,
     exposure: 1.0,
+    warmth: 0.2,
     saturation: 1.1,
     sparkle: 1.8,
     crystalMilk: 0.45,
@@ -203,6 +207,7 @@ export const LOOKS: Record<string, Look> = {
     agateDepthCm: 0.4,
     agateGain: 1,
     exposure: 1.0,
+    warmth: 0.05,
     saturation: 1.1,
     sparkle: 1.6,
     crystalMilk: 0.3,
@@ -231,6 +236,7 @@ export const LOOKS: Record<string, Look> = {
     agateDepthCm: 0.4,
     agateGain: 1,
     exposure: 1.0,
+    warmth: 0.1,
     saturation: 1.1,
     sparkle: 1.6,
     crystalMilk: 0.3,

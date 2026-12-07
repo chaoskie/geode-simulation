@@ -1095,7 +1095,7 @@ fn setFrame(which: u32) {
 export const PRESENT_WGSL = /* wgsl */ `
 @group(0) @binding(0) var scene: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
-@group(0) @binding(2) var<uniform> P: vec4f; // exposure, vignette, unused, unused
+@group(0) @binding(2) var<uniform> P: vec4f; // exposure, vignette, saturation, warmth (white balance, look.ts)
 
 struct VOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VOut {
@@ -1113,7 +1113,9 @@ fn agxContrast(x: vec3f) -> vec3f {
 fn agx(c0: vec3f) -> vec3f {
   let toRec2020 = mat3x3f(vec3f(0.6274, 0.0691, 0.0164), vec3f(0.3293, 0.9195, 0.0880), vec3f(0.0433, 0.0113, 0.8956));
   let fromRec2020 = mat3x3f(vec3f(1.6605, -0.1246, -0.0182), vec3f(-0.5876, 1.1329, -0.1006), vec3f(-0.0728, -0.0083, 1.1187));
-  let inset = mat3x3f(vec3f(0.856627153315983, 0.0951212405381588, 0.0482516061458583), vec3f(0.137318972929847, 0.761241990602591, 0.101439036467562), vec3f(0.11189821299995, 0.0767994186031903, 0.811302368396859));
+  // the inset as published is row major (each row sums to 1, so a neutral stays neutral); WGSL takes columns, so they are
+  // written transposed. Without that a grey came out R > B > G (a pink cast, a* +6) and colourless quartz read lilac
+  let inset = mat3x3f(vec3f(0.856627153315983, 0.137318972929847, 0.11189821299995), vec3f(0.0951212405381588, 0.761241990602591, 0.0767994186031903), vec3f(0.0482516061458583, 0.101439036467562, 0.811302368396859));
   let outset = mat3x3f(vec3f(1.1271005818144368, -0.1413297634984383, -0.14132976349843826), vec3f(-0.11060664309660323, 1.157823702216272, -0.11060664309660294), vec3f(-0.016493938717834573, -0.016493938717834257, 1.2519364065950405));
   let minEv = -12.47393; let maxEv = 4.026069;
   var c = inset * (toRec2020 * c0);
@@ -1134,7 +1136,8 @@ fn srgb(c: vec3f) -> vec3f {
   let vig = 1.0 - P.y * dot(d, d) * 1.6;
   // geode pixels are tone mapped, background pixels (alpha 0) carry the display colour directly
   let a = smoothstep(0.0, 1.0, t.a);
-  var lin = t.rgb / max(t.a, 1e-3) * P.x * vig;
+  // white balance of the photo: positive warmth lifts red and lowers blue (a cream white, as in the warm lit photos)
+  var lin = t.rgb / max(t.a, 1e-3) * P.x * vig * vec3f(1.0 + P.w, 1.0 + 0.3 * P.w, 1.0 - P.w);
   let luma = dot(lin, vec3f(0.2126, 0.7152, 0.0722));
   lin = max(mix(vec3f(luma), lin, P.z), vec3f(0.0));
   var c = mix(srgb(t.rgb * vig), srgb(agx(lin)), a);
