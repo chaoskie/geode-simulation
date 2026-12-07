@@ -38,7 +38,7 @@ const UNIFORM_FIELDS: [string, 'u32' | 'f32'][] = [
   ['numWG', 'u32'], ['secNuc', 'f32'], ['secSqz', 'f32'], ['coneCos2', 'f32'],
   ['druse', 'f32'], ['calNuc', 'f32'], ['calSpacing', 'f32'], ['calHabit', 'u32'],
   ['blend', 'f32'], ['gravRamp', 'f32'], ['grd', 'f32'], ['lateNuc', 'f32'],
-  ['velC', 'f32'], ['velCal', 'f32'], ['calWall', 'u32'],
+  ['velC', 'f32'], ['velCal', 'f32'], ['calWall', 'u32'], ['levelBands', 'u32'], ['settle', 'f32'],
 ];
 const UNIFORM_SLOT = 256; // minUniformBufferOffsetAlignment
 const UNIFORM_SLOTS = 64; // steps encoded per submit
@@ -327,7 +327,7 @@ export class Simulation {
       velL, velQ: velL * p.quartzRateFactor,
       depletion: p.depletionPpm, samThr: p.samThreshold, opalThr: p.opalThreshold, phases: comp.phases,
       nucDensity: p.nucleationDensity, coneCos: Math.cos((p.cAxisConeDeg * Math.PI) / 180), rateR: p.rateR, rateZ: p.rateZ,
-      aniso: p.caxisAnisotropy, termElong: p.terminationElongation, gravity: p.gravityLayering, gravThr: p.gravityThreshold,
+      aniso: p.caxisAnisotropy, termElong: p.terminationElongation, gravity: p.gravityLayering, gravThr: p.gravityThreshold, levelBands: this.preset.stages[comp.stage]?.levelBands ? 1 : 0, settle: p.settleStrength,
       sealT0: p.sealThicknessCm, sealExp: p.sealExponent, recharge: 1 - Math.exp((-p.rechargePerKyr * dt) / 1000), alpha: p.diffusionAlpha,
       calciteDrive: comp.calcite, calciteAniso: p.calciteAnisotropy, chem, hCm: this.cellCm,
       iters: p.diffusionIters, bubbleFrac: enhydroBubbleFraction(endT), sealThr: p.sealThreshold,

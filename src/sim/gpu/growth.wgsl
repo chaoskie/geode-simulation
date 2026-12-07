@@ -31,6 +31,18 @@ fn newThick(p: vec3i, crystal: bool) -> f32 {
   return best;
 }
 
+// True when no fluid cell lies diagonally or sideways below p (its 8 horizontal neighbours one cell down are solid or outside).
+fn isSink(p: vec3i) -> bool {
+  for (var dz = -1; dz <= 1; dz++) {
+    for (var dx = -1; dx <= 1; dx++) {
+      if (dx == 0 && dz == 0) { continue; }
+      let q = p + vec3i(dx, -1, dz);
+      if (inBounds(q) && mat(cell[ilin(q)]) == M_FLUID) { return false; }
+    }
+  }
+  return true;
+}
+
 @compute @workgroup_size(8, 4, 4)
 fn main(@builtin(global_invocation_id) g: vec3u) {
   if (any(g >= vec3u(u.n))) { return; }
@@ -95,6 +107,11 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     // Rough interface: fibrous layer growth, rate set by the excess over amorphous saturation (Rimstidt and Barnes).
     var r = min(u.velL * max(cc - u.ceqA, 0.0) / REF_DRIVE, 0.5);
     let sAm = cc / u.ceqA;
+    // water-level bands (issue 52): settled sol collects in the lowest point of its surroundings, so a floor cell with no fluid cell
+    // below-and-beside it (a pit, or the flat top of a pool of earlier deposit) takes extra deposit. Pools fill flat from the
+    // bottom and each pulse leaves a layer with a horizontal top; slopes keep wall-parallel growth. Not tied to gravityLayering:
+    // the sol settles whenever it deposits (the layer rate is zero below saturation).
+    if (u.levelBands != 0u && floorSolid && isSink(p)) { r *= 1.0 + u.settle; }
     if (u.gravity > 0.0) {
       // gravity layering scales with the S_am excess over gravThr (full strength gravRamp above it): sol particles settle
       // when the silica concentration is high (Gotze2020), so a weakly supersaturated fluid layers hardly at all

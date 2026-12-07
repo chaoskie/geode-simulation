@@ -93,6 +93,11 @@ export interface Stage {
    */
   calciteSubstrate?: CalciteSubstrate;
   pulse?: Pulse;
+  /**
+   * Flat water-level bands: settled silica collects in pits and on the flat top of earlier deposit, so each pulse lays a layer with a
+   * horizontal top (strength: parameter `settleStrength`). Source: docs/research/formation.md, "Horizontal layering".
+   */
+  levelBands?: boolean;
   /** Fine self-organised oscillation on top of the pulses (see Oscillator). */
   oscillator?: Oscillator;
 }

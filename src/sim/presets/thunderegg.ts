@@ -61,9 +61,10 @@ export const thunderegg: Preset = {
     }),
     stage({
       name: 'banded chalcedony',
-      durationYears: 21_850,
+      durationYears: 19_650, // was 21_850: the settling sinks fill faster, the quartz centre needs its void (issue 52)
       durationSrc: DUR,
       phases: ['chalcedony'],
+      levelBands: true, // issue 52: settled silica fills the lobe floors flat (docs/sim-model.md, "Water-level bands")
       temperatureC: flat(152, 'Gotze2023 (about 150-190 °C), Gotze2016 (snippet); low end so that S_am stays above the gravity threshold'),
       silicaPpm: flat(1000, 'sim choice (cap)'),
       fePpm: flat(40, 'Staples1965 (Fe gives moss, red and yellow)'),
