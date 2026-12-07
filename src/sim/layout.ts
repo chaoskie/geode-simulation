@@ -78,10 +78,10 @@ export const cellCrystal = (cell: number) => cell >>> CELL_CRYSTAL_SHIFT;
 
 /**
  * Crystal kind (crystals word 3), also the shape id of crystalShape.ts. Quartz: prism plus rhombohedra. Calcite 1: cleavage
- * rhombohedron e{10-14}. Calcite 2: scalenohedron v{21-34} (dog-tooth). Any kind >= 1 is calcite (material Calcite).
+ * rhombohedron e{10-14}. Calcite 2: scalenohedron v{21-34} (dog-tooth). Ids 0 to 2 never change (old exports). What a shape is (mineral,
+ * material, faces, growth ratios) is the shape table SHAPES of crystalShape.ts, not a range of ids: nothing may test `kind >= 1`.
  */
 export const CrystalKind = { Quartz: 0, Calcite: 1, CalciteScalenohedron: 2 } as const;
-export const isCalciteKind = (kind: number) => kind >= CrystalKind.Calcite;
 
 /**
  * crystals buffer: array of Crystal, 16 f32/u32 words (64 bytes) each, index 0 unused.

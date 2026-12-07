@@ -9,7 +9,7 @@ import {
   isCrystalMat, isLayerMat, isVoidMat, isWaterMat,
   type GridSpec, type SimGpuState,
 } from './layout';
-import { crystalShapeWgsl } from './crystalShape';
+import { crystalShapeWgsl, crystalSizesWgsl } from './crystalShape';
 import { materialWgsl } from './materials';
 import { resolveParams, type ParamOverrides, type ParamValues } from './params';
 import { presetDurationYears, validatePreset, type Preset } from './presets';
@@ -61,12 +61,12 @@ interface KernelDef { src: string; entry: string; shape?: boolean }
 const KERNELS: Record<string, KernelDef> = {
   supply: { src: supplyWgsl, entry: 'main' },
   diffuse: { src: diffuseWgsl, entry: 'main' },
-  nucCount: { src: nucleateWgsl, entry: 'count' },
-  nucScan: { src: nucleateWgsl, entry: 'scan' },
-  nucWrite: { src: nucleateWgsl, entry: 'write' },
+  nucCount: { src: nucleateWgsl, entry: 'count', shape: true },
+  nucScan: { src: nucleateWgsl, entry: 'scan', shape: true },
+  nucWrite: { src: nucleateWgsl, entry: 'write', shape: true },
   growth: { src: growthWgsl, entry: 'main', shape: true },
   apply: { src: applyWgsl, entry: 'main' },
-  crystal: { src: crystalWgsl, entry: 'main' },
+  crystal: { src: crystalWgsl, entry: 'main', shape: true },
   measure: { src: finalizeWgsl, entry: 'measure' },
   decide: { src: finalizeWgsl, entry: 'decide' },
   endApply: { src: finalizeWgsl, entry: 'endApply' },
@@ -259,7 +259,7 @@ export class Simulation {
 
     // pipelines
     const head = header();
-    const shape = crystalShapeWgsl();
+    const shape = crystalShapeWgsl() + crystalSizesWgsl();
     const modules = new Map<string, GPUShaderModule>();
     const layouts = new Map<string, { layout: GPUBindGroupLayout; bindings: BindingInfo[]; pl: GPUPipelineLayout }>();
     await Promise.all(

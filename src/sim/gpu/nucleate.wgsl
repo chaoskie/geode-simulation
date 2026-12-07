@@ -226,7 +226,7 @@ fn write(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: 
     let fe0 = fePack(f32(u.chem & 255u) / 255.0);
     cry[b + 14u] = fe0 | (fe0 << 16u);   // iron record: front and mean start at the nucleation Fe (crystal.wgsl updates it)
     cry[b + 15u] = 0u;
-    delta[i] = packCell(select(M_QUARTZ, M_CALCITE, kind >= 1u), id);
+    delta[i] = packCell(shapeMaterial(kind), id);
     born[i] = u.time + u.dt;
     thick[i] = newThick(c, true);
   }

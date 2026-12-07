@@ -155,8 +155,9 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     let kind = cry[b + 3u];
     atomicAdd(&accum[id * 4u + 1u], 1u);
     var drive = 0.0;
-    if (kind == 0u && qzOk) { drive = excQ; depleted = true; }
-    if (kind >= 1u && caOk) { drive = u.calciteDrive * REF_DRIVE; }
+    let mineral = shapeMineral(kind);
+    if (mineral == MIN_QUARTZ && qzOk) { drive = excQ; depleted = true; }
+    if (mineral == MIN_CALCITE && caOk) { drive = u.calciteDrive * REF_DRIVE; }
     if (drive <= 0.0) { continue; }
     atomicAdd(&accum[id * 4u], u32(drive * 16.0));
     atomicAdd(&accum[id * 4u + 2u], 1u);
@@ -171,7 +172,7 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
   }
   if (best != 0u) {
     let kind = cry[best * CW + 3u];
-    delta[i] = packCell(select(M_QUARTZ, M_CALCITE, kind >= 1u), best);
+    delta[i] = packCell(shapeMaterial(kind), best);
     born[i] = u.time + u.dt;
     thick[i] = newThick(p, true);
   }

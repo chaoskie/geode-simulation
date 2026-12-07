@@ -22,7 +22,7 @@ describe('crystal size spread (issue 28)', () => {
     expect(commonWgsl).toContain('hash3(id,');
     expect(commonWgsl).toContain('0.5 * u.grd * u.grd');
     expect(crystalWgsl).toContain('growthFactor(id)');
-    expect(crystalWgsl).toMatch(/cry\[b \+ 3u\] == 0u/);
+    expect(crystalWgsl).toMatch(/growthFactor\(id\), mineral == MIN_QUARTZ/);
     expect(nucleateWgsl).toContain('u.lateNuc');
   });
   it('widthSpread gives nearest-rank percentiles and p90 / p10', () => {

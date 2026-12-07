@@ -6,7 +6,6 @@ const MAX_CRYSTALS: u32 = 65536u;
 const CW: u32 = 16u;                   // crystal record words
 const COS2_R: f32 = 0.38254;           // cos^2(51.79 deg), face normal of r and z against the c-axis
 const SEED_SIZE: f32 = 0.75;           // initial prism half width of a new crystal in cells
-const CAL_CAP: f32 = 1.8;             // CALCITE_SCALENO_CAP of crystalShape.ts
 const DRUSE_PATH: f32 = 0.25;          // weight of a path through crystal cells in the lining thickness (druse permeability, numerical)
 
 
@@ -44,17 +43,7 @@ fn quatMul(a: vec4f, b: vec4f) -> vec4f {
   return vec4f(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz));
 }
 
-// Support distances (m, r, z) in cells for a crystal whose prism half width is m. Faces keep the rate ratios
-// m : r : z and the c-axis anisotropy v(theta) = 1 + A cos^2(theta) evaluated at the termination faces.
-fn crystalSizes(m: f32, kind: u32) -> vec3f {
-  if (kind >= 1u) {
-    // calcite: the support grows with m (calciteAnisotropy lengthens it, 0 = equant). Scalenohedron: truncating e faces at CAL_CAP x the v faces.
-    let d = m * (1.0 + u.calciteAniso * COS2_R);
-    return vec3f(d, d * select(1.0, CAL_CAP, kind == 2u), d);
-  }
-  let f = (1.0 + u.aniso * COS2_R) * u.termElong;
-  return vec3f(m, m * u.rateR * f, m * u.rateZ * f);
-}
+// crystalSizes (support sizes of a crystal of half width m) is generated with the shape table: crystalSizesWgsl() in crystalShape.ts.
 
 // Regime blending: the chalcedony / quartz switch is not a knife edge. Around samThr (a window of +-regimeBlend, relative)
 // a fluid cell is a layer cell with a probability that rises smoothly from 0 to 1 (hash of cell, step and seed, so it is

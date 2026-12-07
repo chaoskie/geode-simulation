@@ -21,6 +21,9 @@
 // support distances of each form are stored in crystals words 8..10 like quartz: rhombohedron (d, d, d),
 // scalenohedron (d_v, d_e, -). The shape id is crystals word 3: CrystalKind in layout.ts.
 
+import { Material } from './layout';
+import { materialConst } from './materials';
+
 export const QUARTZ_R_ANGLE_DEG = 51.79;
 export const QUARTZ_RATE = { m: 1.0, r: 1.1, z: 0.9 } as const;
 
@@ -90,36 +93,128 @@ export function calciteScalenoFaces(): Face[] {
   return [...v, ...e];
 }
 
-/** The faces of any crystal shape (CrystalKind). */
+/** The faces of any built-in crystal shape (CrystalKind) as family faces; the table below is what the kernels and the shader use. */
 export function crystalFaces(kind: number): Face[] {
   return kind === SHAPE_CALCITE_RHOMB ? calciteRhombFaces() : kind === SHAPE_CALCITE_SCALENO ? calciteScalenoFaces() : quartzFaces();
 }
 
-/** Largest dot(n, p) - d over the faces of shape `kind` (<= 0 inside). sizes = (x, y, z) as stored in crystals words 8..10. */
-export function crystalSignedGauge(kind: number, p: Vec3, sizes: { m: number; r: number; z: number }): number {
-  if (kind === SHAPE_QUARTZ) return quartzSignedGauge(p, sizes);
+// ---- the shape table ----
+// A shape is data: an id (crystals word 3), the mineral that grows it, the material its cells get, its faces and its growth ratios.
+// A face is (normal, support slot 0 to 2 of crystals words 8 to 10, multiplier): its plane is dot(n, p) = sizes[slot] * mul. The faces
+// of all shapes sit in one flat face table (a shape owns a range of it). Adding a shape is one entry in SHAPES (or a ShapeDef passed to
+// crystalShapeWgsl in a test): no new function in the kernels or the scene shader. See docs/sim-model.md, "Shape table".
+
+/** Face table limit per shape (the scene shader loops over the faces of one crystal; more would cost frame time). */
+export const MAX_SHAPE_FACES = 24;
+/** Minerals a shape can belong to. The mineral picks the driving force, the growth velocity and the optics (WGSL constants MIN_*). */
+export const SHAPE_MINERALS = ['quartz', 'calcite'] as const;
+export type ShapeMineral = (typeof SHAPE_MINERALS)[number];
+
+export interface ShapeFace { n: Vec3; slot: 0 | 1 | 2; mul: number }
+export interface ShapeDef {
+  /** Shape id: crystals word 3. Equals the index in the table. */
+  id: number;
+  name: string;
+  mineral: ShapeMineral;
+  /** Key of Material: the material of the cells the crystal owns. */
+  material: keyof typeof Material;
+  faces: ShapeFace[];
+  /**
+   * Support sizes (words 8 to 10) of a crystal whose half width is m, as ratios: (m, m, m) times `ratio`, with the elongation
+   * 1 + calciteAnisotropy cos^2 applied to m when `lengthen` is true. Quartz is null: its sizes follow the preset parameters
+   * (rateR, rateZ, aniso, termElong) in crystalSizes of the kernels.
+   */
+  growth: { ratio: Vec3; lengthen: boolean } | null;
+}
+
+const slotOfFamily = (f: Face['family']): 0 | 1 | 2 => (f === 1 ? 1 : f === 2 ? 2 : 0);
+const toShapeFaces = (faces: Face[]): ShapeFace[] => faces.map((f) => ({ n: f.n, slot: slotOfFamily(f.family), mul: 1 }));
+
+export const SHAPES: readonly ShapeDef[] = [
+  { id: SHAPE_QUARTZ, name: 'quartz', mineral: 'quartz', material: 'Quartz', faces: toShapeFaces(quartzFaces()), growth: null },
+  { id: SHAPE_CALCITE_RHOMB, name: 'calcite rhombohedron', mineral: 'calcite', material: 'Calcite', faces: toShapeFaces(calciteRhombFaces()), growth: { ratio: [1, 1, 1], lengthen: true } },
+  { id: SHAPE_CALCITE_SCALENO, name: 'calcite scalenohedron', mineral: 'calcite', material: 'Calcite', faces: toShapeFaces(calciteScalenoFaces()), growth: { ratio: [1, CALCITE_SCALENO_CAP, 1], lengthen: true } },
+];
+
+/** Checks a shape list: ids equal indices, 1 to MAX_SHAPE_FACES faces, unit normals, a known material. Throws on the first problem. */
+export function validateShapes(shapes: readonly ShapeDef[]): void {
+  shapes.forEach((s, i) => {
+    if (s.id !== i) throw new Error(`shape ${s.name}: id ${s.id} is not its index ${i}`);
+    if (s.faces.length < 1 || s.faces.length > MAX_SHAPE_FACES) throw new Error(`shape ${s.name}: ${s.faces.length} faces (1 to ${MAX_SHAPE_FACES})`);
+    if (!(s.material in Material)) throw new Error(`shape ${s.name}: unknown material ${s.material}`);
+    for (const f of s.faces) if (Math.abs(Math.hypot(...f.n) - 1) > 1e-5) throw new Error(`shape ${s.name}: normal is not a unit vector`);
+  });
+}
+
+/** The shape of an id; an id outside the table reads as the last row (like the WGSL shapeRow). */
+export const shapeDef = (id: number, shapes: readonly ShapeDef[] = SHAPES): ShapeDef => shapes[Math.min(id, shapes.length - 1)];
+
+/** Largest dot(n, p) - sizes[slot] * mul over the faces of a shape (<= 0 inside). sizes = (x, y, z) as stored in crystals words 8..10. */
+export function shapeSignedGauge(shape: ShapeDef, p: Vec3, sizes: Vec3): number {
   let g = -Infinity;
-  for (const f of crystalFaces(kind)) {
-    const d = f.family === 0 ? sizes.m : sizes.r;
-    g = Math.max(g, f.n[0] * p[0] + f.n[1] * p[1] + f.n[2] * p[2] - d);
-  }
+  for (const f of shape.faces) g = Math.max(g, f.n[0] * p[0] + f.n[1] * p[1] + f.n[2] * p[2] - sizes[f.slot] * f.mul);
   return g;
 }
 
-/** Same shape in WGSL, for kernels and shaders. Include once per module. */
-export function crystalShapeWgsl(): string {
-  const faces = quartzFaces();
-  const n = faces.map((f) => `vec3f(${f.n.map((v) => v.toFixed(7)).join(', ')})`).join(',\n  ');
-  const fam = faces.map((f) => `${f.family}u`).join(', ');
-  const cal = [...calciteRhombFaces(), ...calciteScalenoFaces()];
-  const calN = cal.map((f) => `vec3f(${f.n.map((v) => v.toFixed(7)).join(', ')})`).join(',\n  ');
-  const calS = cal.map((f) => `${f.family}u`).join(', ');
+/** Largest dot(n, p) - d over the faces of shape `kind` (<= 0 inside). sizes = (x, y, z) as stored in crystals words 8..10. */
+export function crystalSignedGauge(kind: number, p: Vec3, sizes: { m: number; r: number; z: number }, shapes: readonly ShapeDef[] = SHAPES): number {
+  return shapeSignedGauge(shapeDef(kind, shapes), p, [sizes.m, sizes.r, sizes.z]);
+}
+
+/** cos^2 of the angle between the r and z face normals and the c-axis (COS2_R in common.wgsl). */
+export const COS2_R = 0.38254;
+
+/** Support sizes of a non-quartz shape of half width m, as crystalSizes of the kernels computes them (calciteAniso = the stage's calciteAnisotropy). */
+export function shapeSizes(shape: ShapeDef, m: number, calciteAniso: number): Vec3 {
+  if (!shape.growth) throw new Error(`shape ${shape.name}: sizes follow the preset parameters`);
+  const d = shape.growth.lengthen ? m * (1 + calciteAniso * COS2_R) : m;
+  return [d * shape.growth.ratio[0], d * shape.growth.ratio[1], d * shape.growth.ratio[2]];
+}
+
+/** The flat face table: per shape the first face and the face count, and the faces themselves. */
+export function buildShapeTable(shapes: readonly ShapeDef[]) {
+  validateShapes(shapes);
+  const first: number[] = [], count: number[] = [], faces: ShapeFace[] = [];
+  for (const s of shapes) { first.push(faces.length); count.push(s.faces.length); faces.push(...s.faces); }
+  return { first, count, faces };
+}
+
+const fl = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
+const v3 = (v: Vec3) => `vec3f(${v.map((x) => x.toFixed(7)).join(', ')})`;
+const arr = (type: string, items: string[]) => `array<${type}, ${items.length}>(${items.join(', ')})`;
+
+/** WGSL of the shape table and the functions over it. Include once per module, after materialWgsl() (the material constants M_*). */
+export function crystalShapeWgsl(shapes: readonly ShapeDef[] = SHAPES): string {
+  const t = buildShapeTable(shapes);
+  const qz = quartzFaces();
+  const S = shapes.length;
+  const minerals = SHAPE_MINERALS.map((m, i) => `const MIN_${m.toUpperCase()}: u32 = ${i}u;`).join('\n');
   return /* wgsl */ `
-const QZ_FACES: u32 = ${faces.length}u;
-const QZ_N = array<vec3f, ${faces.length}>(
-  ${n}
+${minerals}
+
+// ---- shape table (generated from SHAPES in crystalShape.ts) ----
+// a shape owns faces SHAPE_FIRST .. SHAPE_FIRST + SHAPE_COUNT - 1 of the flat face table; the plane of a face is dot(n, p) = sizes[slot] * mul
+const SHAPE_N: u32 = ${S}u;
+const SHAPE_FIRST = ${arr('u32', t.first.map((x) => `${x}u`))};
+const SHAPE_COUNT = ${arr('u32', t.count.map((x) => `${x}u`))};
+const SHAPE_MINERAL = ${arr('u32', shapes.map((s) => `${SHAPE_MINERALS.indexOf(s.mineral)}u`))};
+const SHAPE_MATERIAL = ${arr('u32', shapes.map((s) => materialConst(s.material)))};
+const SHAPE_RATIO = ${arr('vec3f', shapes.map((s) => v3(s.growth?.ratio ?? [1, 1, 1])))};
+const SHAPE_LENGTHEN = ${arr('u32', shapes.map((s) => `${s.growth?.lengthen ? 1 : 0}u`))};
+const SF_N = array<vec3f, ${t.faces.length}>(
+  ${t.faces.map((f) => v3(f.n)).join(',\n  ')}
 );
-const QZ_FAMILY = array<u32, ${faces.length}>(${fam});
+const SF_SLOT = ${arr('u32', t.faces.map((f) => `${f.slot}u`))};
+const SF_MUL = ${arr('f32', t.faces.map((f) => fl(f.mul)))};
+
+// ---- quartz fast path: prism, rhombohedra and base with the three families (shape SHAPE_QUARTZ) ----
+const SHAPE_QUARTZ: u32 = ${SHAPE_QUARTZ}u;
+const QZ_FACES: u32 = ${qz.length}u;
+const QZ_BASE_FACE: u32 = ${qz.findIndex((f) => f.family === 3)}u;
+const QZ_N = array<vec3f, ${qz.length}>(
+  ${qz.map((f) => v3(f.n)).join(',\n  ')}
+);
+const QZ_FAMILY = ${arr('u32', qz.map((f) => `${f.family}u`))};
 
 fn quatRotate(q: vec4f, v: vec3f) -> vec3f {
   let t = 2.0 * cross(q.xyz, v);
@@ -165,31 +260,33 @@ fn qzRay(ro: vec3f, rd: vec3f, sizes: vec3f) -> vec2f {
   return vec2f(t0, t1);
 }
 
-// ---- calcite and the kind switch ----
-// Shape ids (crystals word 3): 0 quartz, 1 calcite rhombohedron, 2 calcite scalenohedron.
-const CAL_N = array<vec3f, 24>(
-  ${calN}
-);
-// support index of each calcite face: 0 = sizes.x, 1 = sizes.y (rhombohedron faces 0..5, scalenohedron faces 6..23)
-const CAL_S = array<u32, 24>(${calS});
+// ---- the shape table and the kind switch ----
+// A shape id (crystals word 3) outside the table reads as the last row.
+fn shapeRow(kind: u32) -> u32 { return min(kind, SHAPE_N - 1u); }
+fn shapeMineral(kind: u32) -> u32 { return SHAPE_MINERAL[shapeRow(kind)]; }
+fn shapeMaterial(kind: u32) -> u32 { return SHAPE_MATERIAL[shapeRow(kind)]; }
+fn shapeIsQuartz(kind: u32) -> bool { return shapeMineral(kind) == MIN_QUARTZ; }
 
+// Quartz keeps its fast path here too (constant arrays the driver can unroll, which keeps the old render bit for bit); every other
+// shape reads the face table.
 fn crystalFaceCount(kind: u32) -> u32 {
-  if (kind == 1u) { return 6u; }
-  if (kind == 2u) { return 18u; }
-  return QZ_FACES;
+  if (kind == SHAPE_QUARTZ) { return QZ_FACES; }
+  return SHAPE_COUNT[shapeRow(kind)];
 }
 fn crystalFaceNormal(kind: u32, i: u32) -> vec3f {
-  if (kind == 0u) { return QZ_N[i]; }
-  return CAL_N[select(0u, 6u, kind == 2u) + i];
+  if (kind == SHAPE_QUARTZ) { return QZ_N[i]; }
+  return SF_N[SHAPE_FIRST[shapeRow(kind)] + i];
 }
 fn crystalFaceSupport(kind: u32, i: u32, sizes: vec3f) -> f32 {
-  if (kind == 0u) { return qzSupport(QZ_FAMILY[i], sizes); }
-  return select(sizes.x, sizes.y, CAL_S[select(0u, 6u, kind == 2u) + i] == 1u);
+  if (kind == SHAPE_QUARTZ) { return qzSupport(QZ_FAMILY[i], sizes); }
+  let f = SHAPE_FIRST[shapeRow(kind)] + i;
+  let slot = SF_SLOT[f];
+  return select(select(sizes.x, sizes.y, slot == 1u), sizes.z, slot == 2u) * SF_MUL[f];
 }
 
 // Largest dot(n, p) - d over the faces of the crystal shape (<= 0 inside).
 fn crystalGauge(kind: u32, p: vec3f, sizes: vec3f) -> f32 {
-  if (kind == 0u) { return qzGauge(p, sizes); }
+  if (kind == SHAPE_QUARTZ) { return qzGauge(p, sizes); }
   var g = -1e30;
   for (var i = 0u; i < crystalFaceCount(kind); i++) { g = max(g, dot(crystalFaceNormal(kind, i), p) - crystalFaceSupport(kind, i, sizes)); }
   return g;
@@ -224,6 +321,28 @@ fn crystalRayN(kind: u32, ro: vec3f, rd: vec3f, sizes: vec3f) -> vec4f {
     if (dn < 0.0) { if (t > t0) { t0 = t; f0 = f32(i); } } else { if (t < t1) { t1 = t; f1 = f32(i); } }
   }
   return vec4f(t0, t1, f0, f1);
+}
+`;
+}
+
+/**
+ * crystalSizes for the kernels (it reads the uniform struct, so the scene shader does not get it): support sizes (x, y, z) in cells of a
+ * crystal of shape `kind` whose prism half width is m. Quartz keeps the face rate ratios m : r : z and the c-axis anisotropy
+ * v(theta) = 1 + A cos^2(theta) evaluated at the termination faces (preset parameters, per run); every other shape takes its ratios
+ * from SHAPE_RATIO, with the calcite elongation when SHAPE_LENGTHEN is set.
+ */
+export function crystalSizesWgsl(): string {
+  return /* wgsl */ `
+fn crystalSizes(m: f32, kind: u32) -> vec3f {
+  let row = shapeRow(kind);
+  if (SHAPE_MINERAL[row] == MIN_QUARTZ) {
+    let f = (1.0 + u.aniso * COS2_R) * u.termElong;
+    return vec3f(m, m * u.rateR * f, m * u.rateZ * f);
+  }
+  // support grows with m (calciteAnisotropy lengthens it, 0 = equant); the ratios give e.g. the truncating faces of the scalenohedron
+  let d = m * select(1.0, 1.0 + u.calciteAniso * COS2_R, SHAPE_LENGTHEN[row] != 0u);
+  let r = SHAPE_RATIO[row];
+  return vec3f(d * r.x, d * r.y, d * r.z);
 }
 `;
 }
