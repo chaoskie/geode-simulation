@@ -20,8 +20,10 @@ import {
 import { QUARTZ_R_ANGLE_DEG, QUARTZ_RATE, quartzFaces } from '../sim/crystalShape';
 import { fbm, mulberry32, squaredDistance, vnoise } from './noise';
 
-export type TestVariant = 'parana' | 'morocco';
-export const TEST_VARIANTS: TestVariant[] = ['parana', 'morocco'];
+type GeodeVariant = 'parana' | 'morocco';
+/** 'septarian' is a nodule cut by septa of FibrousCalcite around a small open cavity (generateSeptarianVolume), not a geode. */
+export type TestVariant = GeodeVariant | 'septarian';
+export const TEST_VARIANTS: GeodeVariant[] = ['parana', 'morocco'];
 
 export interface TestVolumeOptions {
   variant: TestVariant;
@@ -76,7 +78,7 @@ interface Spec {
   lateFePpm: number; // iron in the fluid during the late quartz stage (violet above about 20 ppm, like the parana preset)
 }
 
-const SPECS: Record<TestVariant, Spec> = {
+const SPECS: Record<GeodeVariant, Spec> = {
   // Brazilian amethyst geode: thick pale agate rim, big purple crystals, big hollow.
   parana: {
     sizeCm: 10,
@@ -242,6 +244,7 @@ function buildTimeline(spec: Spec, rng: () => number): Float32Array {
 }
 
 export function generateTestVolume(opts: TestVolumeOptions): TestVolume {
+  if (opts.variant === 'septarian') return generateSeptarianVolume(opts);
   const n = opts.n ?? 128;
   const seed = (opts.seed ?? 1) | 0;
   const spec = SPECS[opts.variant];
@@ -441,6 +444,111 @@ export function generateTestVolume(opts: TestVolumeOptions): TestVolume {
     crystalsU: cu,
     crystalCount: count,
     timeline: buildTimeline(spec, mulberry32(seed * 31 + 5)),
+    totalYears,
+  };
+}
+
+// ---------- septarian nodule (material FibrousCalcite) ----------
+// A rounded nodule of host rock cut by a network of septa (cracks, 2 to 8 mm wide) filled with fibrous calcite, and a small open
+// cavity where several septa meet, lined with the same calcite. The fibres grow from the crack walls inward, so `born` rises with
+// the distance from the wall: the gradient of born is the fibre direction the renderer reads. The timeline runs from honey (little
+// iron) to brown (iron rising), with a few dark organic (Mn channel) pulses and pigment pulses. Not physics.
+function buildSeptaTimeline(rng: () => number): Float32Array {
+  const S = TIMELINE_SAMPLES;
+  const data = new Float32Array(S * 2 * 4);
+  const pulses = Array.from({ length: 7 }, () => ({ c: 0.1 + rng() * 0.8, w: 0.004 + rng() * 0.012, a: 0.5 + 0.5 * rng() }));
+  const org = Array.from({ length: 5 }, () => ({ c: 0.1 + rng() * 0.8, w: 0.003 + rng() * 0.006, a: 0.5 + 0.5 * rng() }));
+  for (let i = 0; i < S; i++) {
+    const t = i / (S - 1);
+    const u = Math.min(1, Math.max(0, (t - T_CEL1) / (0.95 - T_CEL1)));
+    let p = 0, m = 0;
+    for (const q of pulses) p += q.a * Math.exp(-(((u - q.c) / q.w) ** 2));
+    for (const q of org) m += q.a * Math.exp(-(((u - q.c) / q.w) ** 2));
+    // iron rises through the filling; the last stretch (the cavity lining) is iron poor sparry yellow
+    const fe = (10 + 105 * u + 30 * Math.min(1, p)) * (u > 0.88 ? 0.12 : 1);
+    const o0 = i * 4, o1 = (S + i) * 4;
+    data[o0] = 80 - 30 * u; data[o0 + 1] = 90; data[o0 + 2] = fe; data[o0 + 3] = Math.min(1, m) * 60;
+    data[o1] = 5; data[o1 + 1] = 0.3; data[o1 + 2] = Math.min(1, p) * 0.5; data[o1 + 3] = 1;
+  }
+  return data;
+}
+
+function generateSeptarianVolume(opts: TestVolumeOptions): TestVolume {
+  const n = opts.n ?? 128;
+  const seed = (opts.seed ?? 1) | 0;
+  const sizeCm = 10;
+  const h = sizeCm / n;
+  const half = n / 2;
+  const N3 = n * n * n;
+  const rng = mulberry32(seed * 7919 + 41);
+  const offs: V3 = [rng() * 50, rng() * 50, rng() * 50];
+  const axes: V3 = [4.0, 3.5, 3.7];
+  const cavR = 0.95; // cm, open cavity radius at the centre
+  const inNodule = new Uint8Array(N3);
+  const crack = new Uint8Array(N3);
+  const cavity = new Uint8Array(N3);
+  const SCALE = 2.4;
+  for (let z = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const px = (x + 0.5 - half) * h, py = (y + 0.5 - half) * h, pz = (z + 0.5 - half) * h;
+    const i = x + n * (y + n * z);
+    const e = Math.hypot(px / axes[0], py / axes[1], pz / axes[2]);
+    const lump = (fbm(px / 1.6 + offs[0], py / 1.6 + offs[1], pz / 1.6 + offs[2], seed, 3) - 0.5) * 0.5;
+    const so = (e - 1) * 3.7 - lump;
+    if (so >= 0) continue;
+    inNodule[i] = 1;
+    // septa: thin sheets around the zero crossings of three smooth noise fields, thinner towards the rind
+    const taper = Math.min(1, -so / 0.9);
+    const wv = (0.006 + 0.02 * fbm(px / 1.9 + offs[1], py / 1.9 + offs[2], pz / 1.9 + offs[0], seed + 9, 2)) * taper;
+    for (let k = 0; k < 3; k++) {
+      const f = fbm(px / SCALE + offs[k] + 13 * k, py / SCALE + offs[(k + 1) % 3], pz / SCALE + offs[(k + 2) % 3], seed + 31 * k, 3);
+      if (Math.abs(f - 0.5) < wv * (k === 0 ? 1 : 0.8)) { crack[i] = 1; break; }
+    }
+    const rc = Math.hypot(px, py * 1.15, pz) - cavR - (fbm(px / 0.8 + offs[2], py / 0.8, pz / 0.8 + offs[0], seed + 5, 3) - 0.5) * 0.5;
+    if (rc < 0) cavity[i] = 1;
+  }
+  // cavity edge: cells of the cavity next to rock are lined with calcite; distance to the cavity grows the fibre front outward
+  const notCrack = new Uint8Array(N3);
+  for (let i = 0; i < N3; i++) notCrack[i] = inNodule[i] && !crack[i] && !cavity[i] ? 1 : 0;
+  const dWall = squaredDistance(notCrack, n); // crack cells: squared distance to the nearest rock cell
+  const lining = 3; // cells of calcite on the cavity wall
+  const noCavity = new Uint8Array(N3);
+  for (let i = 0; i < N3; i++) noCavity[i] = cavity[i] ? 0 : 1;
+  const dCav = squaredDistance(cavity, n); // rock and crack cells: squared distance to the cavity
+  const totalYears = TEST_TOTAL_YEARS;
+  const cell = new Uint32Array(N3);
+  const born = new Float32Array(N3).fill(-1);
+  const W = 3; // cells over which the born time rises from the wall to the middle of a septum
+  const tA = T_CEL1, tB = 0.95;
+  for (let i = 0; i < N3; i++) {
+    if (!inNodule[i]) { cell[i] = packCell(Material.Outside); continue; }
+    if (cavity[i]) {
+      // the cavity wall is lined: the open cells stay void (Gas), calcite sits in the rock cells below
+      cell[i] = packCell(Material.Gas);
+      continue;
+    }
+    if (crack[i]) {
+      const d = Math.sqrt(dWall[i]) - 0.5;
+      cell[i] = packCell(Material.FibrousCalcite);
+      born[i] = (tA + (tB - tA) * Math.min(1, Math.max(0, d / W))) * totalYears;
+    } else if (Math.sqrt(dCav[i]) <= lining + 0.5) {
+      const d = Math.sqrt(dCav[i]) - 0.5; // 0 at the cavity wall
+      cell[i] = packCell(Material.FibrousCalcite);
+      born[i] = (tA + (tB - tA) * (1 - Math.min(1, Math.max(0, d / lining)))) * totalYears;
+    } else {
+      cell[i] = packCell(Material.Host);
+      born[i] = 0;
+    }
+  }
+  const crystalsBuf = new ArrayBuffer(MAX_CRYSTALS * CRYSTAL_WORDS * 4);
+  return {
+    variant: 'septarian',
+    grid: { n, sizeCm },
+    cell,
+    born,
+    crystalsF: new Float32Array(crystalsBuf),
+    crystalsU: new Uint32Array(crystalsBuf),
+    crystalCount: 0,
+    timeline: buildSeptaTimeline(mulberry32(seed * 31 + 7)),
     totalYears,
   };
 }

@@ -12,7 +12,7 @@ import { readBuffer } from '../sim/simulation';
 import { OrbitController, defaultOrbit, orbitBasis, orbitFromView, viewBasis, type OrbitCamera, type ViewCamera } from './camera';
 import { halvesTransform, norm, type CutPlane, type CutStyle, type Halves, type Mat3 } from './cut';
 import { DistanceField } from './distanceField';
-import { LOOKS, type Look } from './look';
+import { DEFAULT_FIBROUS, LOOKS, type Look } from './look';
 import { CITRINE_SIGMA, PRASIOLITE_SIGMA, heatColour } from './heat';
 import { PRESENT_WGSL, UNIFORM_VEC4S, sceneWgsl } from './sceneShader';
 import {
@@ -630,5 +630,8 @@ export class Renderer {
     const hc = heatColour(this.heatC);
     v4(33, hc.amethyst, hc.smoky, hc.citrine, hc.prasiolite);
     v4(34, ...CITRINE_SIGMA); v4(35, ...PRASIOLITE_SIGMA);
+    const F = L.fibrous ?? DEFAULT_FIBROUS;
+    v4(36, ...F.pale, F.fibreContrast);
+    v4(37, ...F.brown, F.fibreFreq);
   }
 }
