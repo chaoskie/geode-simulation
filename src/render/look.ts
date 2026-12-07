@@ -54,6 +54,12 @@ export interface Look {
   calciteIor: number;
   /** Cleavage and inclusion scatter of calcite (slightly milky body), same scale as crystalMilk, 0 .. 0.6, estimate. */
   calciteMilk: number;
+  /**
+   * Ferroan calcite: how much of the absorption of `calciteSigma` the iron poor crystals lose, 0 .. 1 (optional, default 0 = every
+   * crystal has the colour of `calciteSigma`, as before). At g the crystals without iron have (1 - g) of it and the strongly ferroan
+   * ones (62 ppm Fe and more at the crystal surface, ramp from 10 ppm) all of it: white spar first, then yellow (Hendry 2006).
+   */
+  calciteFeGain?: number;
   background: RGB;
   /** Exterior bump and knob strength, 0 .. 1. */
   exteriorRough: number;
@@ -272,6 +278,7 @@ export const LOOKS: Record<string, Look> = {
     sparkle: 1.6,
     crystalMilk: 0.3,
     calciteSigma: [0.03, 0.17, 0.5],
+    calciteFeGain: 0.85,
     calciteIor: 1.6,
     calciteMilk: 0.4,
     background: [0.0015, 0.0015, 0.002],
