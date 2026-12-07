@@ -46,14 +46,30 @@ export interface CrackSpec {
   blocks?: { count: number; widthCm: number; taperExp?: number };
 }
 
+/**
+ * Cauliflower nodule (keokuk, issue 49): a union of overlapping spheres from the seed, see docs/sim-model.md "Cauliflower cavity".
+ * The nodule outline is the union at the scale of `nodule.radiiCm[0]`; a cavity of shape 'cauliflower' is the same union shrunk about
+ * the origin to `cavity.radiiCm[0]`, so the wall keeps the lobes and its thickness follows the radius ratio.
+ */
+export interface CauliflowerSpec {
+  /** Number of spheres, drawn from this inclusive range by the seed (5 to 12). */
+  lobes: [number, number];
+  /** Distance of a sphere centre from the origin as a fraction of the nodule radius (0 is one sphere, 0.45 is deeply lobed). */
+  spreadFrac: number;
+  /** Relative variation of the centre distance and of the reach of each sphere (0 to 0.5). */
+  jitter: number;
+}
+
 export interface CavitySpec {
   /** Edge length of the cubic box in cm. */
   boxCm: number;
-  /** Host rock nodule: ellipsoid semi-axes in cm plus low-frequency bumps. */
+  /** Optional cauliflower outline (union of spheres): replaces the ellipsoid of the nodule, and is the cavity when its shape is 'cauliflower'. */
+  cauliflower?: CauliflowerSpec;
+  /** Host rock nodule: ellipsoid semi-axes in cm plus low-frequency bumps (with `cauliflower`, only radiiCm[0] and the bumps are used). */
   nodule: { radiiCm: Vec3; bumpAmp: number; bumpFreq: number };
   cavity: {
     /** sphere and ellipsoid use radiiCm as semi-axes; lens uses [half width, half thickness, half width]. */
-    shape: 'sphere' | 'ellipsoid' | 'lens' | 'crack';
+    shape: 'sphere' | 'ellipsoid' | 'lens' | 'crack' | 'cauliflower';
     /** crack: radiiCm[0] is the scale of the star (reach = reachFrac * radiiCm[0]); the other two are ignored. */
     radiiCm: Vec3;
     /** Required when shape is 'crack'. */
@@ -345,6 +361,39 @@ export function crackLobes(spec: CavitySpec, seed: number, opts: LobeOptions = {
   return countLobes(crackRadiusProfile(field, spec.cavity.radiiCm[0], opts), Math.max(c.coreRadiusCm, c.coreFaceCm ?? 0), opts);
 }
 
+export interface CauliflowerLobe { c: Vec3; r: number }
+
+/**
+ * Spheres of a cauliflower nodule of unit radius, a pure function of the seed. Centre i lies at distance a_i = spreadFrac (1 + jitter u)
+ * along a jittered Fibonacci direction, and its radius is r_i = a_i + (1 - spreadFrac)(1 - jitter v) >= a_i (then everything is divided by the largest reach), so every sphere contains the
+ * origin: the union is connected and star-shaped, and a copy shrunk about the origin lies inside the original (a closed wall).
+ */
+export function cauliflowerLobes(spec: CauliflowerSpec, seed: number): CauliflowerLobe[] {
+  const rng = mulberry32((seed ^ 0x5bd1e995) | 0);
+  const lo = Math.min(12, Math.max(5, Math.round(spec.lobes[0]))), hi = Math.min(12, Math.max(lo, Math.round(spec.lobes[1])));
+  const count = lo + Math.floor(rng() * (hi - lo + 1));
+  const dirs = crackDirections({ random: count }, seed ^ 0x2545f491, 0.3);
+  const j = Math.min(0.5, Math.max(0, spec.jitter));
+  const raw = dirs.map((d) => {
+    const a = spec.spreadFrac * (1 + j * (rng() * 2 - 1));
+    const r = a + (1 - spec.spreadFrac) * (1 - j * rng());
+    return { c: [d[0] * a, d[1] * a, d[2] * a] as Vec3, r };
+  });
+  // normalise so the farthest point of the union is at distance 1 (the radius in the spec is then the largest reach)
+  const reach = Math.max(...raw.map((l) => Math.hypot(...l.c) + l.r));
+  return raw.map((l) => ({ c: [l.c[0] / reach, l.c[1] / reach, l.c[2] / reach] as Vec3, r: l.r / reach }));
+}
+
+/** Signed distance-like value of the union of lobes scaled by `scale` (cm) about the origin: negative inside. */
+export function cauliflowerField(lobes: CauliflowerLobe[], scale: number, x: number, y: number, z: number): number {
+  let m = Infinity;
+  for (const l of lobes) {
+    const g = Math.hypot(x - l.c[0] * scale, y - l.c[1] * scale, z - l.c[2] * scale) / (l.r * scale) - 1;
+    if (g < m) m = g;
+  }
+  return m;
+}
+
 export function generateCavity(spec: CavitySpec, n: number, seed: number): CavityGrid {
   const grid: GridSpec = { n, sizeCm: spec.boxCm };
   const total = n * n * n;
@@ -368,6 +417,8 @@ export function generateCavity(spec: CavitySpec, n: number, seed: number): Cavit
   const field = crack ? makeCrackField(crack, crx, seed) : undefined;
   const ribAmp = crack?.ribAmp ?? 0, ribW = crack?.ribW ?? 1;
   const nodRef = Math.min(nrx, nry, nrz);
+  const cauli = spec.cauliflower ? cauliflowerLobes(spec.cauliflower, seed) : undefined;
+  if (spec.cavity.shape === 'cauliflower' && !cauli) throw new Error('cauliflower cavity without a cauliflower spec');
   let nCav = 0, nHost = 0, nOut = 0;
   for (let z = 0; z < n; z++)
     for (let y = 0; y < n; y++)
@@ -376,7 +427,7 @@ export function generateCavity(spec: CavitySpec, n: number, seed: number): Cavit
         const py = ((y + 0.5) / n - 0.5) * spec.boxCm;
         const pz = ((z + 0.5) / n - 0.5) * spec.boxCm;
         const i = cellIndex(grid, x, y, z);
-        let nd = Math.hypot(px / nrx, py / nry, pz / nrz) - 1 + spec.nodule.bumpAmp * fbm(px * nbFreq, py * nbFreq, pz * nbFreq, noduleSeed);
+        let nd = (cauli ? cauliflowerField(cauli, nrx, px, py, pz) : Math.hypot(px / nrx, py / nry, pz / nrz) - 1) + spec.nodule.bumpAmp * fbm(px * nbFreq, py * nbFreq, pz * nbFreq, noduleSeed);
         if (field && ribAmp > 0) {
           // exterior ribs along the crack sheets: the nodule radius grows where a sector boundary reaches the surface
           const gp = field.gapAt(px - cc[0], py - cc[1], pz - cc[2]).gap / ribW;
@@ -392,6 +443,8 @@ export function generateCavity(spec: CavitySpec, n: number, seed: number): Cavit
         if (field) {
           const nz = spec.cavity.noiseAmp * fbm(px * cvFreq, py * cvFreq, pz * cvFreq, cavitySeed);
           g = field.inside(qx, qy, qz, nz) ? -1 : 1;
+        } else if (spec.cavity.shape === 'cauliflower') {
+          g = cauliflowerField(cauli!, crx, qx, qy, qz);
         } else if (spec.cavity.shape === 'lens') {
           const g1 = Math.hypot(qx, qy - lensD, qz) / lensR - 1;
           const g2 = Math.hypot(qx, qy + lensD, qz) / lensR - 1;

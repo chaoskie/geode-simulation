@@ -73,6 +73,17 @@
       { "metric": "stageShare.1", "range": [0.3, 0.95], "weight": 0.5, "source": "Staples1965 (banded chalcedony is the bulk of the infill); photo:ref-26", "photo": true },
       { "metric": "stageShare.2", "range": [0.1, 0.45], "weight": 0.5, "source": "Staples1965 (euhedral quartz in any remaining void); photo:ref-26 (estimated: the drusy quartz centre about a third of the radius)", "photo": true }
     ],
+    "keokuk": [
+      { "metric": "agateCm", "range": [0.15, 0.5], "weight": 1, "source": "presets.md section 5 visual signature (chalcedony rind 2-5 mm, sim choice); Warren2016 (length-slow chalcedony replaces the margin first)" },
+      { "metric": "agateShare", "range": [0.03, 0.12], "weight": 0.5, "source": "photo:ref-16, photo:ref-19 (estimated: a thin blue-grey chalcedony rim, a tenth of the radius or less)", "photo": true },
+      { "metric": "voidShare", "range": [0.35, 0.75], "weight": 0.5, "source": "photo:ref-16, photo:ref-19 (estimated: hollow 0.4-0.7 of the radius)", "photo": true },
+      { "metric": "voidFraction", "range": [0.15, 0.55], "weight": 1, "source": "IGS-EM3 (hollow geodes); photo:ref-16, photo:ref-19 (estimated)", "photo": true },
+      { "metric": "crystalLengthRel", "range": [0.12, 0.4], "weight": 1, "source": "photo:ref-19, photo:ref-16 (estimated: points and botryoidal quartz a sixth to a third of the radius)", "photo": true },
+      { "metric": "survivorRatio", "range": [0.1, 0.5], "weight": 1, "source": "Warren2016 and IGS-EM3 (crystal size increases toward the centre); Kolmogorov1949. Qualitative, the range is a sim choice" },
+      { "metric": "sizeSpread", "range": [2, 5], "weight": 0.5, "source": "photo:ref-19 (estimated by eye, rough); Warren2016 (size coarsens inward: p90 / p10 of the prism width is the only size metric the sim has)", "photo": true },
+      { "metric": "shellFalloff", "range": [0.2, 0.6], "weight": 0.5, "source": "Warren2016 (megaquartz coarsens inward: fewer, larger crystals per shell); IGS-EM3; presets.md section 5 machine table (x1.5 per shell, sim choice)" },
+      { "metric": "calciteFraction", "range": [0, 0.05], "weight": 0.25, "source": "Mahaffey2022, ISGS-Geobit3 (late calcite exists, a minor phase); photo:ref-16 (a few brown crystals)", "photo": true }
+    ],
     "septarian": [
       { "metric": "crackFraction", "range": [0.1, 0.2], "weight": 1, "source": "Hendry2006 (up to 43 % volume reduction at rupture, presets.md section 8 machine table); sim default 10 to 20 % of the nodule, a cut of photo:ref-38 shows about the same area share for the septa and the centre", "photo": true },
       { "metric": "fringeCm", "range": [0.1, 0.5], "weight": 1, "source": "presets.md section 8 visual signature (brown fibrous layer 1 to 5 mm, sim choice); Hendry2006 (fibrous calcite fringe)" },
