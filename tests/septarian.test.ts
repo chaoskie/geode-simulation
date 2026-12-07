@@ -30,12 +30,12 @@ describe('block network (septarian preset)', { timeout: 60_000 }, () => {
     expect(cavityIsEnclosed(a)).toBe(true);
     expect(a.counts.cavity).toBeGreaterThan(generateCavity(without, 64, 2).counts.cavity);
   });
-  it('keeps the crack fraction in the 10 to 20 % band on seeds 1 to 4 and varies with the seed', () => {
+  it('keeps the crack fraction in the 10 to 35 % band (targets.json, Hendry2006) on seeds 1 to 4 and varies with the seed', () => {
     const fr = [1, 2, 3, 4].map((s) => {
       const g = generateCavity(spec, 64, s);
       return g.counts.cavity / (g.counts.cavity + g.counts.host);
     });
-    for (const f of fr) { expect(f).toBeGreaterThan(0.1); expect(f).toBeLessThan(0.2); }
+    for (const f of fr) { expect(f).toBeGreaterThan(0.1); expect(f).toBeLessThan(0.35); }
     expect(new Set(fr.map((f) => f.toFixed(4))).size).toBeGreaterThan(1);
   });
 });

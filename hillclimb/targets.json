@@ -85,7 +85,7 @@
       { "metric": "calciteFraction", "range": [0, 0.05], "weight": 0.25, "source": "Mahaffey2022, ISGS-Geobit3 (late calcite exists, a minor phase); photo:ref-16 (a few brown crystals)", "photo": true }
     ],
     "septarian": [
-      { "metric": "crackFraction", "range": [0.1, 0.2], "weight": 1, "source": "Hendry2006 (up to 43 % volume reduction at rupture, presets.md section 8 machine table); sim default 10 to 20 % of the nodule, a cut of photo:ref-38 shows about the same area share for the septa and the centre", "photo": true },
+      { "metric": "crackFraction", "range": [0.1, 0.35], "weight": 1, "source": "Hendry2006 (up to 43 % volume reduction at rupture, presets.md section 8 machine table); the upper bound was a sim default of 0.2, raised to 0.35 (still under Hendry) because photo:ref-38 shows wider septa than 0.2 allows (geometry round, variant s2)", "photo": true },
       { "metric": "fringeCm", "range": [0.1, 0.5], "weight": 1, "source": "presets.md section 8 visual signature (brown fibrous layer 1 to 5 mm, sim choice); Hendry2006 (fibrous calcite fringe)" },
       { "metric": "calciteFraction", "range": [0.25, 0.6], "weight": 1, "source": "Hendry2006 (yellow sparry calcite after the fringe); photo:ref-38, photo:ref-32 (estimated: spar fills the centre and the wide septa)", "photo": true },
       { "metric": "voidShare", "range": [0, 0.45], "weight": 0.5, "source": "Hendry2006 and presets.md section 8 (sometimes a central void with terminations): an open centre on some seeds, so 0 is allowed; upper bound by photo:ref-38 (estimated)", "photo": true }

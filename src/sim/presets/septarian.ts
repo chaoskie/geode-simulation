@@ -40,7 +40,7 @@ export const septarian: Preset = {
         coreWobble: 0.3,
         openFrac: 0.3,
         jitter: 0.35,
-        blocks: { count: 130, widthCm: 0.3, taperExp: 0.35, minWidthCm: 0.15 },
+        blocks: { count: 130, widthCm: 0.5, taperExp: 0.35, minWidthCm: 0.2 }, // wider septa as in ref-38 (variant s2 of the geometry round)
         shells: [
           { radiusFrac: 0.5, widthCm: 0.3 },
           { radiusFrac: 0.68, widthCm: 0.25 },

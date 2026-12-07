@@ -525,7 +525,7 @@ Thunderegg chalcedony stage opts in to `levelBands` (settleStrength 4) and its d
 | quartz-geode | 321505ee |
 | enhydro-agate | c615a30d |
 | thunderegg | 7e6091f0 (larger star cavity, geometry round) |
-| septarian | 1d43f4ca (finer block network, geometry round) |
+| septarian | 08e5dfda (wider septa, genius review of the geometry round) |
 | septarian-check (hidden) | 44f1bd2d |
 | keokuk | 642056b2 (knobs, thinner rind, geometry round) |
 
@@ -568,3 +568,7 @@ Cavity geometry only (additive generator options `crack.coreWobble`, `blocks.min
 Thunderegg: cavity 6.3 -> 6.7 cm, width 3.8 -> 5.0, coreFaceCm 2.6 -> 3.4. At the old chalcedony duration the larger cavity stayed 39 to 41 % void (supply limited); 32 000 yr filled it with agate share 0.50 to 0.51 (at the lower bound), 36 000 yr gives agate 0.61 to 0.67, void 0 to 0.06. Septarian: tried 44 -> 90 -> 130 blocks, a floor on the opening, wider core and wobble. Version with 0.5 cm blocks and a 0.2 cm floor looked closest to ref-38 and scored 0.342 (from 0.380) in the look metric, but its crackFraction was 0.26 to 0.28 (cap 0.2, score 0.18 to 0.24); thinning to the final values gives the cap-compliant network at look 0.381. Keokuk: knob spacing 1.0 cm, height 0.8 cm (0.5 cm at spacing 0.9 was barely visible at n = 128), cavity 5.9 -> 6.2 cm (6.3 breaks the cavity-dial limit of 0.9 of the nodule radius).
 
 Hashes seed 1, n = 128: thunderegg 41dc50e7 -> 7e6091f0, septarian ab45d1e1 -> 1d43f4ca, keokuk de036bee -> 642056b2; parana cbf2dc6d, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, septarian-check 44f1bd2d unchanged.
+
+### Septarian wider septa (genius review of the geometry round)
+
+The geometry round kept the septarian at crackFraction under 0.2, the upper bound of a sim default, although a variant with wider septa (blocks 0.5 cm, floor 0.2 cm; s2) looked closest to ref-38 and scored 0.342 against 0.381 on the look metric. Hendry2006 reports up to 43 % volume reduction, so the bound is raised to 0.35 and s2 is applied. Science on seeds 1 to 4: crackFraction 0.23 to 0.24 (inside); calciteFraction 0.24 against the photo-estimated lower bound 0.25 (score about 0.005 to 0.01 on seeds 1 to 3, 0 on seed 4). A longer spar stage (x1.1, x1.2) only reaches 0.244 to 0.246 because the centre is nearly full, so the stage is unchanged and the small miss is accepted. Septarian hash 1d43f4ca -> 08e5dfda.
