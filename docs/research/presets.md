@@ -615,6 +615,8 @@ Temperatures for British Jurassic septarians [Paxton2021, abstract]:
 Utah (Orderville area):
 - The nodules are said to come from the Tropic Shale (Cenomanian-Turonian, about 95-92 Ma) [UGS, snippets].
 - Dealers call the brown layer aragonite and the yellow layer calcite. In the peer-reviewed British and NZ studies the brown layer is fibrous **calcite**. Aragonite for Utah is **not verified**.
+- Issue 58 search: no peer-reviewed or survey source determines the brown layer's mineralogy for Utah. Mindat lists aragonite for the locality as "visual identification, inferred" [Mindat8050, snippet]. The Fluorescent Mineral Database lists aragonite and calcite with no method [FMDB1254, full page]. The only reported measurement is an anonymous forum post saying XRD found calcite in both layers (not opened, unverified). The Utah Geological Survey collector's guide [UGS-MP95-4] could not be fetched, and summaries of it contradict each other. Mesozoic aragonite survives mainly in sealed clay-rich settings, so an original aragonite fringe that later inverted would now look like brown fibrous calcite anyway.
+- Decision (issue 58): no aragonite variant. The brown fibrous calcite model stands. Reopen if an XRD, Raman or Feigl stain test on a specimen shows aragonite.
 
 ### Crack mechanism and depth (issue 56)
 
@@ -678,7 +680,7 @@ Conclusion: depth alone does not crack rock in any source. Overpressure cracking
 | brown colour cause | organic gel inclusions in fibrous calcite | n/a | brown tint | Hendry2006 |
 | yellow spar | strongly ferroan, meteoric | n/a | amber | Hendry2006 |
 | crack geometry | radial + concentric, tapering outward | n/a | lenticular | Pratt2001 |
-| brown layer mineral (Utah) | aragonite claimed, not verified | n/a | calcite | none |
+| brown layer mineral (Utah) | aragonite claimed, not verified; no published determination (issue 58) | n/a | calcite | Mindat8050, FMDB1254 (weak) |
 
 ---
 
@@ -715,6 +717,7 @@ Access level in brackets: **full** = full text read; **abstract** = abstract rea
 - [DumanskaSlowik2013] Dumańska-Słowik M., Natkaniec-Nowak L., Wesełucha-Birczyńska A., Gaweł A., Lankosz M., Wróbel P. (2013) Agates from Sidi Rahal, in the Atlas Mountains of Morocco: gemological characteristics and proposed origin. *Gems & Gemology* 49(3), 148-159. doi:10.5741/GEMS.49.3.148 [abstract plus the publisher's article page]
 - [EngelderFischer1994] Engelder T., Fischer M.P. (1994) Influence of poroelastic behavior on the magnitude of minimum horizontal stress, Sh, in overpressured parts of sedimentary basins. *Geology* 22, 949-952. [abstract]
 - [Enhydro-WP] Wikipedia, Enhydro agate. https://en.wikipedia.org/wiki/Enhydro_agate [pointer only]
+- [FMDB1254] Fluorescent Mineral Database, septarian specimen 1254. https://uvminerals.org/fmdb/specimen/1254 [full page; database entry, no method given]
 - [Gilg2003] Gilg H.A. et al. (2003) Genesis of amethyst geodes in basaltic rocks of the Serra Geral Formation (Ametista do Sul, Brazil). *Mineralium Deposita* 38, 1009-1025. doi:10.1007/s00126-002-0310-7 [as in `formation.md`]
 - [Gilg2014] Gilg H.A., Krüger Y., Taubald H., van den Kerkhof A.M., Frenz M., Morteani G. (2014) Mineralisation of amethyst-bearing geodes in Ametista do Sul (Brazil) from low-temperature sedimentary brines: evidence from monophase liquid inclusions and stable isotopes. *Mineralium Deposita* 49(7), 861-877. doi:10.1007/s00126-014-0522-7 [abstract and text fragments via snippets; the open BORIS copy, https://boris-portal.unibe.ch/bitstreams/a51173ff-9545-4ced-a523-337e2d28a29f/download, was behind a bot challenge and was not opened]
 - [Gotze2016] Götze J., Möckel R., Vennemann T., Müller A. (2016) Origin and geochemistry of agates in Permian volcanic rocks of the Sub-Erzgebirge basin, Saxony (Germany). *Chemical Geology* 428, 77-91. doi:10.1016/j.chemgeo.2016.02.023 [snippet]
@@ -732,6 +735,7 @@ Access level in brackets: **full** = full text read; **abstract** = abstract rea
 - [Mahaffey2022] Mahaffey N., Finkelman R.B. (2022) The extraordinary variety and complexity of minerals in a single Keokuk geode from the Lower Warsaw Formation, Hamilton, Illinois, USA. *Minerals* 12(7), 914. doi:10.3390/min12070914 [abstract]
 - [Maliva1987] Maliva R.G. (1987) Quartz geodes: early diagenetic silicified anhydrite nodules related to dolomitization. *Journal of Sedimentary Petrology* 57, 1054-1059. doi:10.1306/212F8CE7-2B24-11D7-8648000102C1865D [snippet and via Warren2016]
 - [Mindat] Mindat locality entry for Sakoany celestine (locentry 21598). [snippet; page returned 403]
+- [Mindat8050] Mindat, Orderville locality. https://www.mindat.org/loc-8050.html [snippet; aragonite listed as visual identification]
 - [Morteani2010] Morteani G., Kostitsyn Y., Preinfalk C., Gilg H.A. (2010) The genesis of the amethyst geodes at Artigas (Uruguay) and the paleohydrology of the Guaraní aquifer. *International Journal of Earth Sciences* 99(4), 927-947. doi:10.1007/s00531-009-0439-z [abstract via snippets]
 - [Moxon2020] Moxon T., Palyanova G. (2020) Agate genesis: a continuing enigma. *Minerals* 10, 953. doi:10.3390/min10110953 [abstract]
 - [Mrozik2023] Mrozik M., Götze J., Pan Y., Möckel R. (2023) Mineralogy, geochemistry, and genesis of agates from Chihuahua, northern Mexico. *Minerals* 13(5), 687. doi:10.3390/min13050687 [full; PDF text partly garbled]
@@ -749,6 +753,7 @@ Access level in brackets: **full** = full text read; **abstract** = abstract rea
 - [Staples1965] Staples L.W. (1965) Origin and history of the thunder egg. *The ORE BIN* 27(10), 195-204 (same PDF as OreBin1965). [full; it quotes Ross 1941, Peck 1964 and Brown 1957, which were not opened]
 - [Thyne1989] Thyne G.D., Boles J.R. (1989) Isotopic evidence for origin of the Moeraki septarian concretions, New Zealand. *Journal of Sedimentary Petrology* 59(2), 272-279. doi:10.1306/212F8F6C-2B24-11D7-8648000102C1865D [metadata only; numbers via a secondary page, uncertain]
 - [UGS] Utah Geological Survey, Miscellaneous Publication 95-4 and Open-File Report 690. https://ugspub.nr.utah.gov/publications/misc_pubs/MP-95-4.pdf ; https://ugspub.nr.utah.gov/publications/open_file_reports/ofr-690.pdf [snippets]
+- [UGS-MP95-4] Utah Geological Survey, Miscellaneous Publication 95-4 (collector's guide). https://ugspub.nr.utah.gov/publications/misc_pubs/MP-95-4.pdf [not opened: fetch timed out]
 - [Wagner2002] Wagner W., Pruß A. (2002) The IAPWS formulation 1995 for the thermodynamic properties of ordinary water substance for general and scientific use. *Journal of Physical and Chemical Reference Data* 31(2), 387-535. doi:10.1063/1.1461829 [not opened; named by the NIST WebBook as its source for water]
 - [Warren2016] Warren J.K. (2016) Silica mobility and replaced evaporites: 2, silicified anhydrite nodules. *Salty Matters*, Saltwork Consultants. https://www.saltworkconsultants.com/downloads/17.%20Silica%20mobility-%202%20replaced%20nodules%20copy.pdf [full; secondary synthesis citing Milliken 1979 and Folk and Pittman 1971]
 - [Wenz2012] Wenz Z.J., Appold M.S., Shelton K.L., Tesfaye S. (2012) Geochemistry of Mississippi Valley-type mineralizing fluids of the Ozark Plateau: a regional synthesis. *American Journal of Science* 312, 22-80. doi:10.2475/01.2012.02 [full, relevant parts]

@@ -148,20 +148,50 @@ The defensible statement: the infill took place in episodes over 10⁴ to 10⁷ 
 7. **Ignore ageing (moganite loss, crystallite coarsening).** It acts over 10⁷ to 10⁹ years and is invisible at hand-specimen scale [Moxon2020].
 8. **Compressed geological time.** Duration is uncertain by orders of magnitude, so a free time-scale slider is honest.
 
+### Opal and gravity banding thresholds (issue 57)
+
+The sim gates opal-CT on `S_am > opalThreshold` (minimum 2) and horizontal layering on `S_am > gravityThreshold` (minimum 1.5). A search for published values found none:
+
+- **Opal is controlled by cations and particle size, not by an S_am number.** Opal-A forms from dense colloids in supersaturated, alkaline solution with few other ions; opal-CT forms when abundant cations flocculate open polymers; quartz grows slowly from monomeric solution after opal-CT dissolves [Williams1985b, abstract]. Sinters mature opal-A to opal-CT to quartz by dissolution and reprecipitation over time [Herdianita2000, record and summaries only]. A first-order silica rate law holds only below S of about 1.3 and gives no nucleation threshold [Carroll1998, secondary].
+- **Temperature points the other way.** Gem opal type follows formation temperature, not host rock: opal-A at about 45 °C or less, opal-CT at about 160 °C or more [Gaillou2008, secondary]. The sim's rule (opal-CT at high S_am, so at low temperature) is the opposite. The Saxony thunderegg agate formed above 150 °C from an amorphous precursor [Gotze2023, abstract].
+- **Australian sedimentary opal** is the low-temperature end member: acid, oxidative weathering of the host [Rey2013, secondary], silica sourced locally [Dutkiewicz2015, full], with pH-dependent sol formation [LiesegangMilke2014, abstract fragments]. No source gives the silica concentration of the weathering fluid, so it cannot calibrate a threshold.
+- **Horizontal banding.** The only quantitative criterion found: when the cavity pressure falls below the maximum osmotic pressure of a silica sol (about 0.1 MPa), percolation stops and coagulation gives horizontal onyx bands [Landmesser, quoted in a secondary source, unverified]. No concentration, flow-rate or particle-size criterion was found.
+
+Result: both minimums are numerical proxies, labelled as such in `src/sim/params.ts`. Modelling opal and gravity banding from first principles would need these extra variables:
+
+| variable | role | source |
+|---|---|---|
+| sol particle size and age | size-dependent solubility, opal-A to opal-CT to quartz | Williams1985b, Herdianita2000 |
+| cation strength (Mg, Al, carbonate) | separates opal-A from opal-CT | Williams1985b |
+| pH and gelation time | when a sol gels | Iler 1979 (secondary) |
+| critical supersaturation for nucleation | separate from S_am > 1 | Carroll1998 (secondary) |
+| temperature | opal-A cool, opal-CT hot | Gaillou2008 (secondary) |
+| cavity pressure against sol osmotic pressure (about 0.1 MPa) | gate for horizontal bands | Landmesser (secondary, unverified) |
+| settling velocity from particle size and density | flat layers | Pabian and Zarins 1994 (not located) |
+
+Full texts still needed (need a browser): Gotze2020, Gaillou2008, Pabian and Zarins 1994.
+
 ## References
 
 - [Byrappa2001] Byrappa K., Yoshimura M. (2001) *Handbook of Hydrothermal Technology*, Noyes. Quartz face rates from Laudise (1985) as quoted there. https://www.academia.edu/63856780 (secondary, rates as cited)
+- [Carroll1998] Carroll S. et al. (1998) *Geochimica et Cosmochimica Acta* 62. doi:10.1016/S0016-7037(98)00052-0 [secondary; title not checked]
 - [Cartwright2026] Cartwright J.H.E. et al. (2026) Self-organized pattern formation in geological soft matter. *Physics Reports* 1183, 1-98. doi:10.1016/j.physrep.2026.03.004; arXiv:2412.18999 (opened)
 - [Cheng2020] Cheng R., Guo Y. (2020) Study on the effect of heat treatment on amethyst color and the cause of coloration. *Scientific Reports* 10, 14927. doi:10.1038/s41598-020-71786-1 (opened)
 - [Chowns1974] Chowns T.M., Elkins J.E. (1974) The origin of quartz geodes and cauliflower cherts through the silicification of anhydrite nodules. *J. Sedimentary Petrology* 44, 885-903. https://www.semanticscholar.org/paper/b4b0a4ed73db76b0a6deee60dc0b412bc3998be8
 - [DOGAMI1970] Oregon Dept. of Geology and Mineral Industries (1970) *The Ore Bin* 32(6). https://pubs.oregon.gov/dogami/og/OBv32n06.pdf (via search summary)
+- [Dutkiewicz2015] Dutkiewicz A. et al. (2015) Geochemistry of Australian sedimentary opal host rocks. *Gondwana Research* (volume not recorded). [full]
 - [Enhydro-WP] Wikipedia: Enhydro agate. https://en.wikipedia.org/wiki/Enhydro_agate (pointer only)
 - [FluidInclusion-WP] Wikipedia: Fluid inclusion. https://en.wikipedia.org/wiki/Fluid_inclusion (pointer only)
 - [Folk1971] Folk R.L., Pittman J.S. (1971) Length-slow chalcedony: a new testament for vanished evaporites. *J. Sedimentary Petrology* 41, 1045-1058. doi:10.1306/74D723F1-2B21-11D7-8648000102C1865D
+- [Gaillou2008] Gaillou E. et al. (2008) The geochemistry of gem opals as evidence of their origin. *Ore Geology Reviews* 34, 113-126. doi:10.1016/j.oregeorev.2007.07.004 [secondary]
 - [GarciaRuiz1994] García-Ruiz J.M., Rodriguez-Navarro A., Patterns of competitive crystal growth. *MRS Proc.* 355, 107. https://link.springer.com/article/10.1557/PROC-355-107 (citation source for Kolmogorov 1949)
 - [Geode-WP] Wikipedia: Geode. https://en.wikipedia.org/wiki/Geode (opened, pointer only)
+- [Gotze2023] Götze J. et al. (2023) Agate formation in rhyolite lithophysae, Kemmlitz, NW Saxony. *Mineralogy and Petrology* 118, 23-40. doi:10.1007/s00710-023-00841-2 [abstract]
+- [Herdianita2000] Herdianita N.R. et al. (2000) *Mineralium Deposita* 35. doi:10.1007/s001260050005 [Crossref record and summaries; title not checked]
+- [LiesegangMilke2014] Liesegang M., Milke R. (2014) *American Mineralogist* 99, 1488-1499. doi:10.2138/am.2014.4791 [abstract fragments; title not checked]
 - [Randolph1977] Randolph A.D., White E.T. (1977) Modeling size dispersion in the prediction of crystal-size distribution. *Chem. Eng. Sci.*, doi:10.1016/0009-2509(77)80144-9 (bibliographic record checked, not read)
 - [Garside1976] Garside J., Jancic S.J. (1976) Growth and dissolution of potash alum crystals in the subsieve size range. *AIChE J.*, doi:10.1002/aic.690220512 (record checked, not read)
+- [Rey2013] Rey P.F. (2013) *Australian Journal of Earth Sciences* 60, 291-314. [secondary; title not checked]
 - [Zumstein1987] Zumstein R.C., Rousseau R.W. (1987) Growth rate dispersion by initial growth rate distributions and growth rate fluctuations. *AIChE J.*, doi:10.1002/aic.690330114 (record checked, not read)
 - [Ulrich1989] Ulrich J. (1989) Growth rate dispersion - a review. *Cryst. Res. Technol.*, doi:10.1002/crat.2170240302 (record checked, not read)
 - [Ristic1990] Ristic R.I., Sherwood J.N., Shripathi T. (1990) Strain variation in the {100} growth sectors of potash alum single crystals and its relationship to growth rate dispersion. *J. Cryst. Growth*, doi:10.1016/0022-0248(90)90907-3 (record checked, not read)
