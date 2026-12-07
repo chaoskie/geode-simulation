@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyHalf, dot, halvesTransform, mulMat, rotationAbout, sub, transpose, type V3 } from '../src/render/cut';
+import { activeHalves, applyHalf, dot, halvesTransform, mulMat, rotationAbout, sub, transpose, type V3 } from '../src/render/cut';
 import { orbitBasis, orbitFromView, viewBasis } from '../src/render/camera';
 
 const close = (a: V3, b: V3) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 5));
@@ -105,5 +105,19 @@ describe('camera', () => {
     close(b.eye, v.eye);
     const b2 = viewBasis(v);
     close(b.fwd, b2.fwd);
+  });
+});
+
+describe('activeHalves', () => {
+  const cut = { plane: { normal: [1, 0, 0] as V3, offset: 0.4 }, open: 0.5 };
+  it('is null for a whole geode, even with fixed halves', () => {
+    expect(activeHalves(null, halvesTransform(cut.plane, 1, 4), 10)).toBeNull();
+  });
+  it('is the book opening of the cut when nothing is fixed', () => {
+    expect(activeHalves(cut, null, 10)).toEqual(halvesTransform(cut.plane, cut.open, 4.2, 0.12, [0, 0, 1]));
+  });
+  it('is the fixed halves of an imported state, not a recomputation (exportState writes what the renderer draws)', () => {
+    const fixed = halvesTransform({ normal: [0, 1, 0], offset: 0 }, 1, 9, 0.3, [0, 1, 0]);
+    expect(activeHalves(cut, fixed, 10)).toBe(fixed);
   });
 });

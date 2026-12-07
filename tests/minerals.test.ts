@@ -8,9 +8,12 @@ import {
   validateMinerals, validateStageMinerals,
 } from '../src/sim/minerals';
 import { defaultParams, resolveParams } from '../src/sim/params';
+import { flat } from '../src/sim/presets/types';
 import { HIDDEN_PRESETS, PRESETS, presetDurationYears, type Stage } from '../src/sim/presets';
 import { compositionAt } from '../src/sim/timeline';
 import { MINERAL_BLOCK_OFFSET, UNIFORM_BYTES, UNIFORM_SLOT } from '../src/sim/simulation';
+import nucleateWgsl from '../src/sim/gpu/nucleate.wgsl?raw';
+import growthWgsl from '../src/sim/gpu/growth.wgsl?raw';
 import { OCTAHEDRON, TESTITE, TEST_MINERALS, TEST_SHAPES, testitePreset } from './testMineral';
 
 const ALL = { ...PRESETS, ...HIDDEN_PRESETS };
@@ -201,5 +204,40 @@ describe('a mineral needs a row and a shape, not kernel code', () => {
   it('the defaults of the parameters it uses are inside their ranges (the test preset resolves)', () => {
     expect(() => resolveParams(testitePreset.params)).not.toThrow();
     expect(defaultParams().gridN).toBe(128);
+  });
+});
+
+describe('review checks on the tables', () => {
+  const calciteDef = MINERALS.find((m) => m.id === 'calcite')!;
+  const celestineDef = MINERALS.find((m) => m.id === 'celestine')!;
+  const stage = (minerals: Stage['minerals']): Stage => ({ ...PRESETS.celestine.stages[0], phases: [], minerals });
+
+  it('a track mineral entry without a drive track is a validation error; with one, or for the calcite track, it passes', () => {
+    expect(validateStageMinerals([stage([{ id: 'celestine' }])]).join('|')).toMatch(/celestine.*needs a drive track/);
+    expect(validateStageMinerals([stage([{ id: 'celestine', drive: flat(0.1, 'test') }])])).toEqual([]);
+    expect(validateStageMinerals([stage([{ id: 'calcite' }])])).toEqual([]);
+    expect(validateStageMinerals([stage([{ id: 'calcite-fringe' }])])).toEqual([]);
+    expect(validateStageMinerals([stage([{ id: 'pyrite' }])]).length).toBe(1);
+  });
+
+  it('nucleate.wgsl sizes its channel arrays from MINERAL_SLOTS, with no literal 8', () => {
+    expect(slotStructWgsl()).toContain(`const MN_CHANNELS: u32 = ${2 * MINERAL_SLOTS}u;`);
+    expect(nucleateWgsl).toContain('array<f32, MN_CHANNELS>');
+    expect(nucleateWgsl).not.toMatch(/array<f32, \d+>/);
+    expect(nucleateWgsl).not.toMatch(/c < 8u|ch == 8u|ch = 8u/);
+  });
+
+  it('a seed wins its cell over a track layer: growth skips cells nucleation wrote before it lays the fringe', () => {
+    const seeded = growthWgsl.indexOf('if (delta[i] != 0u) { return; }');
+    const track = growthWgsl.indexOf('SOL_TRACK || u.mn[s].drive');
+    expect(seeded).toBeGreaterThan(0);
+    expect(track).toBeGreaterThan(seeded);
+  });
+
+  it('crosses minerals with shapes: a habit must exist, belong to the mineral and carry its material', () => {
+    expect(() => validateShapes(SHAPES, MINERALS)).not.toThrow();
+    expect(() => validateShapes(SHAPES, [...MINERALS, { ...celestineDef, id: 'quartz-twin', habits: [99] }])).toThrow(/not in the shape table/);
+    expect(() => validateShapes(SHAPES, MINERALS.map((m) => (m === calciteDef ? { ...m, habits: [...m.habits, SHAPES.findIndex((s) => s.mineral === 'celestine')] } : m)))).toThrow(/belongs to celestine/);
+    expect(() => validateShapes(SHAPES, MINERALS.map((m) => (m === celestineDef ? { ...m, material: 'Calcite' as const } : m)))).toThrow(/has material Celestine, the mineral has Calcite/);
   });
 });

@@ -60,6 +60,15 @@ export function halvesTransform(plane: CutPlane, open: number, radius: number, g
   return { normal: n, offset: plane.offset, hinge, hingeAxis: hh, facing, rotA: rotationAbout(hh, ang), rotB: rotationAbout(hh, -ang) };
 }
 
+/**
+ * The half transforms the renderer draws a cut with: the fixed ones of an imported state when there are any, else the book opening
+ * of the cut (the hinge the viewer and exports use: radius 0.42 of the grid, gap 0.12, up +z). Null for the whole geode.
+ */
+export function activeHalves(cut: { plane: CutPlane; open: number } | null, fixed: Halves | null, sizeCm: number): Halves | null {
+  if (!cut) return null;
+  return fixed ?? halvesTransform(cut.plane, cut.open, 0.42 * sizeCm, 0.12, [0, 0, 1]);
+}
+
 export function applyHalf(h: Halves, which: 'A' | 'B', p: V3): V3 {
   const r = which === 'A' ? h.rotA : h.rotB;
   return add(mulMat(r, sub(p, h.hinge)), h.hinge);
