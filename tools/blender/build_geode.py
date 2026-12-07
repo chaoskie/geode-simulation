@@ -21,7 +21,7 @@
 #    band colour is read as the colour a thick layer shows; the single-scattering albedo that gives it is found by
 #    albedo inversion (medium()), so the volume is energy-consistent.
 #  - calcite: every calcite crystal that owns cells (rhombohedron or scalenohedron, crystalShape.ts faces) as its exact
-#    polyhedron, clipped by the cut like quartz: glass at calciteIor, Beer-Lambert calciteSigma, a light volume scatter
+#    polyhedron, clipped by the cut like quartz: glass at calciteIor, Beer-Lambert calciteSigma, a volume scatter
 #    from calciteMilk (all from the export's look). Their cells are not part of the body.
 #  - quartz: every quartz crystal that owns cells, as its exact convex polyhedron (crystalShape.ts half-spaces plus the
 #    cut plane), all of them united with the Manifold boolean so overlapping neighbours form one dielectric. Facets
@@ -763,17 +763,41 @@ def quartz_material(ex, imgs, dispersion):
     nb.put(tr.outputs[0], mix.inputs[2])
     nb.put(mix.outputs[0], out.inputs['Surface'])
     # Beer-Lambert absorption per cm, none where the polyhedron is buried in the wall
-    sig = nb.vmath('SCALE', C, scale=nb.math('SUBTRACT', 1.0, buried))
-    nb.put(volume_from_coeffs(nb, [0.0, 0.0, 0.0], sig, 0.0), out.inputs['Volume'])
+    keep = nb.math('SUBTRACT', 1.0, buried)
+    sig = nb.vmath('SCALE', C, scale=keep)
+    # milky body from fine inclusions (web crystalMilk): amethyst zones keep a third, as in the shader (sigma.g 0.1 to 1.2)
+    ss = milk_sigma_s(ex.look.get('crystalMilk', QUARTZ_MILK_DEFAULT), QUARTZ_MILK_PATH)
+    _, cg, _ = nb.xyz(C)
+    bleach = nb.smooth(0.1, 1.2, cg)
+    fac = nb.math('ADD', 1.0, nb.math('MULTIPLY', bleach, AMETHYST_MILK_BLEACH - 1.0))
+    ss_k = nb.math('MULTIPLY', nb.math('MULTIPLY', fac, keep), ss)
+    sig_s = nb.vmath('SCALE', [1.0, 1.0, 1.0], scale=ss_k)
+    nb.put(volume_from_coeffs(nb, sig_s, sig, 0.0), out.inputs['Volume'])
     return m
 
 
-CALCITE_MILK_SCATTER = 0.5  # sigma_s per cm of calcite at calciteMilk 1 (estimate: the web adds milk x irradiance / pi)
+# Web milk term (sceneShader.ts): colour += exp(-sigma * path) * milk * E / pi, a Lambertian body of albedo `milk` seen
+# through `path` cm of the crystal's own absorption (MILK_PATH 2.45 for quartz, 2.5 for calcite). Cycles gets the matching
+# non-absorbing isotropic scatterer: the diffuse reflectance of a conservative slab of optical depth tau is, in the
+# two-stream approximation, R = 0.75 tau / (1 + 0.75 tau). Setting R = milk at the web's reference path gives
+# tau = (4/3) milk / (1 - milk) and sigma_s = tau / path per cm. For small milk this is 0.54 milk per cm (the old calcite
+# estimate was 0.5 milk). Assumptions: isotropic, no extra absorption (the web milk does not dim the transmitted light
+# either, so the Cycles crystal is a little darker in transmission than the web), a scatterer that is the same in every
+# direction and wavelength, and the reference path standing for the crystal's thickness.
+QUARTZ_MILK_PATH = 2.45
+CALCITE_MILK_PATH = 2.5
+QUARTZ_MILK_DEFAULT = 0.3          # look.ts: the value of most looks when the export has no crystalMilk
+AMETHYST_MILK_BLEACH = 0.33        # minerals.ts quartz optics bleachC: coloured zones keep a third of the milk
+
+
+def milk_sigma_s(milk, path):
+    milk = min(max(float(milk), 0.0), 0.95)
+    return (4.0 / 3.0) * milk / (1.0 - milk) / path
 
 
 def calcite_material(ex, imgs):
     """Calcite crystals: one Glass BSDF at the mean index calciteIor (no birefringence, as in the web), Beer-Lambert
-    absorption calciteSigma per cm and a light grey scattering volume from calciteMilk. Clipped by the wall like quartz."""
+    absorption calciteSigma per cm and a grey scattering volume from calciteMilk (milk_sigma_s). Clipped by the wall like quartz."""
     L = ex.look
     sigma = [float(x) for x in L.get('calciteSigma', [0.03, 0.09, 0.28])]
     ior = float(L.get('calciteIor', 1.6))
@@ -797,7 +821,7 @@ def calcite_material(ex, imgs):
     nb.put(mix.outputs[0], out.inputs['Surface'])
     keep = nb.math('SUBTRACT', 1.0, buried)
     sig_a = nb.vmath('SCALE', [sigma[0], sigma[1], sigma[2]], scale=keep)
-    ss = milk * CALCITE_MILK_SCATTER
+    ss = milk_sigma_s(milk, CALCITE_MILK_PATH)
     sig_s = nb.vmath('SCALE', [ss, ss, ss], scale=keep)
     nb.put(volume_from_coeffs(nb, sig_s, sig_a, 0.0), out.inputs['Volume'])
     return m

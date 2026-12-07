@@ -80,9 +80,21 @@ the export's look with the `look.ts` defaults as fallback:
 - Glass BSDF at `calciteIor` (mean index 1.6, roughness 0.015), no birefringence and no dispersion, as in the web.
 - Beer-Lambert absorption `calciteSigma` per cm (pale honey 0.03 / 0.09 / 0.28), the same for every crystal (the web
   scales it 0.7 to 1.3 per crystal id; the union cannot carry that).
-- A grey volume scatter of `calciteMilk * 0.5` per cm (`CALCITE_MILK_SCATTER`, an estimate: the web adds
-  `milk x irradiance / pi` as a diffuse body; 0.1 gives 5 percent scatter per cm, 0.4 gives 20 percent).
+- A grey isotropic volume scatter from `calciteMilk`, by the same mapping as the quartz milk (`milk_sigma_s`, below) with
+  the web's calcite reference path of 2.5 cm: 0.1 gives 0.06 per cm, 0.4 gives 0.36 per cm.
 - Calcite crystals that sit against quartz overlap it; the two unions are separate glass objects.
+
+- **Quartz milk (`crystalMilk`).** The quartz volume carries an isotropic, grey, non-absorbing scatter, so Cycles checks
+  the light transport under the same material assumption as the web (milky quartz from fine inclusions). The web adds
+  `exp(-sigma * MILK_PATH) * milk * E / pi` (`sceneShader.ts`): a Lambertian body of albedo `milk`, tinted by 2.45 cm of the
+  crystal's own absorption (2.5 cm for calcite). Mapping (`milk_sigma_s` in `build_geode.py`): a conservative slab of optical
+  depth tau reflects `R = 0.75 tau / (1 + 0.75 tau)` (two-stream), so `R = milk` at the reference path gives
+  `sigma_s = (4/3) milk / (1 - milk) / path` per cm (small milk: about 0.54 milk per cm; the old calcite estimate was 0.5).
+  `milk` is read from the export's look (`crystalMilk`, fallback 0.3, the common `look.ts` value). Amethyst zones keep a
+  third (`AMETHYST_MILK_BLEACH`), blended by the absorption's green channel from 0.1 to 1.2 per cm, as `crMilk` does.
+  Assumptions: isotropic phase, no inclusion absorption, no wavelength dependence, the reference path standing for the crystal
+  thickness. Unlike the web, the scatter also removes light from the transmitted path, so transmission is slightly darker in
+  Cycles. Scores with and without it: `hillclimb/log-look.md` "Cycles quartz milk".
 
 **Quartz.** Every quartz crystal that owns cells (alive or overgrown) as its exact convex polyhedron: the 13
 half-spaces of `crystalShape.ts` in the crystal's frame, plus the cut plane, vertices by intersecting plane triples

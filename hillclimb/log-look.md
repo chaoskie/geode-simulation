@@ -586,3 +586,17 @@ Start: Cycles 0.1834 / 0.0769 / 0.0789 (parana / moroccan / thunderegg), photos 
 No step is kept, so the shader is unchanged. The rule (Cycles clearly better on two presets, photos within 2 to 3 %) is not met by any step: the only large Cycles gain (parana, steps 1 and 3) costs the parana photos 6.5 %. Argument from the images: the parana photos (ref-01, ref-11) are lit from inside the bowl by their own lights, with bright violet crystals and glitter everywhere, so they do not show how a studio-lit cavity looks; but the photos are the reference the sparkle and cavity terms were tuned against, and reflections that leave the cavity with no occlusion are what they show. Cycles darkness of the thunderegg and moroccan cavities cannot be reached through occlusion: it is the missing milk, which the photos want (thunderegg ref-26: pale grey druse).
 
 Next: a lit-to-photo decision (does the web draw the studio or the photo lights), and an exact reflection test per facet (the mirror ray against the crystal polyhedra, not the field) would give the binary dark/bright facets Cycles shows; step 2 is a cheap candidate if the maintainer accepts one clearly improving preset.
+
+## Cycles quartz milk (2026-12-07)
+
+The builder had no scatter in quartz, so Cycles was blind to `crystalMilk`, the term that dominates the moroccan and thunderegg cavities (section "Cavity light against Cycles", cause 3). The quartz volume now carries an isotropic grey scatter that corresponds to the web term. Mapping, assumptions and the calcite change are in `docs/blender-reference.md` (Quartz milk): the web body is a Lambertian albedo `milk` seen through 2.45 cm of crystal absorption, the two-stream reflectance of a conservative slab gives `sigma_s = (4/3) milk / (1 - milk) / path` per cm, amethyst zones keep a third. Calcite uses the same function (path 2.5 cm), which moves it from `0.5 milk` to `0.54 milk` per cm for small milk and to more at 0.4 (0.36 against 0.2 per cm).
+
+Re-render of the existing exports (seed 1, 1280x720, 128 spp, CPU, `--dispersion none`), web frames unchanged (`src/` identical):
+
+| preset | Cycles before | Cycles after | render time |
+|---|---|---|---|
+| parana-amethyst | 0.1834 | 0.1784 | 1923 s (1600 s before) |
+| moroccan-agate | 0.0769 | 0.0774 | 794 s |
+| thunderegg | 0.0789 | 0.0808 | 542 s |
+
+Verdict: small. Parana (milk 0.15 in quartz, 0.4 in calcite) improves 2.7 %, the other two move by less than 3 % the wrong way, as with the earlier `crystalMilk` sweeps (cause 5): their luminance term is already small and the texture and band terms dominate. The Cycles cavity gets a little brighter (mean of the cavity crop 1 to 3 %), but stays a smooth field against the web mosaic. The light transport check now holds under the same material assumption; it does not explain the remaining gap.
