@@ -37,8 +37,21 @@ describe('mineral table', () => {
     const layers = Object.fromEntries(MINERALS.filter((m) => m.growth === 'layer').map((m) => [m.id, m.material]));
     expect(layers).toEqual({ 'calcite-fringe': 'FibrousCalcite', chalcedony: 'Chalcedony', celadonite: 'Celadonite', 'opal-ct': 'OpalCT' });
   });
-  it('rows have a source and optics are a placeholder for issue 47', () => {
-    for (const m of MINERALS) { expect(m.src.length, m.id).toBeGreaterThan(0); expect(m.optics, m.id).toBeNull(); }
+  it('rows have a source; crystal rows have optics with a source and layer rows have none (issue 47)', () => {
+    for (const m of MINERALS) {
+      expect(m.src.length, m.id).toBeGreaterThan(0);
+      if (m.growth === 'crystal') { expect(m.optics, m.id).not.toBeNull(); expect(m.optics!.src.length, m.id).toBeGreaterThan(0); } else expect(m.optics, m.id).toBeNull();
+    }
+  });
+  it('quartz is the amethyst model and calcite the calcite model, with the old look defaults', () => {
+    const q = MINERALS.find((m) => m.id === 'quartz')!.optics!;
+    const c = MINERALS.find((m) => m.id === 'calcite')!.optics!;
+    expect(q.model).toBe('amethyst');
+    expect(q.ior).toBe(1.546);
+    expect(q.bleachC).toBe(0.33);
+    expect(c.model).toBe('calcite');
+    expect(c.ior).toBeCloseTo((2 * 1.658 + 1.486) / 3, 1);
+    expect(c.iorE).toBe(1.486);
   });
 });
 

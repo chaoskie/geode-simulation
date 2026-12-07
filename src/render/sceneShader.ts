@@ -2,13 +2,32 @@
 // Units: cells, grid centred at the origin ("local" = the frame of one half before it is moved by the book opening).
 import { crystalShapeWgsl } from '../sim/crystalShape';
 import { materialWgsl } from '../sim/materials';
+import { MINERALS, OPTICS_MODELS, type MineralDef } from '../sim/minerals';
 
-export const UNIFORM_VEC4S = 38;
+/** Uniform vec4s before the optics array. */
+export const UNIFORM_VEC4S_BASE = 38;
+/** Rows of the optics array (one per mineral of the table, crystal minerals only are filled); 3 vec4s each. */
+export const MAX_OPTICS_MINERALS = 16;
+export const OPTICS_VEC4S = 3;
+export const UNIFORM_VEC4S = UNIFORM_VEC4S_BASE + MAX_OPTICS_MINERALS * OPTICS_VEC4S;
 
-export function sceneWgsl(): string {
+const optAccessors = (n: number) => ['A', 'B', 'C'].map((name, j) => {
+  const picks = Array.from({ length: n - 1 }, (_, k) => `  if (m == ${k + 1}u) { r = U.optics[${(k + 1) * OPTICS_VEC4S + j}u]; }`).join('\n');
+  return `fn opt${name}(kind: u32) -> vec4f {\n  let m = shapeMineral(kind);\n  var r = U.optics[${j}u];\n${picks}\n  return r;\n}`;
+}).join('\n');
+
+// the multiply sits inside each branch, on a constant index: the driver then keeps the rounding of a plain uniform (a dynamic index or a select of
+// rows rounded a few pixels of the calcite septarian differently, issue 47)
+const sigmaFn = (n: number) => `fn sigmaOfMineral(m: u32, j: f32) -> vec3f {\n${Array.from({ length: n - 1 }, (_, k) => `  if (m == ${k}u) { return U.optics[${k * OPTICS_VEC4S + 1}u].rgb * j; }`).join('\n')}\n  return U.optics[${(n - 1) * OPTICS_VEC4S + 1}u].rgb * j;\n}`;
+
+const modelConsts = () => OPTICS_MODELS.map((m, i) => `const OPT_${m.toUpperCase().replace(/-/g, '_')}: u32 = ${i}u;`).join('\n');
+
+export function sceneWgsl(minerals: readonly MineralDef[] = MINERALS, shapes?: Parameters<typeof crystalShapeWgsl>[0]): string {
+  if (minerals.length > MAX_OPTICS_MINERALS) throw new Error(`the optics array holds ${MAX_OPTICS_MINERALS} minerals, the table has ${minerals.length}`);
   return /* wgsl */ `
 ${materialWgsl()}
-${crystalShapeWgsl()}
+${crystalShapeWgsl(shapes, minerals)}
+${modelConsts()}
 
 struct Uniforms {
   camPos: vec4f, camR: vec4f, camU: vec4f, camF: vec4f,
@@ -25,14 +44,16 @@ struct Uniforms {
   misc: vec4f,    // silica clear, silica milky, agate depth cm, exposure
   misc2: vec4f,   // sparkle, exterior roughness, time, crystal milkiness
   bg: vec4f,
-  calcA: vec4f,    // calcite absorption per cm (rgb), mean refractive index
-  calcB: vec4f,    // calcite milkiness (cleavage and inclusion scatter), amethyst iron ramp lo and hi, agate cut face gain
+  calcA: vec4f,    // calcite absorption per cm (rgb), mean refractive index: now also in the optics table (no longer read by the shader)
+  calcB: vec4f,    // calcite milkiness (now the optics table), amethyst iron ramp lo and hi, agate cut face gain
   water: vec4f,    // dynamic water (0 baked in the cells, 1 a horizontal surface), level whole, level half A, level half B (world height, cells)
   tilt0: vec4f, tilt1: vec4f, tilt2: vec4f,   // rows of the world to model rotation of a tilted geode (identity when upright)
   heat0: vec4f,   // heat treatment (src/render/heat.ts): amethyst left, smoky left, citrine, prasiolite
   heat1: vec4f, heat2: vec4f,   // citrine and prasiolite absorption per cm per unit of amethyst absorption (rgb)
   fib0: vec4f,    // fibrous calcite: pale (iron poor) colour (rgb), fibre contrast
   fib1: vec4f,    // fibrous calcite: brown (iron rich) colour (rgb), fibre frequency across the fibres per cm
+  // optics table, 3 vec4s per mineral (index = mineral of the table, MIN_<ID>): (ior, iorE, milk, model), (sigma rgb, bleachC), (f0 rgb, unused)
+  optics: array<vec4f, ${MAX_OPTICS_MINERALS * OPTICS_VEC4S}>,
 }
 @group(0) @binding(0) var<uniform> U: Uniforms;
 @group(0) @binding(1) var<storage, read> cells: array<u32>;
@@ -43,7 +64,7 @@ struct Uniforms {
 @group(0) @binding(6) var dfSamp: sampler;
 
 const PI = 3.14159265;
-const NQ = vec3f(1.5525, 1.5460, 1.5421);   // quartz ordinary index at 450, 550, 650 nm
+// quartz ordinary index at 450, 550, 650 nm: 1.5525, 1.5460, 1.5421 (the 550 nm one is the quartz row of the optics table, minerals.ts)
 const N_WATER = 1.333;
 // Calcite: n_o 1.658, n_e 1.486 (sodium D line, mineralogy handbook values quoted from memory, not opened for this repo). The
 // renderer refracts with one mean index (look.ts calciteIor, default 1.60 = (2 n_o + n_e) / 3) and skips the doubled image.
@@ -311,12 +332,22 @@ fn feRecord(cid: u32) -> vec3f {
   if (rec == 0u) { return vec3f(core); }
   return vec3f(core, f32((rec & 0xffffu) - 1u) / 65534.0, f32((rec >> 16u) - 1u) / 65534.0);
 }
-// shape id of a crystal (crystals word 3, the shape table of crystalShape.ts); shapeIsQuartz(kind) decides the quartz optics and sectors
+// shape id of a crystal (crystals word 3, the shape table of crystalShape.ts); shapeIsQuartz(kind) decides the quartz geometry (sectors, base facet) and the iron model
 fn crKind(id: u32) -> u32 { return bitcast<u32>(cr[id * 16u + 3u]); }
-// mean refractive index of the crystal
-fn crIor(kind: u32) -> f32 { return select(U.calcA.w, NQ.y, shapeIsQuartz(kind)); }
-// calcite: pale honey, weak absorption of blue, a little different per crystal
-fn calciteSigma(cid: u32) -> vec3f { return U.calcA.rgb * (0.7 + 0.6 * h33(vec3f(f32(cid), 3.1, 7.7)).x); }
+// the optics table (minerals.ts Optics, uploaded by the renderer): row of the mineral a shape belongs to
+// (read through unrolled selects over constant indices: a dynamically indexed uniform array compiled to different float rounding at a few pixels)
+${optAccessors(minerals.length)}
+${sigmaFn(minerals.length)}
+fn crModel(kind: u32) -> u32 { return u32(optA(kind).w); }
+fn crIor(kind: u32) -> f32 { return optA(kind).x; }
+// diffuse body scatter of the flaws of a crystal; the 'amethyst' model bleaches it where the absorption (sigma.g) is strong
+fn crMilk(kind: u32, sigmaG: f32) -> f32 {
+  return optA(kind).z * select(1.0, mix(1.0, optB(kind).w, smoothstep(0.1, 1.2, sigmaG)), crModel(kind) == OPT_AMETHYST);
+}
+// path in cm the light of the milky body is tinted by: the calcite and other non-quartz bodies use a shorter one
+fn crMilkPath(kind: u32) -> f32 { let m = crModel(kind); return select(2.5, MILK_PATH, m == OPT_AMETHYST || m == OPT_CLEAR); }
+// absorption from the table (not the iron driven 'amethyst' model); calcite is a little different per crystal: pale honey, weak absorption of blue
+fn tableSigma(cid: u32) -> vec3f { return sigmaOfMineral(shapeMineral(crKind(cid)), 0.7 + 0.6 * h33(vec3f(f32(cid), 3.1, 7.7)).x); }
 fn quartzSigmaFe(cid: u32, fe: f32, sector: f32) -> vec3f {
   let chem = bitcast<u32>(cr[cid * 16u + 12u]);
   let al = f32((chem >> 8u) & 255u) / 255.0; let dose = f32(chem >> 24u) / 255.0;
@@ -340,7 +371,7 @@ fn crystalFamilyAt(cid: u32, p: vec3f) -> u32 {
 // from its seed, so the layer at a point is the older the deeper the point lies below the crystal surface: the surface shows the
 // front Fe, the seed region the Fe at nucleation. The strength is raised at the tip (towards +c) and lowered along the prism.
 fn crystalSigma(cid: u32, p: vec3f, fam: u32) -> vec3f {
-  if (!shapeIsQuartz(crKind(cid))) { return calciteSigma(cid); }
+  if (!shapeIsQuartz(crKind(cid))) { return tableSigma(cid); }
   let rec = feRecord(cid);
   let sz = crSizes(cid);
   let ro = quatRotateInv(crQuat(cid), p + U.grid.x * 0.5 - crSeed(cid));
@@ -351,7 +382,7 @@ fn crystalSigma(cid: u32, p: vec3f, fam: u32) -> vec3f {
 }
 // cell surfaces (crystals too small for an exact polyhedron): the crystal as a whole, tip-weighted, all sectors alike
 fn crystalSigmaFlat(cid: u32) -> vec3f {
-  if (!shapeIsQuartz(crKind(cid))) { return calciteSigma(cid); }
+  if (!shapeIsQuartz(crKind(cid))) { return tableSigma(cid); }
   let rec = feRecord(cid);
   return quartzSigmaFe(cid, mix(rec.z, rec.y, 0.5), 1.0);
 }
@@ -725,8 +756,12 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal0: u32, h
     let Fw = fresnelDiel(cosI, nMed / crIor(crKind(cutCrystal)));
     let sg = crystalSigma(cutCrystal, p, 3u);
     // milky body of the window: the same haze knob as the facets (look.ts crystalMilk), amethyst zones keep a third
-    let haze = select(U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sg.g)), U.calcB.x, !shapeIsQuartz(crKind(cutCrystal)));
+    let haze = crMilk(crKind(cutCrystal), sg.g);
     let body = exp(-sg * MILK_PATH) * haze * lit.E / PI;
+    if (crModel(crKind(cutCrystal)) == OPT_OPAQUE_METAL) {
+      // an opaque metal has no window: the sawn plane is a dull polished face of its colour
+      return metalF0(crKind(cutCrystal)) * lit.E / PI * 0.4 + specularTerm(p, n, rd, 0.25, 0.045, lit) * select(1.0, 0.6, crack);
+    }
     let win = crystalTransmit(p - n * 0.05, n, rd, nMed, cutCrystal, lit, sg);
     return body + win * exp(-sg * WINDOW_BACK_CM) + specularTerm(p, n, rd, rough, 0.045, lit) * select(1.0, 0.6, crack);
   }
@@ -973,12 +1008,34 @@ fn crystalEdgeDist(p: vec3f, id: u32, kind: u32) -> f32 {
   return g1 - g2;
 }
 
+// reflectance at normal incidence of an opaque metal crystal (optics f0)
+fn metalF0(kind: u32) -> vec3f { return optC(kind).rgb; }
+
+// 'opaque-metal' model (pyrite and the like): no transmission, no body scatter. Schlick Fresnel of a brassy F0 mirrors the softboxes
+// and the environment, a rougher lobe gives the metallic sheen, and the facet glints are tinted by the metal.
+fn shadeMetal(h: Hit, nH: vec3f, rd: vec3f, kind: u32) -> vec3f {
+  let lit = lightAt(h.p, nH, true);
+  let cosI = clamp(-dot(rd, nH), 0.02, 1.0);
+  let f0 = metalF0(kind);
+  let F = f0 + (vec3f(1.0) - f0) * pow(1.0 - cosI, 5.0);
+  let refl = reflect(rd, nH);
+  let vR = mix(visDir(h.p + nH * 0.6, refl), 1.0, 0.35);
+  let rw = toWorld(refl);
+  let glintD = normalize(rimW() * 0.5 + keyW() * 0.7 + (h33(vec3f(f32(h.cid), nH.x * 7.0, nH.z * 5.0)) - 0.5) * 1.9);
+  let glint = pow(max(dot(rw, glintD), 0.0), 120.0) * 40.0 * U.misc2.x;
+  let mg = microGlint(h.p, nH, rd) * 300.0 * U.misc2.x;
+  let sheen = pow(max(dot(rw, keyW()), 0.0), 12.0) * 0.6 * lit.keyVis;
+  // metal has no diffuse light, but the facets are not mirrors: a rough lobe of the environment and the key keeps the unlit side from going black
+  return F * (envW(rw, 0.18) * vR + vec3f(glint + mg + sheen) * vR) + f0 * irradiance(toWorld(nH), lit.keyVis, lit.ao) / PI * 0.12;
+}
+
 fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   gKeyCav = 1.0;
   let id = h.cid;
   let kind = crKind(id);
   var nH = h.n;
   if (dot(nH, rd) > 0.0) { nH = -nH; }
+  if (crModel(kind) == OPT_OPAQUE_METAL) { return shadeMetal(h, nH, rd, kind); }
   let sigma = crystalSigma(id, h.p, select(3u, crystalFamilyAt(id, h.p), shapeIsQuartz(kind)));
   let lit = lightAt(h.p, nH, true);
   let cosI = clamp(-dot(rd, nH), 0.02, 1.0);
@@ -1001,9 +1058,9 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   col += rim * vec3f(0.8, 0.7, 1.0) * (0.3 + 0.7 * lit.keyVis) * (0.3 + 0.7 * lit.ao) * 0.55 * exp(-sigma * 0.08);
   // light scattered by flaws inside the crystal (milky body), tinted by the crystal's own absorption
   // colourless quartz is milky with flaws, amethyst zones are clearer (look.ts crystalMilk)
-  let milk = select(U.misc2.w * mix(1.0, 0.33, smoothstep(0.1, 1.2, sigma.g)), U.calcB.x, !shapeIsQuartz(kind));
+  let milk = crMilk(kind, sigma.g);
   // calcite scatters a honey light (the absorption colour, deeper tint than the thin path through the crystal)
-  col += exp(-sigma * select(MILK_PATH, 2.5, !shapeIsQuartz(kind))) * milk * irradiance(toWorld(nH), lit.keyVis, lit.ao) / PI;
+  col += exp(-sigma * crMilkPath(kind)) * milk * irradiance(toWorld(nH), lit.keyVis, lit.ao) / PI;
   return col + crystalTransmit(h.p, nH, rd, nMed, id, lit, sigma);
 }
 

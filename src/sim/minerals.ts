@@ -56,6 +56,31 @@ export interface NucleationChannel {
   lateParam?: ParamKey;
 }
 
+/** Colour models of the crystal shader (WGSL OPT_<MODEL>; the order is the model id uploaded to the renderer). */
+export const OPTICS_MODELS = ['clear', 'amethyst', 'calcite', 'opaque-metal', 'earthy'] as const;
+export type OpticsModel = (typeof OPTICS_MODELS)[number];
+
+/**
+ * Optics of a crystal mineral, rendered by the scene shader (docs/renderer.md, "Optics table"). The look knobs of quartz and calcite
+ * (look.ts crystalMilk, calciteSigma, calciteIor, calciteMilk) override these defaults for the rows `quartz` and `calcite`.
+ */
+export interface Optics {
+  /** Mean refractive index used for refraction (opaque-metal: unused by the metal branch). */
+  ior: number;
+  /** Extraordinary index of a birefringent mineral. Stored for later: the renderer refracts with the mean `ior` and skips the doubled image. */
+  iorE?: number;
+  /** Absorption per cm (rgb). 'amethyst' takes its colour from the crystal's iron and aluminium records and the look, so this is 0 there; 'calcite' varies it 0.7 to 1.3 per crystal. */
+  sigma: [number, number, number];
+  /** Diffuse scatter of flaws inside the body (milky), same scale as look.ts crystalMilk. */
+  milk: number;
+  model: OpticsModel;
+  /** 'amethyst' model: factor the milk falls to where the absorption is strong (coloured zones are clearer). Default 1 (no bleaching). */
+  bleachC?: number;
+  /** 'opaque-metal' model: reflectance at normal incidence (rgb), the tint of the metal. Default (0.5, 0.5, 0.5). */
+  f0?: [number, number, number];
+  src: string;
+}
+
 export interface MineralDef {
   id: string;
   label: string;
@@ -83,8 +108,8 @@ export interface MineralDef {
   };
   /** Layer minerals: this one forms instead of the plain layer when S_am exceeds this parameter (opal-CT over chalcedony). */
   bandAbove?: ParamKey;
-  /** Optics (issue 47): renderer colour and absorption per mineral. Not part of this step; null until then. */
-  optics: null;
+  /** Optics (issue 47): renderer index, absorption, haze and colour model of a crystal mineral; null for layer minerals (the agate pipeline draws them). */
+  optics: Optics | null;
   src: string;
 }
 
@@ -108,7 +133,11 @@ export const MINERALS: readonly MineralDef[] = [
       secondary: { substrate: ['self'], densityParam: 'secondaryNucleation', coneParam: 'secondaryConeDeg', sqzParam: 'secondarySqz', lateParam: 'lateNucleation' },
       dispersionParam: 'growthDispersion',
     },
-    optics: null, src: 'Rimstidt1997, Fournier and Potter 1982 (pressure ratio), Byrappa2001 (habit)',
+    optics: {
+      ior: 1.546, sigma: [0, 0, 0], milk: 0.15, model: 'amethyst', bleachC: 0.33,
+      src: 'quartz ordinary index at 550 nm (docs/research/rendering.md); milk and bleach: look estimates (look.ts crystalMilk)',
+    },
+    src: 'Rimstidt1997, Fournier and Potter 1982 (pressure ratio), Byrappa2001 (habit)',
   },
   {
     id: 'calcite', label: 'Calcite crystals', material: 'Calcite', growth: 'crystal', solute: 'track', driveTrack: 'calcite',
@@ -117,7 +146,11 @@ export const MINERALS: readonly MineralDef[] = [
       primary: { substrate: ['Quartz'], densityParam: 'calciteNucleation', coneParam: 'secondaryConeDeg' },
       spacingParam: 'calciteSpacingCm', wallOption: true,
     },
-    optics: null, src: 'Gilg2003 (late euhedral crystals, few), Hendry2006 (sparry calcite on the fringe), docs/sim-model.md "Carbonate layer"',
+    optics: {
+      ior: 1.6, iorE: 1.486, sigma: [0.03, 0.09, 0.28], milk: 0.1, model: 'calcite',
+      src: 'n_o 1.658, n_e 1.486, mean (2 n_o + n_e) / 3 (docs/research/rendering.md); sigma and milk: look estimates (look.ts calcite knobs)',
+    },
+    src: 'Gilg2003 (late euhedral crystals, few), Hendry2006 (sparry calcite on the fringe), docs/sim-model.md "Carbonate layer"',
   },
   {
     id: 'calcite-fringe', label: 'Fibrous calcite fringe', material: 'FibrousCalcite', growth: 'layer', solute: 'track', driveTrack: 'calcite',

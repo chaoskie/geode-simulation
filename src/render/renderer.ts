@@ -14,7 +14,9 @@ import { halvesTransform, norm, type CutPlane, type CutStyle, type Halves, type 
 import { DistanceField, fieldRebuildDue } from './distanceField';
 import { DEFAULT_FIBROUS, LOOKS, type Look } from './look';
 import { CITRINE_SIGMA, PRASIOLITE_SIGMA, heatColour } from './heat';
-import { PRESENT_WGSL, UNIFORM_VEC4S, sceneWgsl } from './sceneShader';
+import { MINERALS, OPTICS_MODELS, type MineralDef } from '../sim/minerals';
+import type { ShapeDef } from '../sim/crystalShape';
+import { OPTICS_VEC4S, PRESENT_WGSL, UNIFORM_VEC4S, UNIFORM_VEC4S_BASE, sceneWgsl } from './sceneShader';
 import {
   IDENTITY, bubbleFractionOf, buildCavityCloud, drainStep, holdSeconds, openingBand, spillHeight, tiltMatrix, wholeWaterLevel, type CavityCloud,
 } from './water';
@@ -44,6 +46,8 @@ export class Renderer {
   private uniforms: GPUBuffer;
   private presentUniforms: GPUBuffer;
   private ubo = new Float32Array(UNIFORM_VEC4S * 4);
+  /** The mineral table whose optics are uploaded (indexed like the shape table's minerals). */
+  private minerals: readonly MineralDef[];
 
   private state: SimGpuState | null = null;
   private df: DistanceField | null = null;
@@ -94,8 +98,9 @@ export class Renderer {
    * Headless Chrome on this machine's Vulkan stack loses the device on the first getCurrentTexture(), so the automated
    * runs use it.
    */
-  constructor(private gpu: Gpu, private canvas: HTMLCanvasElement, opts: { offscreen?: boolean } = {}) {
+  constructor(private gpu: Gpu, private canvas: HTMLCanvasElement, opts: { offscreen?: boolean; minerals?: readonly MineralDef[]; shapes?: readonly ShapeDef[] } = {}) {
     const { device } = gpu;
+    this.minerals = opts.minerals ?? MINERALS;
     this.outFormat = opts.offscreen ? 'rgba8unorm' : gpu.format;
     if (!opts.offscreen) {
       this.ctx = canvas.getContext('webgpu') as GPUCanvasContext;
@@ -120,7 +125,7 @@ export class Renderer {
     device.queue.writeBuffer(this.uniforms, SILICA_RANGE_OFFSET, new Float32Array(DEFAULT_SILICA_RANGE)); // until the first band statistics pass
     this.presentUniforms = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
-    this.sceneModule = device.createShaderModule({ label: 'scene', code: sceneWgsl() });
+    this.sceneModule = device.createShaderModule({ label: 'scene', code: sceneWgsl(this.minerals, opts.shapes) });
     this.sceneModule.getCompilationInfo().then((info) => {
       for (const m of info.messages) {
         const line = `scene.wgsl:${m.lineNum}:${m.linePos} ${m.message}`;
@@ -698,5 +703,17 @@ export class Renderer {
     const F = L.fibrous ?? DEFAULT_FIBROUS;
     v4(36, ...F.pale, F.fibreContrast);
     v4(37, ...F.brown, F.fibreFreq);
+    // optics table (minerals.ts): row per mineral; the look knobs of quartz and calcite override the defaults of those two rows
+    this.minerals.forEach((m, i) => {
+      const o = m.optics;
+      if (!o) return;
+      let { ior, sigma, milk } = o;
+      if (m.id === 'quartz') milk = L.crystalMilk;
+      else if (m.id === 'calcite') { ior = L.calciteIor; sigma = L.calciteSigma; milk = L.calciteMilk; }
+      const b = UNIFORM_VEC4S_BASE + i * OPTICS_VEC4S;
+      v4(b, ior, o.iorE ?? ior, milk, OPTICS_MODELS.indexOf(o.model));
+      v4(b + 1, ...sigma, o.bleachC ?? 1);
+      v4(b + 2, ...(o.f0 ?? [0.5, 0.5, 0.5]), 0);
+    });
   }
 }

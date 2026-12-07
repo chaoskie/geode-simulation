@@ -16,7 +16,14 @@ export const TESTITE: MineralDef = {
     primary: { substrate: ['wall'], bare: true, densityParam: 'calciteNucleation', coneParam: 'cAxisConeDeg' },
     spacingParam: 'calciteSpacingCm',
   },
-  optics: null, src: 'test only',
+  // a brassy opaque metal (pyrite-like): no transmission, F0 about 0.5 (tests/opticsGpu.test.ts draws it)
+  optics: { ior: 1.5, sigma: [0, 0, 0], milk: 0, model: 'opaque-metal', f0: [0.62, 0.5, 0.2], src: 'test only (F0 of a brass tint, not a measurement)' },
+  src: 'test only',
+};
+/** The same row with glass optics (calcite model), to draw next to the metal one. */
+export const TESTITE_GLASS: MineralDef = {
+  ...TESTITE,
+  optics: { ior: 1.6, sigma: [0.03, 0.09, 0.28], milk: 0.1, model: 'calcite', src: 'test only' },
 };
 
 const s3 = 1 / Math.sqrt(3);
@@ -28,6 +35,7 @@ export const OCTAHEDRON: ShapeDef = {
 };
 
 export const TEST_MINERALS: readonly MineralDef[] = [...MINERALS, TESTITE];
+export const TEST_MINERALS_GLASS: readonly MineralDef[] = [...MINERALS, TESTITE_GLASS];
 export const TEST_SHAPES: readonly ShapeDef[] = [...SHAPES, OCTAHEDRON];
 
 /** One stage that has only testite (no phase), in the cavity of the quartz geode. */
