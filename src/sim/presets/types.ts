@@ -207,6 +207,7 @@ export function validatePreset(p: Preset): string[] {
       if (!r.src) bad.push(`${where}: rupture has no source`);
       if (r.atFrac !== undefined && !(r.atFrac >= 0 && r.atFrac < 1)) bad.push(`${where}: rupture atFrac outside 0..1`);
       if (r.open !== 'cavity') {
+        if ((r.open.noiseAmp ?? 0) > 0 && !((r.open.noiseFreq ?? 0) > 0)) bad.push(`${where}: rupture noiseAmp needs a positive noiseFreq`);
         const c = r.open.crack;
         if (!(r.open.scaleCm > 0 && c.widthCm > 0 && c.taperExp > 0 && c.reachFrac > 0 && c.reachFrac <= 1 && c.coreRadiusCm >= 0)) bad.push(`${where}: invalid rupture crack spec`);
       }
@@ -247,6 +248,14 @@ export function validatePreset(p: Preset): string[] {
     }
   });
   if (p.stages.filter((s) => s.rupture?.open === 'cavity').length > 1) bad.push(`${p.id}: more than one rupture opens the cavity`);
+  {
+    // the event that opens the cavity comes first: an earlier crack event would open part of a cavity that does not exist yet
+    const starts: number[] = [];
+    p.stages.reduce((t, s) => { starts.push(t); return t + s.durationYears; }, 0);
+    const times = p.stages.map((s, i) => (s.rupture ? { t: starts[i] + (s.rupture.atFrac ?? 0) * s.durationYears, cavity: s.rupture.open === 'cavity' } : undefined)).filter((x) => x !== undefined);
+    const cav = times.find((x) => x.cavity);
+    if (cav && times.some((x) => !x.cavity && x.t < cav.t)) bad.push(`${p.id}: a crack event comes before the event that opens the cavity`);
+  }
   if (p.stages.filter((s) => s.rupture).length > 32) bad.push(`${p.id}: more than 32 cavity events`);
   if (p.cavity.cavity.shape === 'crack') {
     const c = p.cavity.cavity.crack;

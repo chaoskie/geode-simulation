@@ -60,6 +60,7 @@ A preset is a list of stages. Each stage sets, as functions of time: temperature
 
 ### One step
 
+0. **Cavity event** (only on the step of a stage `rupture`, issue 55). The cells of the event open to fluid at once: a crack in the cemented body, or the whole deferred cavity (docs/sim-model.md, "Cavity events").
 1. **Recharge.** Fluid next to the cavity wall relaxes towards the inflowing composition. The rate scales with the wall's permeability, which falls as the chalcedony lining thickens. Fluid touching a crystal druse is fed through the lining under it, scaled down. This is what eventually seals the geode, and if it seals while fluid is inside, the result is an enhydro.
 2. **Diffusion.** Jacobi diffusion of silica through fluid cells, no flux into solids.
 3. **Regime.** At each interface cell compute `S_qz = c / c_eq,qz(T)` and `S_am = c / c_eq,am(T)` (Rimstidt 1997; Gunnarsson and Arnórsson 2000). Following Sunagawa: `S_am > 1` grows fibrous chalcedony (opal-CT at higher values) and nucleates freely; `1 < S_qz` with `S_am < 1` grows faceted quartz on existing crystals and nucleates rarely. The two regimes are blended over a narrow window instead of switching at one value.

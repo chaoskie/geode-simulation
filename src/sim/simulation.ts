@@ -226,6 +226,7 @@ export class Simulation {
     this.yearsPerStep = params.yearsPerStep;
     this.totalSteps = Math.ceil(this.totalYears / this.yearsPerStep);
     this.events = planEvents(preset, this.cavity, seed, this.yearsPerStep);
+    if (this.events.problems.length) throw new Error(`invalid preset ${preset.id}:\n${this.events.problems.join('\n')}`);
   }
 
   static async create(device: GPUDevice, preset: Preset, seed = 1, overrides: ParamOverrides = {}, tables: SimTables = {}): Promise<Simulation> {
@@ -524,7 +525,7 @@ export class Simulation {
       step: this.stepIndex,
       totalSteps: this.totalSteps,
       done: this.finalized,
-      fillFraction: solid / Math.max(1, this.cavity.counts.cavity),
+      fillFraction: solid / Math.max(1, this.events.cavityCells),
       volumesCm3,
       crystalsNucleated: nCrystals,
       crystalsAlive: alive,
@@ -540,7 +541,7 @@ export class Simulation {
       sealed,
       enhydroWaterFraction: enhydro && fluid + gas > 0 ? fluid / (fluid + gas) : 0,
       endMode: !this.finalized ? 'running' : enhydro ? 'enhydro' : 'drained',
-      cavityVolumeCm3: this.cavity.cavityVolumeCm3,
+      cavityVolumeCm3: this.events.cavityCells * this.cellCm ** 3,
     };
   }
 

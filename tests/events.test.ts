@@ -71,6 +71,33 @@ describe('cavity events (issue 55)', { timeout: 60_000 }, () => {
     expect(ev.step).toBe(11);
   });
 
+  it('flags an event that never fires and a crack that breaches the nodule; counts the run cavity once per cell', () => {
+    const p = getPreset('septarian');
+    const last = p.stages.length - 1;
+    const late: Preset = { ...p, stages: p.stages.map((s, i) => (i === 1 ? { ...s, rupture: undefined } : i === last ? { ...s, rupture: { open: 'cavity' as const, src: 'x', atFrac: 0.999 } } : s)) };
+    expect(plan(late).problems.join()).toMatch(/never fires/);
+    expect(plan(p).problems).toEqual([]);
+    const big = eventPreset(true);
+    big.stages[2] = { ...big.stages[2], rupture: { ...big.stages[2].rupture!, open: { scaleCm: 12, crack: { partition: { random: 8 }, widthCm: 0.3, taperExp: 0.2, reachFrac: 1, coreRadiusCm: 0, openFrac: 0.5 } } } };
+    const b = plan(big);
+    expect(b.breaches).toBeGreaterThan(0);
+    expect(b.problems.join()).toMatch(/touch the outside/);
+    const g = generateCavity(p.cavity, N, 1);
+    expect(plan(p).cavityCells).toBe(g.counts.cavity);
+    const two = plan(eventPreset(true));
+    expect(two.cavityCells).toBeGreaterThan(g.counts.cavity);
+    expect(two.cavityCells).toBeLessThanOrEqual(g.counts.cavity + two.events[1].cells);
+  });
+
+  it('validation: a crack event before the cavity event, and noise without a frequency, are refused', () => {
+    const p = eventPreset(true);
+    const early: Preset = { ...p, stages: p.stages.map((s, i) => (i === 0 ? { ...s, rupture: { ...p.stages[2].rupture!, atFrac: 0.5 } } : i === 2 ? { ...s, rupture: undefined } : s)) };
+    expect(validatePreset(early).join()).toMatch(/before the event that opens the cavity/);
+    const o = p.stages[2].rupture!.open as Exclude<NonNullable<Preset['stages'][number]['rupture']>['open'], 'cavity'>;
+    const noisy: Preset = { ...p, stages: p.stages.map((s, i) => (i === 2 ? { ...s, rupture: { ...s.rupture!, open: { ...o, noiseAmp: 0.1 } } } : s)) };
+    expect(validatePreset(noisy).join()).toMatch(/noiseAmp needs a positive noiseFreq/);
+  });
+
   it('validation: idle stages deposit nothing, ruptures need a source, one cavity opening at most', () => {
     const p = getPreset('septarian');
     const withPhase: Preset = { ...p, stages: p.stages.map((s, i) => (i === 0 ? { ...s, phases: ['calcite'] } : s)) };
