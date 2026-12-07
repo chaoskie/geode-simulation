@@ -7,14 +7,19 @@ const same = (a: Uint32Array, b: Uint32Array) => a.length === b.length && a.ever
 
 describe('septarian preset', () => {
   const p = getPreset('septarian');
-  it('is listed, validates, and runs fringe, white calcite, yellow spar (wall calcite) at body temperatures', () => {
+  it('is listed, validates, and runs cementation, fringe, white calcite, yellow spar (wall calcite) at body temperatures', () => {
     expect(Object.keys(PRESETS)).toContain('septarian');
     expect(validatePreset(p)).toEqual([]);
-    expect(p.stages.map((s) => s.phases[0])).toEqual(['calciteFringe', 'calcite', 'calcite']);
-    expect(p.stages.slice(1).map((s) => s.calciteSubstrate)).toEqual(['wall', 'wall']);
+    expect(p.stages.map((s) => s.phases[0])).toEqual([undefined, 'calciteFringe', 'calcite', 'calcite']);
+    expect(p.stages[0].idle).toBe(true);
+    expect(p.stages.slice(2).map((s) => s.calciteSubstrate)).toEqual(['wall', 'wall']);
     // issue 41 / ref-38: a low-Fe white generation, then a higher-Fe yellow one
-    expect(Math.max(...p.stages[1].fePpm!.pts.map(([, v]) => v))).toBeLessThan(Math.min(...p.stages[2].fePpm!.pts.map(([, v]) => v)));
+    expect(Math.max(...p.stages[2].fePpm!.pts.map(([, v]) => v))).toBeLessThan(Math.min(...p.stages[3].fePpm!.pts.map(([, v]) => v)));
     for (const s of p.stages) for (const [, t] of s.temperatureC!.pts) { expect(t).toBeGreaterThanOrEqual(9); expect(t).toBeLessThanOrEqual(43); }
+  });
+  it('opens its crack cavity at the start of the fringe stage (issue 55, Pratt 2001), not at t = 0', () => {
+    expect(p.stages.map((s) => s.rupture?.open)).toEqual([undefined, 'cavity', undefined, undefined]);
+    expect(p.stages[1].rupture!.atFrac ?? 0).toBe(0);
   });
   it('uses the fixture cavity', () => {
     expect(p.cavity.cavity.crack).toEqual(septarianBlocksCavity.cavity.crack);
