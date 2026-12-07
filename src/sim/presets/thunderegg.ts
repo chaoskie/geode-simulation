@@ -63,18 +63,29 @@ export const thunderegg: Preset = {
     }),
     stage({
       name: 'banded chalcedony',
-      durationYears: 36_000, // was 21_850 then 19_650: the larger cavity (geometry round) needs more silica to fill
+      durationYears: 33_000, // was 21_850, 19_650, 36_000 (geometry round); the white stage after it takes part of the silica now
       durationSrc: DUR,
       phases: ['chalcedony'],
       levelBands: true, // issue 52: settled silica fills the lobe floors flat (docs/sim-model.md, "Water-level bands")
       temperatureC: flat(152, 'Gotze2023 (about 150-190 °C), Gotze2016 (snippet); low end so that S_am stays above the gravity threshold'),
       silicaPpm: flat(1000, 'sim choice (cap)'),
       fePpm: flat(40, 'Staples1965 (Fe gives moss, red and yellow)'),
-      mnPpm: track('Staples1965 (Fe and Mn oxides in the first layers), photo:ref-26 (the dark band is 2 to 3 mm thick), sim choice amount', [0, 50], [0.07, 50], [0.12, 0], [1, 0]),
+      mnPpm: track('Staples1965 (Fe and Mn oxides in the first layers), photo:ref-26 (the dark band is 2 to 3 mm thick, in ref-26 a few percent of the lobe radius), sim choice amount', [0, 50], [0.14, 50], [0.22, 0], [1, 0]),
       pigment: flat(0.1, 'Staples1965 (little Fe: ref-26 bands are blue-grey and white, ochre only in traces)'),
       redox: flat(0.5, 'sim choice'),
       pulse: { periodYears: 4_000, duty: 0.5, low: 0.05, edge: 0.15, jitter: 0.5, ampJitter: 0.4, pigmentOnPulse: true, src: 'Staples1965 (Liesegang rings and bands), sim choice' },
       oscillator: { ratePerKyr: 0.8, threshold: 0.95, reset: 0.7, jitter: 0.25, src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator), sim choice rate' },
+    }),
+    stage({
+      name: 'white chalcedony',
+      durationYears: 1_500,
+      durationSrc: DUR,
+      phases: ['chalcedony'],
+      temperatureC: flat(152, 'as the banded chalcedony stage'),
+      silicaPpm: flat(1000, 'sim choice (cap)'),
+      fePpm: flat(0, 'photo:ref-26 (a white band with no pigment before the drusy centre), sim choice'),
+      pigment: flat(0, 'photo:ref-26 (white band), sim choice'),
+      redox: flat(0.5, 'sim choice'),
     }),
     stage({
       name: 'quartz centre',

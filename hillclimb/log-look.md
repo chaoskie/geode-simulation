@@ -534,3 +534,20 @@ Not done: a broad dark wall band for thunderegg (preset), a finer septum network
 ## Cycles reference for the thunderegg (2026-12-07)
 
 Export of thunderegg seed 1 (hash b35c6946, with the level bands of issue 52), Cycles 1280x720, 128 spp, CPU 701 s, `--dispersion none`. Web against Cycles (`scripts/cycles-check.mjs --preset thunderegg`, masked metric with local terms): 0.0789. The flat bands and the star match. The main difference by eye is the same as for Parana: Cycles draws the drusy quartz centre dark (light leaving through the open cavity), the web draws it bright grey. Cycles bands are also softer and more translucent at their edges. Frames: `hillclimb/runs/blender/thunderegg-webtm.png` (local).
+
+## Preset details round (septarian, thunderegg)
+
+Preset stages only, seed 1, current metric. Before `hillclimb/runs/look/pd-base`, after `pd-after` (local, gitignored). The look knobs are unchanged.
+
+| view | before | after |
+|---|---|---|
+| septarian face / ref-38 | 0.255 | 0.251 |
+| septarian face / ref-32 | 0.345 | 0.340 |
+| septarian (mean) | 0.2847 | 0.2807 |
+| thunderegg face / ref-26 | 0.206 | 0.207 |
+| thunderegg saw / ref-30 | 0.343 | 0.354 |
+| thunderegg (mean) | 0.2744 | 0.2806 |
+
+Septarian: a shorter, two-generation spar (white calcite then yellow spar) leaves a small open void with crystal points in the centre, as ref-38 has. The white zone of ref-38 is not visible: calcite crystal colour comes from the optics table per crystal and ignores the fluid Fe, so the low-Fe white generation looks like the yellow one. To show it, calcite crystals need an Fe driven absorption like the fibrous fringe has (look or shader change, not made; Look round 5 named the missing white spar).
+
+Thunderegg: the wall band in the render is the opal stage's grey layer (Mn 50 ppm is the maximum that darkens, the opal scatters light so it reads grey) plus a thin dark chalcedony layer. The Mn track now covers 14 % of the banded stage instead of 7 %, so the dark layer is wider, and a white chalcedony stage rings the drusy centre. The metric got slightly worse (smaller, cloudier quartz centre, more sparkle error), by eye the section is closer to ref-26 in having a pale band before the druse; the near black translucent wall of ref-26 is still darker than the render.

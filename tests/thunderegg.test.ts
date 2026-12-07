@@ -7,18 +7,24 @@ import { compositionAt, stageStarts } from '../src/sim/timeline';
 
 describe('thunderegg preset', () => {
   const p = getPreset('thunderegg');
-  it('validates, uses the crack cavity and runs opal, chalcedony, quartz', () => {
+  it('validates, uses the crack cavity and runs opal, chalcedony, white chalcedony, quartz', () => {
     expect(validatePreset(p)).toEqual([]);
     expect(p.cavity.cavity.shape).toBe('crack');
     expect(p.cavity.cavity.crack?.partition).toBe('dodecahedron');
-    expect(p.stages.map((s) => s.phases[0])).toEqual(['opal', 'chalcedony', 'quartz']);
+    expect(p.stages.map((s) => s.phases[0])).toEqual(['opal', 'chalcedony', 'chalcedony', 'quartz']);
+  });
+  it('has a dark wall band (Mn) before the blue-grey bands and a pigment-free white stage before the quartz', () => {
+    expect(Math.max(...p.stages[0].mnPpm!.pts.map(([, v]) => v))).toBeGreaterThanOrEqual(50);
+    expect(p.stages[1].mnPpm!.pts[0][1]).toBeGreaterThanOrEqual(50);
+    expect(p.stages[2].name).toBe('white chalcedony');
+    expect(p.stages[2].pigment!.pts.every(([, v]) => v === 0)).toBe(true);
   });
   it('is hot, with a small step and a short run', () => {
     const params = resolveParams(p.params);
     expect(params.yearsPerStep).toBeLessThanOrEqual(100);
     expect(presetDurationYears(p) / params.yearsPerStep).toBeLessThan(5000);
     for (const [, v] of p.stages[1].temperatureC!.pts) expect(v).toBeGreaterThanOrEqual(150);
-    for (const [, v] of p.stages[2].temperatureC!.pts) expect(v).toBeLessThanOrEqual(150);
+    for (const [, v] of p.stages[3].temperatureC!.pts) expect(v).toBeLessThanOrEqual(150);
   });
   it('the opal rim is above the opal threshold and gravity can act in the chalcedony stage', () => {
     const params = resolveParams(p.params);
@@ -35,7 +41,7 @@ describe('thunderegg preset', () => {
     expect(params.gravityLayering).toBeGreaterThanOrEqual(0.8);
   });
   it('only the chalcedony stage opts in to water-level bands, and the kernel has the sink rule', () => {
-    expect(p.stages.map((s) => !!s.levelBands)).toEqual([false, true, false]);
+    expect(p.stages.map((s) => !!s.levelBands)).toEqual([false, true, false, false]);
     for (const id of ['parana-amethyst', 'moroccan-agate', 'quartz-geode', 'enhydro-agate', 'septarian-check']) {
       expect(getPreset(id).stages.some((s) => s.levelBands)).toBe(false);
     }

@@ -71,7 +71,8 @@
       { "metric": "opalCm", "range": [0.05, 0.5], "weight": 0.5, "source": "Staples1965 (colloform opal at the rim, thin); one grid cell is 1.5 mm" },
       { "metric": "stageShare.0", "range": [0.02, 0.3], "weight": 0.5, "source": "Staples1965 (opal first, then chalcedony, then quartz: the opal rim is deposited and is thin)" },
       { "metric": "stageShare.1", "range": [0.3, 0.95], "weight": 0.5, "source": "Staples1965 (banded chalcedony is the bulk of the infill); photo:ref-26", "photo": true },
-      { "metric": "stageShare.2", "range": [0.1, 0.45], "weight": 0.5, "source": "Staples1965 (euhedral quartz in any remaining void); photo:ref-26 (estimated: the drusy quartz centre about a third of the radius)", "photo": true }
+      { "metric": "stageShare.2", "range": [0.01, 0.15], "weight": 0.5, "source": "photo:ref-26 (estimated: a white chalcedony band, a tenth of the lobe radius at most, between the blue-grey bands and the drusy centre)", "photo": true },
+      { "metric": "stageShare.3", "range": [0.1, 0.45], "weight": 0.5, "source": "Staples1965 (euhedral quartz in any remaining void); photo:ref-26 (estimated: the drusy quartz centre about a third of the radius)", "photo": true }
     ],
     "keokuk": [
       { "metric": "agateCm", "range": [0.15, 0.5], "weight": 1, "source": "presets.md section 5 visual signature (chalcedony rind 2-5 mm, sim choice); Warren2016 (length-slow chalcedony replaces the margin first)" },
@@ -96,7 +97,7 @@
     "septarian": [
       { "metric": "crackFraction", "range": [0.1, 0.35], "weight": 1, "source": "Hendry2006 (up to 43 % volume reduction at rupture, presets.md section 8 machine table); the upper bound was a sim default of 0.2, raised to 0.35 (still under Hendry) because photo:ref-38 shows wider septa than 0.2 allows (geometry round, variant s2)", "photo": true },
       { "metric": "fringeCm", "range": [0.1, 0.5], "weight": 1, "source": "presets.md section 8 visual signature (brown fibrous layer 1 to 5 mm, sim choice); Hendry2006 (fibrous calcite fringe)" },
-      { "metric": "calciteFraction", "range": [0.25, 0.6], "weight": 1, "source": "Hendry2006 (yellow sparry calcite after the fringe); photo:ref-38, photo:ref-32 (estimated: spar fills the centre and the wide septa)", "photo": true },
+      { "metric": "calciteFraction", "range": [0.2, 0.6], "weight": 1, "source": "Hendry2006 (white then yellow sparry calcite after the fringe, sometimes leaving a central void); photo:ref-38 (estimated: the pale spar zone is about a fifth to a half of the cavity, the septa are mostly brown fringe, a void stays in the centre); the lower bound was 0.25 while the centre closed completely", "photo": true },
       { "metric": "voidShare", "range": [0, 0.45], "weight": 0.5, "source": "Hendry2006 and presets.md section 8 (sometimes a central void with terminations): an open centre on some seeds, so 0 is allowed; upper bound by photo:ref-38 (estimated)", "photo": true }
     ]
   }

@@ -7,11 +7,13 @@ const same = (a: Uint32Array, b: Uint32Array) => a.length === b.length && a.ever
 
 describe('septarian preset', () => {
   const p = getPreset('septarian');
-  it('is listed, validates, and runs fringe then wall calcite at body temperatures', () => {
+  it('is listed, validates, and runs fringe, white calcite, yellow spar (wall calcite) at body temperatures', () => {
     expect(Object.keys(PRESETS)).toContain('septarian');
     expect(validatePreset(p)).toEqual([]);
-    expect(p.stages.map((s) => s.phases[0])).toEqual(['calciteFringe', 'calcite']);
-    expect(p.stages[1].calciteSubstrate).toBe('wall');
+    expect(p.stages.map((s) => s.phases[0])).toEqual(['calciteFringe', 'calcite', 'calcite']);
+    expect(p.stages.slice(1).map((s) => s.calciteSubstrate)).toEqual(['wall', 'wall']);
+    // issue 41 / ref-38: a low-Fe white generation, then a higher-Fe yellow one
+    expect(Math.max(...p.stages[1].fePpm!.pts.map(([, v]) => v))).toBeLessThan(Math.min(...p.stages[2].fePpm!.pts.map(([, v]) => v)));
     for (const s of p.stages) for (const [, t] of s.temperatureC!.pts) { expect(t).toBeGreaterThanOrEqual(9); expect(t).toBeLessThanOrEqual(43); }
   });
   it('uses the fixture cavity', () => {
