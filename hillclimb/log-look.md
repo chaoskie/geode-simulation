@@ -391,3 +391,7 @@ Colourless quartz had no amethyst at all (amethyst gain 0 gave identical pixels;
 ### Not reached
 
 Septa darker brown with light edges as in ref-38 (the first-born edge is pale, the inner part brown, but the septa are thin and mostly pale; the darker brown costs 4 to 8 % in distance), a white and yellow mix in the spar (a single yellow tint on all crystals; the white of ref-38 is the outer fibrous layer), ref-26's flat white band before the druse and the pale rind on the saw cut, the keokuk rind speckle and the thin pale outer rind of ref-16. Images (local, gitignored): `hillclimb/runs/look/base` (before) and `hillclimb/runs/look/final` (after).
+
+## Cycles baseline after masked scoring (2026-12-07)
+
+Since the specimen-mask scoring (issue 19), `scripts/cycles-check.mjs` scores the stone only. The same frames give parana 0.1507 and moroccan 0.0625 (masked) against 0.124 and 0.065 with `node hillclimb/compare.mjs <cycles> <web> --legacy`. The render did not change (checked after the single call-site shader, issue 25). Compare later Cycles rounds against the masked numbers.
