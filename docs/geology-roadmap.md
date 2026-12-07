@@ -17,6 +17,8 @@ Plan for issue #21: more formations, and depth, pressure and heat as inputs. Eac
 | Celestine | medium to high visually, thin literature | high (new mineral end to end) | ref-14 |
 | Veins and vugs | high for a geology sim | highest (new domain) | none yet |
 
+Veins and vugs: the domain spec, sources and build plan are in `docs/research/veins-vugs.md` (issue #50).
+
 ## Formations
 
 ### Thunderegg (rhyolite lithophysa)
