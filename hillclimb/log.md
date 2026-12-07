@@ -520,14 +520,14 @@ Thunderegg chalcedony stage opts in to `levelBands` (settleStrength 4) and its d
 
 | preset | hash |
 |---|---|
-| parana-amethyst | aac311b0 |
+| parana-amethyst | cbf2dc6d (celadonite rim 27 kyr, science round 3) |
 | moroccan-agate | a9fcea23 |
 | quartz-geode | 321505ee |
 | enhydro-agate | c615a30d |
 | thunderegg | 41dc50e7 (water-level bands, issue 52) |
 | septarian | ab45d1e1 |
 | septarian-check (hidden) | 44f1bd2d |
-| keokuk | 34847eb2 |
+| keokuk | de036bee (megaquartz 325 kyr, science round 3) |
 
 `node scripts/sim-check.mjs <presets>` prints them. A change that should leave a preset alone must reproduce its hash; update this table when a preset changes on purpose.
 
@@ -538,3 +538,21 @@ New preset `keokuk` (cauliflower nodule and cavity, chalcedony rind, megaquartz,
 Score per seed (`--eval --seeds 1,2,3,4`): keokuk 0.0174, 0.0124, 0.0151, 0.0139 on seeds 1 to 4 (survivorRatio 0.53 to 0.54 against an upper bound of 0.5 is the only miss). Existing presets unchanged: hashes seed 1, n = 128: parana aac311b0, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, thunderegg 00ff9cc1, septarian-check 44f1bd2d, septarian ab45d1e1. Keokuk seed 1: 34847eb2.
 
 Look loop (`node hillclimb/look.mjs --preset keokuk`, views face against ref-16 and ref-19, exterior against ref-13): distance 0.284 / 0.246 / 0.450 (mean 0.316). The cut-face rind of host is thicker and more uniform than in ref-16, and the exterior is smoother and rounder than the real nodules; both are first-pass values, not tuned.
+
+### Science round 3 (parana-amethyst, keokuk)
+
+Baseline (`--eval --seeds 1,2,3,4`, per seed 1 to 4): parana-amethyst 0.0434 / 0.0311 / 0.0359 / 0.0315 (voidFraction 0.193 to 0.197 against 0.2, shellFalloff 0.79 to 0.86, sizeSpread 2.499 on seed 3); moroccan-agate 0 / 0.0004 / 0.0141 / 0.0141 (celadoniteCm 0.150 to 0.164, half a grid cell, not chased); keokuk 0.0174 / 0.0124 / 0.0151 / 0.0139 (survivorRatio 0.531 to 0.544 against 0.5); quartz-geode, enhydro-agate, thunderegg, septarian 0 on all four.
+
+Climb: `--cycles 3 --only` on the keokuk and parana-amethyst stage durations, secondarySqz, druseTransmission and gravityRamp (60 trials, 11 accepted, 8.8 minutes, seeds 1 and 2, confirmed on 3 and 4). Every accepted step was re-scored alone on seeds 1 to 4 with `--set`.
+
+Applied:
+- parana-amethyst celadonite rim 46 152 -> 27 308 yr (x0.59 of the old value). Alone, seeds 1 to 4: 0.0288 / 0.0221 / 0.0199 / 0.0204 (mean 0.0228, from 0.0355). x0.77 gave 0.0283 and x0.67 0.0225, so the gain is real but a noisy function of the duration. The skin goes from 1.5 cells to 1 cell (0.164 -> 0.109 cm, inside [0.1, 0.2]). Section images before and after look the same in kind (green skin, chalcedony, white sugary zone, amethyst points, a few calcite crystals), the hollow a little wider.
+- keokuk megaquartz 250 000 -> 325 000 yr (x1.3). Alone, seeds 1 to 4: 0 on all four (survivorRatio 0.53 to 0.54 -> inside 0.5), and 0 on 1.69 as well, so the smaller step was taken. Fewer, larger crystals (more overgrown, selection by growth, not pre-orientation); the section stays a cauliflower nodule with a thin rind, void share 72 % -> 69 %.
+
+Rejected: parana-amethyst chalcedony stage x1.69 (score 0.017 to 0.019 by pulling shellFalloff down, but voidFraction falls to 0.177 and sizeSpread to 2.2 to 2.4, both out of range; the same step was rejected in the issue 28 round); quartz and amethyst stage x0.77, calcite x0.88, gravityRamp 1.265 (alone: 0.0480 / 0.0371 / 0.0371 / 0.0330, worse than baseline on every seed; quartz and amethyst x0.77 alone 0.0439 / 0.0325 / 0.0361 / 0.0283, no better); keokuk secondarySqz 3.4 -> 1.6 (score gain 0.015 -> 0.009 mean, but it moves toward the lower edge 1 of the range and the runaway secondary nucleation seen in the first model upgrade, and the duration alone already reaches 0); moroccan not climbed (known grid effect); no global parameter was moved and cAxisConeDeg stays at 50 (quartz-geode and keokuk 30 are the argued per-preset values).
+
+Overfit check on seeds 5 and 6 (before -> after the two changes): parana-amethyst 0.0496 / 0.0362 -> 0.0275 / 0.0134; keokuk 0.0062 / 0.0257 -> 0 / 0.0024. The gains hold on seeds the climb never saw. Other presets unchanged. thunderegg seed 6 reads coreLobes 3 (target 3.5 to 6, score 0.04) before and after: not caused by this round, a seed 6 outlier of the thunderegg preset.
+
+Final (seeds 1 to 4): parana-amethyst 0.0288 / 0.0221 / 0.0199 / 0.0204; moroccan-agate 0 / 0.0004 / 0.0141 / 0.0141; keokuk 0 / 0 / 0 / 0; all others 0. Still out: parana shellFalloff 0.72 to 0.78 (the metric flips between 0.15 and 0.98 across settings, see above) and voidFraction 0.1975 to 0.1989 against 0.2.
+
+Hashes (seed 1, n = 128): parana-amethyst aac311b0 -> cbf2dc6d, keokuk 34847eb2 -> de036bee; moroccan-agate a9fcea23, quartz-geode 321505ee, enhydro-agate c615a30d, thunderegg 41dc50e7, septarian ab45d1e1, septarian-check 44f1bd2d unchanged. The climb run itself rewrote the top of this file from its state file; the previous top section was restored.

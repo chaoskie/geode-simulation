@@ -34,7 +34,7 @@ export const keokuk: Preset = {
     }),
     stage({
       name: 'megaquartz',
-      durationYears: 250_000,
+      durationYears: 325_000, // science round 3 (was 250_000), see hillclimb/log.md
       durationSrc: 'presets.md section 5 stage 3 (relative duration 0.3, sim choice)',
       phases: ['quartz'],
       temperatureC: ramp(45, 60, 'presets.md section 5 stage 3 (shallow to intermediate burial, sim choice)'),
