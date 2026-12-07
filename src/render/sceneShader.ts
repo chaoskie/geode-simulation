@@ -51,7 +51,7 @@ const N_WATER = 1.333;
 // mass, not out of the first 0.45 cm, and Cycles integrates the absorption along such long paths (issue 29).
 const MILK_PATH = 2.45;
 // Extra path in cm of the tint of the light a cut window sends back: the camera ray runs through the crystal to its base and out
-// again, a longer way than the single pass of crystalTransmit (hillclimb/log-look.md "Cycles match 3").
+// again, a longer way than the single step of crystalTransmit (hillclimb/log-look.md "Cycles match 3").
 const WINDOW_BACK_CM = 2.0;
 const DISP_CAL = vec3f(0.006, 0.0, -0.004);   // dispersion around the mean index at 450, 550, 650 nm (estimate)
 
@@ -1012,30 +1012,6 @@ fn background(rdW: vec3f) -> vec3f {
   return U.bg.rgb * (1.0 + 0.6 * smoothstep(-0.5, 0.8, up));
 }
 
-fn shadeHit(h0: Hit, rd: vec3f, nMed: f32) -> vec3f {
-  if (h0.kind == 1u) { return shadeSolid(h0, rd, nMed); }
-  if (h0.kind == 3u) { return shadeCrystal(h0, rd, nMed); }
-  if (h0.kind == 2u) {
-    // water surface: Fresnel reflection plus the refracted view under water
-    var n = h0.n;
-    if (dot(n, rd) > 0.0) { n = -n; }
-    let cosI = clamp(-dot(rd, n), 0.02, 1.0);
-    let F = fresnelDiel(cosI, 1.0 / N_WATER);
-    let r = reflect(rd, n);
-    var col = envW(toWorld(r), 0.02) * F * visDir(h0.p + n * 0.6, r);
-    let rt = refract(rd, n, 1.0 / N_WATER);
-    let h2 = traceHalf(h0.p + rt * 0.08, rt, 1u, 0.0);
-    // faint blue-green tint along the path under water (about 0.5, 0.12, 0.04 per cm: pure water absorbs far less, this only
-    // makes a clear pool readable next to the air above it)
-    let tint = exp(-vec3f(0.5, 0.12, 0.04) * U.grid.y * min(h2.t, 400.0));
-    if (h2.kind == 1u) { col += (1.0 - F) * tint * shadeSolid(h2, rt, N_WATER); }
-    else if (h2.kind == 3u) { col += (1.0 - F) * tint * shadeCrystal(h2, rt, N_WATER); }
-    else if (h2.kind == 2u) { col += (1.0 - F) * 0.2 * envW(toWorld(reflect(rt, -h2.n)), 0.3); }
-    return col;
-  }
-  return vec3f(0.0);
-}
-
 struct VOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VOut {
   var o: VOut;
@@ -1051,6 +1027,10 @@ fn setFrame(which: u32) {
   else { gRt0 = U.rtB0.xyz; gRt1 = U.rtB1.xyz; gRt2 = U.rtB2.xyz; gSide = -1.0; }
 }
 
+// ONE call site each of traceHalf, shadeSolid and shadeCrystal (docs/renderer.md, Shader compile): the driver compiles every
+// call site as its own copy of the whole trace and all shading, so the pipeline compile time scales with the number of sites.
+// The loop has three steps: 0 = the whole geode (uncut) or half A, 1 = half B, 2 = under the water surface when the nearest
+// hit is water (the refracted ray, in the frame of the half that was hit). Shading runs once after the loop.
 @fragment fn fs(in: VOut) -> @location(0) vec4f {
   let ndc = vec2f(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
   let rdW = normalize(U.camF.xyz + U.camR.xyz * ndc.x * U.proj.x + U.camU.xyz * ndc.y * U.proj.y);
@@ -1060,30 +1040,66 @@ fn setFrame(which: u32) {
   gBornBlur = 0.0; gKeyCav = 0.0;
   gWater = U.cutP.w > 0.5;
   let roM = tiltToModel(roW);
-  if (U.cutP.x < 0.5) {
-    setFrame(0u);
-    let rdM = toLocal(rdW);
-    let h = traceHalf(roM, rdM, 0u, 0.0);
-    if (h.kind != 0u) { col = shadeHit(h, rdM, 1.0); alpha = 1.0; }
-  } else {
-    let hp = U.hinge.xyz;
-    setFrame(1u);
-    let roA = vec3f(dot(gRt0, roM - hp), dot(gRt1, roM - hp), dot(gRt2, roM - hp)) + hp;
-    let rdA = toLocal(rdW);
-    var hA: Hit; hA.kind = 0u; hA.t = 1e30;
-    let keep = u32(U.hinge.w + 0.5);
-    if (keep != 2u) { hA = traceHalf(roA, rdA, 0u, 0.0); }
-    setFrame(2u);
-    let roB = vec3f(dot(gRt0, roM - hp), dot(gRt1, roM - hp), dot(gRt2, roM - hp)) + hp;
-    let rdB = toLocal(rdW);
-    var hB: Hit; hB.kind = 0u; hB.t = 1e30;
-    if (keep != 1u) { hB = traceHalf(roB, rdB, 0u, 0.0); }
-    if (hA.kind != 0u && (hB.kind == 0u || hA.t <= hB.t)) {
-      setFrame(1u);
-      col = shadeHit(hA, rdA, 1.0); alpha = 1.0;
-    } else if (hB.kind != 0u) {
-      col = shadeHit(hB, rdB, 1.0); alpha = 1.0;
+  let cut = U.cutP.x >= 0.5;
+  let hp = U.hinge.xyz;
+  let keep = u32(U.hinge.w + 0.5);
+  var best: Hit; best.kind = 0u; best.t = 1e30; best.p = vec3f(0.0); best.n = vec3f(0.0); best.cid = 0u;
+  var bestRd = vec3f(0.0);
+  var bestFrame = 0u;
+  var hit = false;            // the primary ray hit something (alpha 1)
+  var wcol = vec3f(0.0);      // water surface reflection, plus the dim reflection of a second water surface seen from below
+  var wmul = vec3f(1.0);      // (1 - F) times the tint along the path under water
+  var nMedF = 1.0;
+  for (var step = 0u; step < 3u; step++) {
+    var ro: vec3f; var rd: vec3f; var med = 0u; var frame = 0u;
+    var wF = 0.0;
+    if (step == 0u) {
+      if (cut) { if (keep == 2u) { continue; } frame = 1u; }
+    } else if (step == 1u) {
+      if (!cut || keep == 1u) { continue; }
+      frame = 2u;
+    } else {
+      if (best.kind != 2u) { break; }
+      frame = bestFrame;
     }
+    setFrame(frame);
+    if (step < 2u) {
+      ro = roM;
+      if (cut) { ro = vec3f(dot(gRt0, roM - hp), dot(gRt1, roM - hp), dot(gRt2, roM - hp)) + hp; }
+      rd = toLocal(rdW);
+    } else {
+      // water surface: Fresnel reflection plus the refracted view under water
+      var n = best.n;
+      if (dot(n, bestRd) > 0.0) { n = -n; }
+      let cosI = clamp(-dot(bestRd, n), 0.02, 1.0);
+      let F = fresnelDiel(cosI, 1.0 / N_WATER);
+      let r = reflect(bestRd, n);
+      wcol = envW(toWorld(r), 0.02) * F * visDir(best.p + n * 0.6, r);
+      rd = refract(bestRd, n, 1.0 / N_WATER);
+      ro = best.p + rd * 0.08; med = 1u;
+      wF = 1.0 - F;
+      wmul = vec3f(wF);
+      nMedF = N_WATER;
+    }
+    let h = traceHalf(ro, rd, med, 0.0);
+    if (step < 2u) {
+      // half A wins a tie
+      if (h.kind != 0u && (best.kind == 0u || h.t < best.t)) { best = h; bestRd = rd; bestFrame = frame; hit = true; }
+    } else {
+      // faint blue-green tint along the path under water (about 0.5, 0.12, 0.04 per cm: pure water absorbs far less, this only
+      // makes a clear pool readable next to the air above it); a second water surface adds a dim reflection and no tint
+      if (h.kind == 2u) { wcol += wF * 0.2 * envW(toWorld(reflect(rd, -h.n)), 0.3); }
+      wmul = wmul * exp(-vec3f(0.5, 0.12, 0.04) * U.grid.y * min(h.t, 400.0));
+      best = h; bestRd = rd;
+    }
+  }
+  if (hit) {
+    alpha = 1.0;
+    setFrame(bestFrame);
+    var c = vec3f(0.0);
+    if (best.kind == 1u) { c = shadeSolid(best, bestRd, nMedF); }
+    else if (best.kind == 3u) { c = shadeCrystal(best, bestRd, nMedF); }
+    col = wcol + wmul * c;
   }
   if (alpha < 0.5) { col = background(rdW); }
   return vec4f(col, alpha);

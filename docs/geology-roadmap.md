@@ -68,7 +68,7 @@ Model hooks: `Stage.depthM?` track (then `temperatureC` optional); `Composition`
 - **Pressure:** `c_qz(T, Psat(T))` equals Rimstidt exactly.
 - **New cavities** are enclosed (no fluid cell touches Outside).
 - **Parameters:** every new parameter has a source key and a range.
-- **Shader compile time:** no new call sites of `crystalRayN` or `crystalTest`; new minerals and materials go through table loops; log compile time on every scene shader step.
+- **Shader compile time:** no new call sites of `crystalRayN`, `crystalTest`, `traceHalf`, `shadeSolid` or `shadeCrystal` (each call site is a full copy for the driver; `fs` has exactly one of each and a test counts them, see docs/renderer.md); new minerals and materials go through table loops; log compile time on every scene shader step.
 
 ## Risks
 

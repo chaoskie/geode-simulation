@@ -39,6 +39,13 @@ describe('scene shader', () => {
     expect(src).toContain('crystalFaceNormal(kind,');
     expect(src).not.toContain('QZ_N[u32(h.z)]');
   });
+  it('has exactly one call site of traceHalf, shadeSolid and shadeCrystal (the driver compiles each call site as a copy)', () => {
+    const src = sceneWgsl();
+    const calls = (name: string) => (src.match(new RegExp(`(?<!fn )\\b${name}\\(`, 'g')) ?? []).length;
+    expect(calls('traceHalf')).toBe(1);
+    expect(calls('shadeSolid')).toBe(1);
+    expect(calls('shadeCrystal')).toBe(1);
+  });
   it('declares as many uniform vec4s as the renderer uploads', () => {
     const src = sceneWgsl();
     const start = src.indexOf('struct Uniforms {');
