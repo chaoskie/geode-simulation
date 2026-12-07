@@ -60,7 +60,7 @@ export const CALCITE_C = 17.062;
 /** Support of the truncating e{10-14} faces of the scalenohedron relative to its v faces (numerical: 1.8 blunts the tip a little). */
 export const CALCITE_SCALENO_CAP = 1.8;
 /** Shape ids, equal to CrystalKind in layout.ts (crystals word 3). */
-export const SHAPE_QUARTZ = 0, SHAPE_CALCITE_RHOMB = 1, SHAPE_CALCITE_SCALENO = 2, SHAPE_CELESTINE = 3;
+export const SHAPE_QUARTZ = 0, SHAPE_CALCITE_RHOMB = 1, SHAPE_CALCITE_SCALENO = 2, SHAPE_CELESTINE = 3, SHAPE_PYRITE_CUBE = 4, SHAPE_PYRITE_PYRITOHEDRON = 5, SHAPE_DOLOMITE = 6;
 
 function millerBravaisNormal(h: number, k: number, l: number): Vec3 {
   const g: Vec3 = [h / CALCITE_A, (h + 2 * k) / (Math.sqrt(3) * CALCITE_A), l / CALCITE_C];
@@ -135,6 +135,62 @@ export function celestineFaces(): Face[] {
   return [...prism, ...r, ...d, { n: [0, 0, -1] as Vec3, family: 0 as const }];
 }
 
+// ---- pyrite ----
+// Pyrite FeS2, Pa-3, cubic, a = 5.4179 angstrom, point group 2/m-3 (Handbook of Mineralogy, opened 2026: "typically cubic, pyritohedral,
+// octahedral"). The cell does not enter the normals: in a cubic crystal the plane normal of (h k l) is (h, k, l) / |(h, k, l)|, exact.
+//   cube {100}: 6 faces. Pyritohedron {210}: 12 faces, the cyclic permutations of (2 1 0) with every sign (not (1 2 0): that is the
+//   enantiomorphic form, which the point group 2/m-3 does not contain). Here with narrow {100} faces truncating the 6 axial edges
+//   (the edges are at 1.118 times the {210} support, PYRITE_CUBE_CAP truncates them just inside).
+export const PYRITE_A = 5.4179;
+export const PYRITE_CUBE_CAP = 1.06;
+
+function signs3(n0: Vec3): Vec3[] {
+  const out: Vec3[] = [];
+  for (const sx of [1, -1]) for (const sy of [1, -1]) for (const sz of [1, -1]) {
+    const v: Vec3 = [sx * n0[0], sy * n0[1], sz * n0[2]];
+    if (!out.some((o) => Math.hypot(o[0] - v[0], o[1] - v[1], o[2] - v[2]) < 1e-9)) out.push(v);
+  }
+  return out;
+}
+
+/** The six {100} faces of the cube, all on support slot 0. */
+export function pyriteCubeFaces(): Face[] {
+  return signs3([1, 0, 0]).concat(signs3([0, 1, 0]), signs3([0, 0, 1])).map((n) => ({ n, family: 0 as const }));
+}
+
+/** The twelve {210} faces: (2 1 0), (0 2 1), (1 0 2) with all signs, family 0; the six {100} truncations are family 1. 18 faces. */
+export function pyritohedronFaces(): Face[] {
+  const r = Math.sqrt(5);
+  const base: Vec3[] = [[2 / r, 1 / r, 0], [0, 2 / r, 1 / r], [1 / r, 0, 2 / r]];
+  const ped = base.flatMap(signs3).map((n) => ({ n, family: 0 as const }));
+  const cube = pyriteCubeFaces().map((f) => ({ n: f.n, family: 1 as const }));
+  return [...ped, ...cube];
+}
+
+// ---- dolomite ----
+// Dolomite CaMg(CO3)2, R-3, hexagonal cell a = 4.812, c = 16.020 angstrom (Handbook of Mineralogy, opened 2026). The Handbook writes the
+// cleavage and the common rhombohedron as {10-11} (old rhombohedral setting, as it does for calcite). In the hexagonal cell above that
+// form is {10-14}: its d spacing is 2.888 angstrom, the strongest powder line (2.886, intensity 100); {10-11} would be 4.03 angstrom,
+// not in the pattern. Normal 43.9 degrees from c (calcite 44.6, the cell is a little different) (tests/dolomite.test.ts). The same Miller-Bravais construction as calcite.
+//   rhombohedron {10-14}: 6 faces, family 0; basal pinacoid {0001} on top: family 1 (the Handbook says "tabular on {0001}").
+// Saddle shaped aggregates have curved faces and are not a convex polyhedron: not built. Plain rhombohedra only.
+export const DOLOMITE_A = 4.812, DOLOMITE_C = 16.020;
+/** Support of the {0001} cap relative to the rhombohedron (apex at 1 / cos(43.9) = 1.39 of the support; 0.9 gives a clearly tabular blunt crystal; sim choice). */
+export const DOLOMITE_CAP = 0.9;
+
+/** Unit normal of the plane (h k l) (i = -h-k implied) of dolomite in the hexagonal cell, c = +Z. */
+export function dolomiteNormal(h: number, k: number, l: number): Vec3 {
+  const g: Vec3 = [h / DOLOMITE_A, (h + 2 * k) / (Math.sqrt(3) * DOLOMITE_A), l / DOLOMITE_C];
+  const len = Math.hypot(...g);
+  return [g[0] / len, g[1] / len, g[2] / len];
+}
+
+/** The six faces of the rhombohedron {10-14} (family 0) and the top {0001} cap (family 1). 7 faces. */
+export function dolomiteFaces(): Face[] {
+  const rh = orbit(dolomiteNormal(1, 0, 4)).map((n) => ({ n, family: 0 as const }));
+  return [...rh, { n: [0, 0, 1] as Vec3, family: 1 as const }];
+}
+
 /** Angle in degrees between two plane normals. */
 export const angleDeg = (a: Vec3, b: Vec3) => (Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180) / Math.PI;
 
@@ -184,6 +240,9 @@ export const SHAPES: readonly ShapeDef[] = [
   { id: SHAPE_CALCITE_RHOMB, name: 'calcite rhombohedron', mineral: 'calcite', material: 'Calcite', faces: toShapeFaces(calciteRhombFaces()), growth: { ratio: [1, 1, 1], lengthen: true } },
   { id: SHAPE_CALCITE_SCALENO, name: 'calcite scalenohedron', mineral: 'calcite', material: 'Calcite', faces: toShapeFaces(calciteScalenoFaces()), growth: { ratio: [1, CALCITE_SCALENO_CAP, 1], lengthen: true } },
   { id: SHAPE_CELESTINE, name: 'celestine spear', mineral: 'celestine', material: 'Celestine', faces: toShapeFaces(celestineFaces()), growth: { ratio: CELESTINE_RATIO, lengthen: false } },
+  { id: SHAPE_PYRITE_CUBE, name: 'pyrite cube', mineral: 'pyrite', material: 'Pyrite', faces: toShapeFaces(pyriteCubeFaces()), growth: { ratio: [1, 1, 1], lengthen: false } },
+  { id: SHAPE_PYRITE_PYRITOHEDRON, name: 'pyritohedron', mineral: 'pyrite', material: 'Pyrite', faces: toShapeFaces(pyritohedronFaces()), growth: { ratio: [1, PYRITE_CUBE_CAP, 1], lengthen: false } },
+  { id: SHAPE_DOLOMITE, name: 'dolomite rhombohedron', mineral: 'dolomite', material: 'Dolomite', faces: toShapeFaces(dolomiteFaces()), growth: { ratio: [1, DOLOMITE_CAP, 1], lengthen: false } },
 ];
 
 /** Checks a shape list: ids equal indices, 1 to MAX_SHAPE_FACES faces, unit normals, a known material, a crystal mineral of the table. Throws on the first problem. */

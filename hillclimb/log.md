@@ -527,7 +527,7 @@ Thunderegg chalcedony stage opts in to `levelBands` (settleStrength 4) and its d
 | thunderegg | 7e6091f0 (larger star cavity, geometry round) |
 | septarian | 08e5dfda (wider septa, genius review of the geometry round) |
 | septarian-check (hidden) | 44f1bd2d |
-| keokuk | 642056b2 (knobs, thinner rind, geometry round) |
+| keokuk | a437ab47 (late pyrite and dolomite stages) |
 | celestine | 1f9aceac (issue 48) |
 
 `node scripts/sim-check.mjs <presets>` prints them. A change that should leave a preset alone must reproduce its hash; update this table when a preset changes on purpose.
@@ -581,3 +581,13 @@ New preset `celestine` (thin chalcedony lining, thin white quartz druse, then a 
 Look loop (`node hillclimb/look.mjs --preset celestine`, face view against ref-14 with the new mask): distance 0.229 (first render, dark teal slender spears) -> 0.209 (druse crust, squat cavity) -> 0.168 (lighter, bluer absorption).
 
 Hashes, seed 1, n = 128, existing presets unchanged: parana cbf2dc6d, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, thunderegg 41dc50e7, septarian ab45d1e1, septarian-check 44f1bd2d, keokuk de036bee. Celestine seed 1: 1f9aceac.
+
+### Keokuk late stages: pyrite and dolomite
+
+New mineral rows `pyrite` (cube and pyritohedron shapes, opaque metal, material 14) and `dolomite` (rhombohedron {10-14} with a top cap, material 13), no WGSL function. Keokuk gets a `late pyrite` stage (50 kyr, 55 °C, reducing, drive 0.25) after the drusy quartz and a `dolomite crust` stage (60 kyr, 65 °C, drive 0.3) after the late calcite. Rates and nucleation are sim choices (new uncertain parameters); a first dolomite rate of 0.01 cm per 1000 yr filled the cavity with 224 cm3 of dolomite and was cut to 0.0012 and nucleation to 0.001.
+
+Material ids 12 and up exposed a stats layout bug: the material histogram had 12 slots before `RIMCNT`, so Barite, Dolomite and Pyrite counts read the rim words (an unrelated 400 cm3 of "Dolomite" in several presets, rim thickness was zeroed with the histogram). The rim words moved to 320 to 322 (`STAT.WORDS` 324). Grid hashes and the simulation do not read them, so no hash moved.
+
+New targets for keokuk (`pyriteFraction` [0, 0.005], `dolomiteFraction` [0, 0.03]) and the two metrics in `science.mjs`. Science (`--eval --seeds 1,2,3,4`): keokuk 0.0000 on all four seeds before and after. Pyrite 0.0015 to 0.0028 of the cavity, dolomite 0.0024 to 0.0048.
+
+Hashes (seed 1, n = 128): keokuk 642056b2 -> a437ab47; parana cbf2dc6d, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, thunderegg 7e6091f0, septarian 08e5dfda, septarian-check 44f1bd2d, celestine 1f9aceac unchanged.
