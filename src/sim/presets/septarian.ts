@@ -25,24 +25,25 @@ export const septarian: Preset = {
     nodule: { radiiCm: [8, 8, 8], bumpAmp: 0.03, bumpFreq: 2 },
     cavity: {
       shape: 'crack',
-      radiiCm: [6.8, 6.8, 6.8],
+      radiiCm: [7.1, 7.1, 7.1],
       noiseAmp: 0.04,
       noiseFreq: 4,
       crack: {
         // many thin radial septa (16 sectors, 30 % of the boundaries open) plus a block network of 44 Voronoi cells (sim choices: ref-38
         // shows tens of polygonal blocks), a wide polygonal centre, two partial shells
         partition: { random: 16 },
-        widthCm: 0.7,
+        widthCm: 0.2,
         taperExp: 1,
-        reachFrac: 0.96,
+        reachFrac: 0.99,
         coreRadiusCm: 2.4,
-        coreFaceCm: 3.1,
+        coreFaceCm: 3.2,
+        coreWobble: 0.3,
         openFrac: 0.3,
         jitter: 0.35,
-        blocks: { count: 44, widthCm: 0.8, taperExp: 0.5 },
+        blocks: { count: 130, widthCm: 0.3, taperExp: 0.35, minWidthCm: 0.15 },
         shells: [
-          { radiusFrac: 0.5, widthCm: 0.5 },
-          { radiusFrac: 0.68, widthCm: 0.4 },
+          { radiusFrac: 0.5, widthCm: 0.3 },
+          { radiusFrac: 0.68, widthCm: 0.25 },
         ],
         ribAmp: 0.3,
         ribW: 0.8,

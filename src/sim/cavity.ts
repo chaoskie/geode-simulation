@@ -26,6 +26,11 @@ export interface CrackSpec {
    * (a polygon in a cut), instead of a sphere. Added to coreRadiusCm (either one makes a cell core). Default off.
    */
   coreFaceCm?: number;
+  /**
+   * Irregular centre (septarian, issue 41): relative amplitude of a low-frequency value-noise modulation of the central void radius
+   * (both the sphere and the polygonal core), so the void is lobed instead of a regular polygon. 0 or unset: no modulation. Default off.
+   */
+  coreWobble?: number;
   /** Share of the sector boundaries that open (chosen per sector pair from the seed). Fewer, wider arms. Default 1: all open. */
   openFrac?: number;
   /** Angular jitter of the partition directions as a fraction of their spacing (default 0.2 dodecahedron, 0.35 random). */
@@ -43,7 +48,7 @@ export interface CrackSpec {
    * widthCm is the full opening at the centre, tapering like the radial cracks (exponent taperExp, default taperExp of the crack, zero at Rc).
    * Default off.
    */
-  blocks?: { count: number; widthCm: number; taperExp?: number };
+  blocks?: { count: number; widthCm: number; taperExp?: number; /** Floor of the opening in cm until Rc (the thin outer cracks keep about a cell and reach the rim instead of fading out). Default 0. */ minWidthCm?: number };
 }
 
 /**
@@ -58,6 +63,12 @@ export interface CauliflowerSpec {
   spreadFrac: number;
   /** Relative variation of the centre distance and of the reach of each sphere (0 to 0.5). */
   jitter: number;
+  /**
+   * Small knobs all over the outline (issue 49, ref-13): a Worley (cellular) bump field on the nodule surface. `spacingCm` is the mean
+   * distance between knob centres, `ampCm` their height; the field is `ampCm * (k - 0.4)` with k in [0, 1] the knob profile, so the
+   * outline moves out by up to 0.6 ampCm at a knob centre and in by 0.4 ampCm between knobs. Default off (outline unchanged).
+   */
+  knobs?: { spacingCm: number; ampCm: number };
 }
 
 export interface CavitySpec {
@@ -217,6 +228,7 @@ export function makeCrackField(crack: CrackSpec, scaleCm: number, seed: number):
   const coverage = crack.shellCoverage ?? 0.6;
   const shellEnd = 0.8 * scaleCm;
   const faceR = crack.coreFaceCm ?? 0;
+  const wobble = crack.coreWobble ?? 0;
   const openFrac = crack.openFrac ?? 1;
   const openSeed = seed ^ 0x2b7e1516;
   const pairOpen = (i: number, j: number) => openFrac >= 1 || hash3i(Math.min(i, j), Math.max(i, j), 29, openSeed) < openFrac;
@@ -236,7 +248,7 @@ export function makeCrackField(crack: CrackSpec, scaleCm: number, seed: number):
     }
     sites = Float64Array.from(pts);
   }
-  const bw0 = bl ? bl.widthCm / 2 : 0, bk = bl?.taperExp ?? k;
+  const bmin = (bl?.minWidthCm ?? 0) / 2, bw0 = bl ? bl.widthCm / 2 : 0, bk = bl?.taperExp ?? k;
   const blockGap = (x: number, y: number, z: number) => {
     const s = sites!;
     let d1 = Infinity, d2 = Infinity, i1 = -1, i2 = -1;
@@ -265,7 +277,8 @@ export function makeCrackField(crack: CrackSpec, scaleCm: number, seed: number):
   };
   const inside = (x: number, y: number, z: number, noise = 0) => {
     const r = Math.hypot(x, y, z);
-    if (r < r0 * (1 + noise)) return true;
+    const wob = wobble > 0 ? 1 + wobble * valueNoise((x / (r || 1)) * 1.6 + 3.7, (y / (r || 1)) * 1.6 + 1.3, (z / (r || 1)) * 1.6 + 8.1, seed ^ 0x6a09e667) : 1;
+    if (r < r0 * wob * (1 + noise)) return true;
     const { sector, gap: gap0 } = gapAt(x, y, z);
     let gap = gap0;
     if (openFrac < 1) {
@@ -280,10 +293,10 @@ export function makeCrackField(crack: CrackSpec, scaleCm: number, seed: number):
     if (faceR > 0) {
       let d = -Infinity;
       for (let i = 0; i < m; i++) d = Math.max(d, dirs[i][0] * x + dirs[i][1] * y + dirs[i][2] * z);
-      if (d < faceR * (1 + noise)) return true;
+      if (d < faceR * wob * (1 + noise)) return true;
     }
     if (r < rc && gap < w0 * Math.pow(1 - r / rc, k) * (1 + noise)) return true;
-    if (sites && r < rc && blockGap(x, y, z) < bw0 * Math.pow(1 - r / rc, bk) * (1 + noise)) return true;
+    if (sites && r < rc && blockGap(x, y, z) < Math.max(bw0 * Math.pow(1 - r / rc, bk), bmin) * (1 + noise)) return true;
     for (let s = 0; s < shells.length; s++) {
       const rk = shells[s].radiusFrac * scaleCm;
       if (rk >= shellEnd) continue;
@@ -394,6 +407,23 @@ export function cauliflowerField(lobes: CauliflowerLobe[], scale: number, x: num
   return m;
 }
 
+/** Knob profile in [0, 1] of a Worley field at p (cm): 1 at a knob centre, 0 at 0.75 spacing from it. Pure function of position and seed. */
+export function knobProfile(x: number, y: number, z: number, spacingCm: number, seed: number): number {
+  const qx = x / spacingCm, qy = y / spacingCm, qz = z / spacingCm;
+  const ix = Math.floor(qx), iy = Math.floor(qy), iz = Math.floor(qz);
+  let d1 = Infinity;
+  for (let dz = -1; dz <= 1; dz++)
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const cx = ix + dx, cy = iy + dy, cz = iz + dz;
+        const fx = cx + 0.15 + 0.7 * hash3i(cx, cy, cz, seed), fy = cy + 0.15 + 0.7 * hash3i(cx, cy, cz, seed ^ 0x1b873593), fz = cz + 0.15 + 0.7 * hash3i(cx, cy, cz, seed ^ 0x85ebca6b);
+        const d = Math.hypot(qx - fx, qy - fy, qz - fz);
+        if (d < d1) d1 = d;
+      }
+  const t = Math.max(0, 1 - d1 / 0.75);
+  return t * t * (3 - 2 * t);
+}
+
 export function generateCavity(spec: CavitySpec, n: number, seed: number): CavityGrid {
   const grid: GridSpec = { n, sizeCm: spec.boxCm };
   const total = n * n * n;
@@ -418,6 +448,8 @@ export function generateCavity(spec: CavitySpec, n: number, seed: number): Cavit
   const ribAmp = crack?.ribAmp ?? 0, ribW = crack?.ribW ?? 1;
   const nodRef = Math.min(nrx, nry, nrz);
   const cauli = spec.cauliflower ? cauliflowerLobes(spec.cauliflower, seed) : undefined;
+  const knobs = spec.cauliflower?.knobs;
+  const knobSeed = (seed ^ 0x7f4a7c15) | 0;
   if (spec.cavity.shape === 'cauliflower' && !cauli) throw new Error('cauliflower cavity without a cauliflower spec');
   let nCav = 0, nHost = 0, nOut = 0;
   for (let z = 0; z < n; z++)
@@ -428,6 +460,7 @@ export function generateCavity(spec: CavitySpec, n: number, seed: number): Cavit
         const pz = ((z + 0.5) / n - 0.5) * spec.boxCm;
         const i = cellIndex(grid, x, y, z);
         let nd = (cauli ? cauliflowerField(cauli, nrx, px, py, pz) : Math.hypot(px / nrx, py / nry, pz / nrz) - 1) + spec.nodule.bumpAmp * fbm(px * nbFreq, py * nbFreq, pz * nbFreq, noduleSeed);
+        if (knobs) nd -= (knobs.ampCm / nrx) * (knobProfile(px, py, pz, knobs.spacingCm, knobSeed) - 0.4);
         if (field && ribAmp > 0) {
           // exterior ribs along the crack sheets: the nodule radius grows where a sector boundary reaches the surface
           const gp = field.gapAt(px - cc[0], py - cc[1], pz - cc[2]).gap / ribW;

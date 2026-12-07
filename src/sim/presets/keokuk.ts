@@ -18,9 +18,9 @@ export const keokuk: Preset = {
     // a 5 to 12 sphere union (Warren2016: coalesced, chicken-wire anhydrite nodule outline; Chowns1974) whose farthest lobe tip is at
     // 7 cm; the hollow is the same union shrunk to 5.9 cm, so the rind keeps the lobes (ref-13 exterior, ref-16 section)
     boxCm: 16,
-    cauliflower: { lobes: [5, 12], spreadFrac: 0.45, jitter: 0.3 },
+    cauliflower: { lobes: [5, 12], spreadFrac: 0.45, jitter: 0.3, knobs: { spacingCm: 1.0, ampCm: 0.8 } },
     nodule: { radiiCm: [7, 7, 7], bumpAmp: 0.025, bumpFreq: 5 },
-    cavity: { shape: 'cauliflower', radiiCm: [5.9, 5.9, 5.9], floorLevel: -1, noiseAmp: 0.03, noiseFreq: 4 },
+    cavity: { shape: 'cauliflower', radiiCm: [6.2, 6.2, 6.2], floorLevel: -1, noiseAmp: 0.07, noiseFreq: 3 },
   },
   stages: [
     stage({

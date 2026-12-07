@@ -31,16 +31,16 @@ export const thundereggWedgeCavity: CavitySpec = {
   nodule: { radiiCm: [7.5, 7.5, 7.5], bumpAmp: 0.03, bumpFreq: 2 },
   cavity: {
     shape: 'crack',
-    radiiCm: [6.3, 6.3, 6.3],
+    radiiCm: [6.7, 6.7, 6.7],
     noiseAmp: 0.04,
     noiseFreq: 4,
     crack: {
       partition: 'dodecahedron',
-      widthCm: 3.8,
+      widthCm: 5,
       taperExp: 1.2,
       reachFrac: 0.95,
       coreRadiusCm: 1.2,
-      coreFaceCm: 2.6,
+      coreFaceCm: 3.4,
       openFrac: 0.8,
       jitter: 0.3,
       ribAmp: 0.5,
@@ -73,28 +73,29 @@ export const septarianCavity: CavitySpec = {
   },
 };
 
-/** The septarian preset cavity (src/sim/presets/septarian.ts): thin radial septa, a Voronoi block network, a wide polygonal centre, partial shells. */
+/** The septarian preset cavity (src/sim/presets/septarian.ts): thin radial septa, a fine Voronoi block network that reaches the rim (geometry round), a wide lobed polygonal centre, partial shells. */
 export const septarianBlocksCavity: CavitySpec = {
   boxCm: 20,
   nodule: { radiiCm: [8, 8, 8], bumpAmp: 0.03, bumpFreq: 2 },
   cavity: {
     shape: 'crack',
-    radiiCm: [6.8, 6.8, 6.8],
+    radiiCm: [7.1, 7.1, 7.1],
     noiseAmp: 0.04,
     noiseFreq: 4,
     crack: {
       partition: { random: 16 },
-      widthCm: 0.7,
+      widthCm: 0.2,
       taperExp: 1,
-      reachFrac: 0.96,
+      reachFrac: 0.99,
       coreRadiusCm: 2.4,
-      coreFaceCm: 3.1,
+      coreFaceCm: 3.2,
+      coreWobble: 0.3,
       openFrac: 0.3,
       jitter: 0.35,
-      blocks: { count: 44, widthCm: 0.8, taperExp: 0.5 },
+      blocks: { count: 130, widthCm: 0.3, taperExp: 0.35, minWidthCm: 0.15 },
       shells: [
-        { radiusFrac: 0.5, widthCm: 0.5 },
-        { radiusFrac: 0.68, widthCm: 0.4 },
+        { radiusFrac: 0.5, widthCm: 0.3 },
+        { radiusFrac: 0.68, widthCm: 0.25 },
       ],
       ribAmp: 0.3,
       ribW: 0.8,

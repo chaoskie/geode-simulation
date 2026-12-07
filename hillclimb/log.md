@@ -524,10 +524,10 @@ Thunderegg chalcedony stage opts in to `levelBands` (settleStrength 4) and its d
 | moroccan-agate | a9fcea23 |
 | quartz-geode | 321505ee |
 | enhydro-agate | c615a30d |
-| thunderegg | 41dc50e7 (water-level bands, issue 52) |
-| septarian | ab45d1e1 |
+| thunderegg | 7e6091f0 (larger star cavity, geometry round) |
+| septarian | 1d43f4ca (finer block network, geometry round) |
 | septarian-check (hidden) | 44f1bd2d |
-| keokuk | de036bee (megaquartz 325 kyr, science round 3) |
+| keokuk | 642056b2 (knobs, thinner rind, geometry round) |
 
 `node scripts/sim-check.mjs <presets>` prints them. A change that should leave a preset alone must reproduce its hash; update this table when a preset changes on purpose.
 
@@ -560,3 +560,11 @@ Hashes (seed 1, n = 128): parana-amethyst aac311b0 -> cbf2dc6d, keokuk 34847eb2 
 ### Look round 4 (2026-12-07): colour tracks only
 
 Septarian fringe `fePpm` is now a ramp 15 to 90 ppm and the thunderegg Mn wall track is wider; both change only the timeline colour rows, not the grid. Hashes seed 1, n = 128 unchanged: parana aac311b0, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, thunderegg 41dc50e7, septarian ab45d1e1, septarian-check 44f1bd2d, keokuk 34847eb2.
+
+### Geometry round (thunderegg, septarian, keokuk)
+
+Cavity geometry only (additive generator options `crack.coreWobble`, `blocks.minWidthCm`, `cauliflower.knobs`, see docs/sim-model.md), judged by eye against ref-26, ref-30, ref-38, ref-32, ref-13, ref-16 and then by the look metric. No target was changed. Science per seed (`--eval --seeds 1,2,3,4`), before -> after: thunderegg 0 on all four -> 0 on all four; septarian 0 on all four -> 0 on all four (crackFraction 0.185 to 0.196 against the 0.2 cap, seed 4 the tightest); keokuk 0 on all four -> 0 on all four; parana, moroccan, quartz, enhydro unchanged.
+
+Thunderegg: cavity 6.3 -> 6.7 cm, width 3.8 -> 5.0, coreFaceCm 2.6 -> 3.4. At the old chalcedony duration the larger cavity stayed 39 to 41 % void (supply limited); 32 000 yr filled it with agate share 0.50 to 0.51 (at the lower bound), 36 000 yr gives agate 0.61 to 0.67, void 0 to 0.06. Septarian: tried 44 -> 90 -> 130 blocks, a floor on the opening, wider core and wobble. Version with 0.5 cm blocks and a 0.2 cm floor looked closest to ref-38 and scored 0.342 (from 0.380) in the look metric, but its crackFraction was 0.26 to 0.28 (cap 0.2, score 0.18 to 0.24); thinning to the final values gives the cap-compliant network at look 0.381. Keokuk: knob spacing 1.0 cm, height 0.8 cm (0.5 cm at spacing 0.9 was barely visible at n = 128), cavity 5.9 -> 6.2 cm (6.3 breaks the cavity-dial limit of 0.9 of the nodule radius).
+
+Hashes seed 1, n = 128: thunderegg 41dc50e7 -> 7e6091f0, septarian ab45d1e1 -> 1d43f4ca, keokuk de036bee -> 642056b2; parana cbf2dc6d, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, septarian-check 44f1bd2d unchanged.

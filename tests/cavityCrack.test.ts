@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cavityIsEnclosed, countLobes, crackDirections, crackLobes, crackRadiusProfile, generateCavity, makeCrackField, type CavitySpec } from '../src/sim/cavity';
 import { PRESETS } from '../src/sim/presets';
-import { septarianCavity, thundereggCavity, thundereggWedgeCavity } from './cavityFixtures';
+import { septarianBlocksCavity, septarianCavity, thundereggCavity, thundereggWedgeCavity } from './cavityFixtures';
 
 function fnv(c: Uint32Array): string {
   let h = 0x811c9dc5;
@@ -192,5 +192,41 @@ describe('wedge cavity (coreFaceCm, openFrac)', { timeout: 60_000 }, () => {
       return k;
     };
     expect(count({ ...wedge, openFrac: 0.5 })).toBeLessThan(count({ ...wedge, openFrac: 1 }));
+  });
+});
+
+describe('geometry round options (additive, default off)', { timeout: 60_000 }, () => {
+  const crackOf = (s: CavitySpec) => s.cavity.crack!;
+  const clone = (s: CavitySpec): CavitySpec => JSON.parse(JSON.stringify(s));
+  it('coreWobble 0 and minWidthCm 0 leave the grid identical to the spec without them', () => {
+    const b0 = clone(septarianBlocksCavity);
+    const b1 = clone(septarianBlocksCavity);
+    crackOf(b0).coreWobble = undefined;
+    crackOf(b1).coreWobble = 0;
+    crackOf(b0).blocks!.minWidthCm = undefined;
+    crackOf(b1).blocks!.minWidthCm = 0;
+    expect(same(generateCavity(b0, 48, 2).cell, generateCavity(b1, 48, 2).cell)).toBe(true);
+  });
+  it('coreWobble makes the central void irregular and keeps it enclosed', () => {
+    const wob = clone(septarianBlocksCavity);
+    const flat = clone(septarianBlocksCavity);
+    crackOf(flat).coreWobble = 0;
+    expect(same(generateCavity(wob, 48, 1).cell, generateCavity(flat, 48, 1).cell)).toBe(false);
+    for (let seed = 1; seed <= 4; seed++) expect(cavityIsEnclosed(generateCavity(wob, 96, seed))).toBe(true);
+  });
+  it('the septarian block network reaches the rim: cracks are open between 88 and 98 percent of the reach', () => {
+    const field = makeCrackField(crackOf(septarianBlocksCavity), septarianBlocksCavity.cavity.radiiCm[0], 1);
+    let hit = 0;
+    for (let i = 0; i < 4000; i++) {
+      const u = Math.sin(i * 12.9898) * 0.5 + 0.5, v = Math.cos(i * 78.233) * 0.5 + 0.5;
+      const th = 2 * Math.PI * u, z = 2 * v - 1, q = Math.sqrt(1 - z * z), r = field.reachCm * (0.88 + 0.1 * ((i * 0.618) % 1));
+      if (field.inside(r * q * Math.cos(th), r * z, r * q * Math.sin(th))) hit++;
+    }
+    expect(hit).toBeGreaterThan(40);
+  });
+  it('the thunderegg wedge cavity is larger than the first-round one and enclosed on seeds 1 to 4', () => {
+    const a = generateCavity(thundereggCavity, 64, 1), w = generateCavity(thundereggWedgeCavity, 64, 1);
+    expect(w.counts.cavity).toBeGreaterThan(a.counts.cavity);
+    for (let seed = 1; seed <= 4; seed++) expect(cavityIsEnclosed(generateCavity(thundereggWedgeCavity, 96, seed))).toBe(true);
   });
 });
