@@ -551,3 +551,38 @@ Preset stages only, seed 1, current metric. Before `hillclimb/runs/look/pd-base`
 Septarian: a shorter, two-generation spar (white calcite then yellow spar) leaves a small open void with crystal points in the centre, as ref-38 has. The white zone of ref-38 is not visible: calcite crystal colour comes from the optics table per crystal and ignores the fluid Fe, so the low-Fe white generation looks like the yellow one. To show it, calcite crystals need an Fe driven absorption like the fibrous fringe has (look or shader change, not made; Look round 5 named the missing white spar).
 
 Thunderegg: the wall band in the render is the opal stage's grey layer (Mn 50 ppm is the maximum that darkens, the opal scatters light so it reads grey) plus a thin dark chalcedony layer. The Mn track now covers 14 % of the banded stage instead of 7 %, so the dark layer is wider, and a white chalcedony stage rings the drusy centre. The metric got slightly worse (smaller, cloudier quartz centre, more sparkle error), by eye the section is closer to ref-26 in having a pale band before the druse; the near black translucent wall of ref-26 is still darker than the render.
+
+## Cavity light against Cycles (2026-12-07, issue 29)
+
+Start: Cycles 0.1834 / 0.0769 / 0.0789 (parana / moroccan / thunderegg), photos 0.2998 / 0.2555 / 0.2056 / 0.2806 / 0.1988 / 0.2807 / 0.1684 (parana, moroccan, quartz, thunderegg, keokuk, septarian, celestine; `look.mjs`, all presets). Debug builds (a per-term switch in the shader, not committed) rendered one term at a time; the cavity region is an ellipse on the left half (parana r 100 px, moroccan 85 x 25, thunderegg 60 x 35), pixel classes from a class-colour render.
+
+### Causes (mean linear Y of the tone-mapped term render in the class, web final against Cycles)
+
+| class (share of region) | web L* / Cycles L* | terms (Y, tone-mapped, so not additive) |
+|---|---|---|
+| parana facets (89 %) | 39 / 14 | studio reflection 0.046, facet edge rim 0.028, transmit 0.019, milk 0.013; Cycles total 0.017 |
+| parana cut windows (6 %) | 39 / 23 | milk body 0.053, transmit 0.048 |
+| moroccan facets (30 %) / windows (56 %) | 58 / 45 and 61 / 47 | milk 0.16 / 0.25 (Cycles total 0.15 / 0.16), transmit 0.04 / 0.07 |
+| thunderegg facets (44 %) / windows (46 %) | 57 / 26 and 63 / 30 | milk 0.16 / 0.25 (Cycles total 0.05 / 0.06), transmit 0.06 / 0.11 |
+
+1. **Diffuse key and fill are not the main cause** (as in Cycles match 3): the facet terms above are each as bright as the whole Cycles cavity, and the diffuse light only enters through the milk.
+2. **Parana: the studio reflection and the facet edge rim**, each alone brighter than the whole Cycles cavity. Their visibility has floors: reflection `mix(visDir, 1, 0.35)` (visDir stops after about 26 cells, the cavity is 40 to 60 deep) and rim `(0.3 + 0.7 ao)`. In Cycles a mirror direction that does not leave through the opening hits other crystals or the dark wall.
+3. **Moroccan and thunderegg: the milky body** (`crystalMilk` 0.3 to 0.55 times the irradiance), a web-only term: the Cycles builder has no scatter in quartz, only glass and absorption. On cut windows (the cut plane is the opening) the irradiance is the full studio, so no occlusion can lower it; on facets it already carries `ao` and `keyVis`.
+4. **The Cycles cavity is a smooth dark field with a few lit facets; the web is a dense mosaic of lit windows and facets.** Even with every term lowered the structure differs, which the masked metric sees in the texture and band terms (0.26 and 0.16 for thunderegg, both unmoved by anything below).
+5. **Moroccan and thunderegg scores do not respond to cavity brightness**: `--set crystalMilk:0.15 / 0.05` moved them 0.0769 to 0.0794 / 0.0822 and 0.0789 to 0.0801 / 0.0804 (worse), because the luminance term is 0.07 to 0.09 and the texture and band terms move the wrong way when the milk goes.
+
+### Steps (Cycles parana / moroccan / thunderegg; photos parana / moroccan / quartz / thunderegg / keokuk / septarian / celestine)
+
+| step | change | Cycles | photos | verdict |
+|---|---|---|---|---|
+| base | head | 0.1834 / 0.0769 / 0.0789 | 0.2998 / 0.2555 / 0.2056 / 0.2806 / 0.1988 / 0.2807 / 0.1684 | |
+| 1 | reflection visibility by `visFar` (long range, to the opening), floor 0 | 0.1576 / 0.0763 / 0.0792 | not measured with this alone | |
+| 1b | the same with floor 0.35 kept | 0.1807 / 0.0766 / 0.0788 | 0.2997 / 0.2583 / 0.2057 / 0.2806 / 0.1989 / 0.2807 / 0.1690 | rejected: -1.5 % parana only, morocco +1.1 % |
+| 2 | facet edge rim without the 0.3 floor on `ao` | 0.1768 / 0.0766 / 0.0786 | 0.3016 / 0.2582 / 0.2047 / 0.2806 / 0.1989 / 0.2808 / 0.1678 | not kept: parana -3.6 %, the others -0.4 %, photos within +1.1 % (morocco); a candidate, but only one preset clearly improves |
+| 3 | 1 and 2 together | 0.1524 / 0.0764 / 0.0794 | 0.3192 / 0.2601 / 0.2030 / 0.2806 / 0.2028 / 0.2806 / 0.1728 | rejected: parana photos +6.5 %, keokuk +2.0 %, celestine +2.6 % |
+| 4 | no key swing toward the camera in the cavity | 0.1778 / 0.0767 / 0.0786 (with 2: 0.1759 / 0.0770 / 0.0784) | 0.3050 / 0.2557 / 0.2016 / 0.2812 / 0.2036 / 0.2804 / 0.1764 | rejected: keokuk +2.4 %, celestine +4.7 % |
+| 5 | fill and rim light occluded by a `softShadow` march in their own direction | 0.1884 / 0.0782 / 0.0798 | | rejected: worse everywhere |
+
+No step is kept, so the shader is unchanged. The rule (Cycles clearly better on two presets, photos within 2 to 3 %) is not met by any step: the only large Cycles gain (parana, steps 1 and 3) costs the parana photos 6.5 %. Argument from the images: the parana photos (ref-01, ref-11) are lit from inside the bowl by their own lights, with bright violet crystals and glitter everywhere, so they do not show how a studio-lit cavity looks; but the photos are the reference the sparkle and cavity terms were tuned against, and reflections that leave the cavity with no occlusion are what they show. Cycles darkness of the thunderegg and moroccan cavities cannot be reached through occlusion: it is the missing milk, which the photos want (thunderegg ref-26: pale grey druse).
+
+Next: a lit-to-photo decision (does the web draw the studio or the photo lights), and an exact reflection test per facet (the mirror ray against the crystal polyhedra, not the field) would give the binary dark/bright facets Cycles shows; step 2 is a cheap candidate if the maintainer accepts one clearly improving preset.
