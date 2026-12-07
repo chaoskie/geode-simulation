@@ -12,7 +12,7 @@ const COOL = 'Paxton2021 (9 to 19 °C for the body and early cements)';
 export const septarian: Preset = {
   id: 'septarian',
   label: 'Septarian',
-  description: 'Grey ferroan calcite concretion cut into polygonal blocks by thin septa: brown fibrous calcite on the walls, then yellow calcite spar around a wide central void.',
+  description: 'Grey ferroan calcite concretion cut into polygonal blocks by thin septa: brown fibrous calcite on the walls, then yellow calcite spar filling the wide centre.',
   provisional: true,
   end: 'drain',
   params: {
