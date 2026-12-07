@@ -26,16 +26,11 @@ const water = args.includes('--water');
 const presets = opt('preset', null);
 const variants = presets ? presets.split(',') : only ? [only] : ['parana', 'morocco'];
 const PORT = Number(opt('port', 5199));
-const url = `http://localhost:${PORT}`;
-
-async function up() { try { return (await fetch(url)).ok; } catch { return false; } }
-
-// Start vite in this process (a spawned `npx vite` leaks its grandchild) unless a dev server is already running.
-let server = null;
-if (!(await up())) {
-  server = await createServer({ root, logLevel: 'error', server: { port: PORT, strictPort: true } });
-  await server.listen();
-}
+// Always serve this checkout: reusing a dev server that already holds the port would render whatever tree that server
+// serves (another worktree's code, silently). Take the next free port when PORT is taken.
+const server = await createServer({ root, logLevel: 'error', server: { port: PORT, strictPort: false } });
+await server.listen();
+const url = server.resolvedUrls.local[0].replace(/\/$/, '');
 
 const browser = await chromium.launch({
   channel: 'chrome',
@@ -73,6 +68,6 @@ try {
   }
 } finally {
   await browser.close();
-  await server?.close();
+  await server.close();
 }
 if (failed) process.exitCode = 1;
