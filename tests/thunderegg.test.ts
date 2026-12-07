@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import growthWgsl from '../src/sim/gpu/growth.wgsl?raw';
 import { amorphousSilicaSolubilityPpm } from '../src/sim/chemistry';
 import { resolveParams } from '../src/sim/params';
 import { getPreset, presetDurationYears, validatePreset } from '../src/sim/presets';
@@ -32,5 +33,16 @@ describe('thunderegg preset', () => {
     }
     expect(peak).toBeGreaterThan(params.gravityThreshold + params.gravityRamp * 0.5);
     expect(params.gravityLayering).toBeGreaterThanOrEqual(0.8);
+  });
+  it('only the chalcedony stage opts in to water-level bands, and the kernel has the sink rule', () => {
+    expect(p.stages.map((s) => !!s.levelBands)).toEqual([false, true, false]);
+    for (const id of ['parana-amethyst', 'moroccan-agate', 'quartz-geode', 'enhydro-agate', 'septarian-check']) {
+      expect(getPreset(id).stages.some((s) => s.levelBands)).toBe(false);
+    }
+    expect(resolveParams().settleStrength).toBeGreaterThan(0);
+    expect(() => resolveParams({ settleStrength: 21 })).toThrow(RangeError);
+    const wgsl = growthWgsl;
+    expect(wgsl).toContain('fn isSink');
+    expect(wgsl).toContain('u.levelBands != 0u');
   });
 });

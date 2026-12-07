@@ -511,3 +511,21 @@ Score per seed (`--eval --seeds 1,2,3,4`): thunderegg 0.0000 on all four seeds w
 New preset `septarian`, new targets (`crackFraction` [0.1, 0.2], `fringeCm` [0.1, 0.5], `calciteFraction` [0.25, 0.6], `voidShare` [0, 0.45]) and a derived `fringeCm` (median lining length). Hand-tuned, not climbed. The fixture septarian cavity gave thick arms; the generator gained the additive `blocks` option (Voronoi block network) because radial sectors alone only give spokes. Steps (seed 1, n = 128, sim-check sections against ref-38): thin radial septa plus blocks 36 x 0.55 cm gave a dashed network at 2 cells wide; widening to 0.8 to 0.9 cm joined it; the centre `coreFaceCm` 3.4 turned the section into spokes again (blocks lost), so radial width 0.7, 30 % open, 44 blocks with taper exponent 0.5 and `coreFaceCm` 3.1. Fringe 60 kyr gave 0.47 to 0.59 cm (over 0.5), 45 kyr gives 0.43. Spar 120 kyr left calcite at 0.22 (under range), 220 kyr or 30 °C filled the centre on all seeds, 150 kyr at 15 °C gives calcite 0.285 to 0.303 and void share 0.07 to 0.25. The `calciteFraction` lower bound went from 0.3 to 0.25 (the fringe takes part of the cavity).
 
 Score per seed (`--eval --seeds 1,2,3,4 --state baseline`): septarian 0.0000 on all four seeds, the other presets unchanged (hashes seed 1, n = 128: parana aac311b0, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, thunderegg 00ff9cc1, septarian-check 44f1bd2d; septarian ab45d1e1, 1.2 s).
+
+### Water-level bands (issue 52)
+
+Thunderegg chalcedony stage opts in to `levelBands` (settleStrength 4) and its duration goes 21 850 -> 19 650 yr. Science per seed (`--eval --seeds 1,2,3,4`), before and after: thunderegg 0.0000 on all four seeds both times; parana, moroccan, quartz, enhydro unchanged. Hashes seed 1 n = 128: parana aac311b0, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, septarian-check 44f1bd2d unchanged; thunderegg 00ff9cc1 -> 41dc50e7 (by design). Look distance: face/ref-26 0.264 -> 0.262, saw/ref-30 0.434 -> 0.426.
+
+### Current determinism hashes (seed 1, n = 128, 2026-12-07)
+
+| preset | hash |
+|---|---|
+| parana-amethyst | aac311b0 |
+| moroccan-agate | a9fcea23 |
+| quartz-geode | 321505ee |
+| enhydro-agate | c615a30d |
+| thunderegg | 41dc50e7 (water-level bands, issue 52) |
+| septarian | ab45d1e1 |
+| septarian-check (hidden) | 44f1bd2d |
+
+`node scripts/sim-check.mjs <presets>` prints them. A change that should leave a preset alone must reproduce its hash; update this table when a preset changes on purpose.
