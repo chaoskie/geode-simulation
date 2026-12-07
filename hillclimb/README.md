@@ -73,4 +73,4 @@ A global parameter step only re-runs the presets it can change; the others keep 
 
 ### shellFalloff
 
-`shellFalloff` is the slope of the crystal density through the druse in e-folds per druse thickness (`crystalDensitySlope`): weighted fit of ln(distinct crystals per non-rock cell) against depth in 0.25 cm shells, from the densest shell inward, depth divided by the median crystal length along rays. It replaced a ratio of two 1 cm shells that flipped when the druse base crossed a shell edge; the reasoning, the smoothness check and the target are in `log.md`, science round 5.
+`shellFalloff` is the slope of the crystal density through the druse in e-folds per druse thickness (`crystalDensitySlope`): weighted fit of ln(distinct crystals per non-rock cell) against depth in 0.25 cm shells, from the densest shell inward (among shells with at least 5 crystals; null, not scored, when there is nothing to fit), depth divided by the median crystal length along rays. It replaced a ratio of two 1 cm shells that flipped when the druse base crossed a shell edge; the reasoning, the smoothness check and the target are in `log.md`, science round 5.

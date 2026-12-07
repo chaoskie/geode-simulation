@@ -8,7 +8,9 @@ import { PARAMS } from '../src/sim/params';
 import { PRESETS } from '../src/sim/presets';
 
 interface Shell { rCm: number; crystals: number; cells: number }
-const slopeOf = crystalDensitySlope as (shells: Shell[], thicknessCm: number) => number;
+const slopeOrNull = crystalDensitySlope as (shells: Shell[], thicknessCm: number) => number | null;
+/** The slope of a profile that has one. */
+const slopeOf = (shells: Shell[], thicknessCm: number): number => slopeOrNull(shells, thicknessCm) as number;
 
 /** 0.25 cm shells from `rMin` to `rMax`; the density peaks at `base` and falls by k e-folds per `thick` cm inward, nothing outside. */
 function druse(base: number, thick: number, k: number, rMin = 1, rMax = 5): Shell[] {
@@ -39,9 +41,9 @@ describe('crystalDensitySlope (shellFalloff)', () => {
     expect(Math.max(...v) - Math.min(...v)).toBeLessThan(0.1);
   });
 
-  it('is zero for a flat profile and negative where the density rises inward from the peak', () => {
+  it('is zero for a flat profile, and missing where the density rises to the innermost shell (no druse base to fit from)', () => {
     expect(Math.abs(slopeOf(druse(4.5, 1.3, 0), 1.3))).toBeLessThan(0.05);
-    expect(slopeOf(druse(4.5, 1.3, -1), 1.3)).toBeLessThan(0.05);
+    expect(slopeOrNull(druse(4.5, 1.3, -1), 1.3)).toBeNull();
   });
 
   it('is not moved by a thin tail of a few tall crystals', () => {
@@ -51,11 +53,23 @@ describe('crystalDensitySlope (shellFalloff)', () => {
     expect(Math.abs(withTail - slopeOf(s, 1.3))).toBeLessThan(0.15);
   });
 
-  it('returns 0 for degenerate input', () => {
-    expect(slopeOf([], 1)).toBe(0);
-    expect(slopeOf(druse(4.5, 1.3, 1.8), 0)).toBe(0);
-    expect(slopeOf([{ rCm: 4, crystals: 5, cells: 100 }, { rCm: 3, crystals: 2, cells: 100 }], 1)).toBe(0);
-    expect(slopeOf([{ rCm: 4, crystals: 5, cells: 0 }, { rCm: 3, crystals: 2, cells: 0 }, { rCm: 2, crystals: 1, cells: 0 }], 1)).toBe(0);
+  it('returns null (missing, not scored) for degenerate input', () => {
+    expect(slopeOrNull([], 1)).toBeNull();
+    expect(slopeOrNull(druse(4.5, 1.3, 1.8), 0)).toBeNull();
+    expect(slopeOrNull([{ rCm: 4, crystals: 5, cells: 100 }, { rCm: 3, crystals: 2, cells: 100 }], 1)).toBeNull();
+    expect(slopeOrNull([{ rCm: 4, crystals: 5, cells: 0 }, { rCm: 3, crystals: 2, cells: 0 }, { rCm: 2, crystals: 1, cells: 0 }], 1)).toBeNull();
+    // no shell with enough crystals to be the base
+    expect(slopeOrNull([4, 3, 2, 1].map((r) => ({ rCm: r, crystals: 2, cells: 100 })), 1)).toBeNull();
+    // the densest shell with enough crystals is the innermost: nothing inward to fit
+    expect(slopeOrNull([{ rCm: 1, crystals: 9, cells: 100 }, { rCm: 2, crystals: 3, cells: 100 }, { rCm: 3, crystals: 3, cells: 100 }, { rCm: 4, crystals: 3, cells: 100 }], 1)).toBeNull();
+  });
+
+  it('is not zeroed by a tiny, dense shell at the cavity centre (quartz-geode seed 6)', () => {
+    const s = druse(4.5, 1.3, 1.8);
+    // 2 crystals on 32 cells: the highest density of all, but a Poisson count of 2 on a tiny area
+    const withCentre = [{ rCm: 0.125, crystals: 2, cells: 32 }, ...s];
+    expect(slopeOf(withCentre, 1.3)).toBeGreaterThan(1.2);
+    expect(Math.abs(slopeOf(withCentre, 1.3) - slopeOf(s, 1.3))).toBeLessThan(0.3);
   });
 });
 

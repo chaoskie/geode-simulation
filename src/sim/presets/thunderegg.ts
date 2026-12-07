@@ -63,7 +63,7 @@ export const thunderegg: Preset = {
     }),
     stage({
       name: 'banded chalcedony',
-      durationYears: 33_000, // was 21_850, 19_650, 36_000 (geometry round); the white stage after it takes part of the silica now
+      durationYears: 30_000, // was 21_850, 19_650, 36_000, 33_000 (robust seeds round: 33 kyr closed the quartz centre on seed 5, hillclimb/log.md)
       durationSrc: DUR,
       phases: ['chalcedony'],
       levelBands: true, // issue 52: settled silica fills the lobe floors flat (docs/sim-model.md, "Water-level bands")
@@ -78,7 +78,7 @@ export const thunderegg: Preset = {
     }),
     stage({
       name: 'white chalcedony',
-      durationYears: 1_500,
+      durationYears: 2_600, // was 1_500: the white band is nearly the same on every seed, the banded stage is not, so more white takes the excess that left seed 6 a quartz centre of over 0.45
       durationSrc: DUR,
       phases: ['chalcedony'],
       temperatureC: flat(152, 'as the banded chalcedony stage'),

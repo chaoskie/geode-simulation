@@ -50,6 +50,8 @@ const RENDER_ONLY = new Set(['irradiationDose', 'feScale', 'alScale']);
 
 // ---------- metrics and score ----------
 
+const PEAK_MIN_CRYSTALS = 5; // fewest crystals a shell needs to count as the base of the druse
+
 /**
  * Slope of the crystal density with depth through the druse, in e-folds per druse thickness (positive = fewer crystals
  * further in, "fewer and larger crystals inward", formation.md section 4).
@@ -60,21 +62,29 @@ const RENDER_ONLY = new Set(['irradiationDose', 'feScale', 'alScale']);
  * constant). The fit starts at the densest shell (the base of the druse, below the chalcedony rind), runs inward over
  * every shell with a crystal, and weights each shell by its crystal count (the variance of ln of a count is 1/count), so
  * the thin tail of a few tall crystals cannot move it. Depth is (r_peak - r) / thickness. The old definition divided the
+ * The base is the densest shell among those with at least PEAK_MIN_CRYSTALS crystals. Returns null (missing, not scored)
+ * when there is nothing to fit: no thickness, under 3 shells with a crystal, no shell with enough crystals, under 3 shells
+ * from the base inward. The old definition divided the
  * counts of two 1 cm shells and flipped from 0.8 to 0.13 whenever the druse base crossed a shell edge (log.md, science round 5).
  */
 export function crystalDensitySlope(shells, thicknessCm) {
-  if (!(thicknessCm > 0)) return 0;
+  if (!(thicknessCm > 0)) return null;
   const rows = shells.filter((s) => s.crystals > 0 && s.cells > 0).map((s) => ({ r: s.rCm, rho: s.crystals / s.cells, w: s.crystals }));
-  if (rows.length < 3) return 0;
-  const peak = rows.reduce((a, b) => (b.rho > a.rho ? b : a));
+  if (rows.length < 3) return null;
+  // the peak is picked among shells with enough crystals: a shell of 2 crystals on 32 cells at the very centre (a tiny area,
+  // a Poisson count of 2) can read the highest density, put the "base" at the innermost shell, leave nothing inward to fit
+  // and used to give an exact 0 (quartz-geode seed 6, log.md "Robust seeds")
+  const solid = rows.filter((q) => q.w >= PEAK_MIN_CRYSTALS);
+  if (solid.length === 0) return null;
+  const peak = solid.reduce((a, b) => (b.rho > a.rho ? b : a));
   const pts = rows.filter((q) => q.r <= peak.r).map((q) => ({ x: (peak.r - q.r) / thicknessCm, y: Math.log(q.rho), w: q.w }));
-  if (pts.length < 3) return 0;
+  if (pts.length < 3) return null;
   let sw = 0, sx = 0, sy = 0;
   for (const q of pts) { sw += q.w; sx += q.w * q.x; sy += q.w * q.y; }
   const mx = sx / sw, my = sy / sw;
   let sxx = 0, sxy = 0;
   for (const q of pts) { sxx += q.w * (q.x - mx) ** 2; sxy += q.w * (q.x - mx) * (q.y - my); }
-  return sxx > 0 ? -sxy / sxx : 0;
+  return sxx > 0 ? -sxy / sxx : null;
 }
 
 export function derive(r) {
@@ -114,6 +124,7 @@ export function scorePreset(id, derived) {
   const parts = [];
   for (const t of targets[id]) {
     const v = derived[t.metric];
+    if (v == null) { parts.push({ metric: t.metric, value: null, range: t.range, weight: t.weight, dist: 0, missing: true }); continue; } // missing: not scored
     const [lo, hi] = t.range;
     const width = hi - lo || 1;
     const dist = v < lo ? (lo - v) / width : v > hi ? (v - hi) / width : 0;
@@ -121,7 +132,7 @@ export function scorePreset(id, derived) {
     wsum += t.weight;
     parts.push({ metric: t.metric, value: v, range: t.range, weight: t.weight, dist });
   }
-  return { score: sum / wsum, parts };
+  return { score: wsum > 0 ? sum / wsum : 0, parts };
 }
 
 // ---------- state ----------
@@ -279,7 +290,10 @@ async function evaluateSeeds(runner, dims, values, ids, seeds) {
   for (const id of ids) {
     const score = evs.reduce((a, e) => a + e[id].score, 0) / evs.length;
     const derived = {};
-    for (const k of Object.keys(evs[0][id].derived)) derived[k] = evs.reduce((a, e) => a + (e[id].derived[k] ?? 0), 0) / evs.length;
+    for (const k of Object.keys(evs[0][id].derived)) {
+      const vals = evs.map((e) => e[id].derived[k]).filter((x) => x != null); // a missing seed value is left out of the mean
+      derived[k] = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    }
     out[id] = { score, parts: scorePreset(id, derived).parts, derived, perSeed: evs.map((e) => e[id].score) };
   }
   return out;
@@ -365,7 +379,7 @@ function narrative(c, dims) {
   const deltas = PRESET_IDS.map((id) => `${id} ${c.start[id].toFixed(3)} -> ${c.end[id].toFixed(3)}`).join(', ');
   const stuck = PRESET_IDS.filter((id) => c.end[id] > 0 && c.end[id] >= c.start[id] - 1e-9);
   const outside = PRESET_IDS.map((id) => {
-    const parts = c.endParts[id].filter((p) => p.dist > 0).map((p) => `${p.metric} ${sig(p.value)} (target ${p.range.join('-')})`);
+    const parts = c.endParts[id].filter((p) => p.dist > 0).map((p) => `${p.metric} ${p.value == null ? 'missing' : sig(p.value)} (target ${p.range.join('-')})`);
     return parts.length ? `${id}: ${parts.join(', ')}` : null;
   }).filter(Boolean);
   return [
@@ -436,7 +450,7 @@ async function main() {
         const ev = await evaluate(runner, dims, values, PRESET_IDS, seed, flag('images'));
         for (const id of PRESET_IDS) {
           console.log(`\n${id} seed ${seed}: score ${ev[id].score.toFixed(4)}`);
-          for (const p of ev[id].parts) console.log(`   ${p.dist > 0 ? '!!' : 'ok'} ${p.metric.padEnd(20)} ${sig(p.value).toString().padEnd(10)} [${p.range.join(', ')}] w${p.weight}${p.dist > 0 ? ` dist ${p.dist.toFixed(3)}` : ''}`);
+          for (const p of ev[id].parts) console.log(`   ${p.dist > 0 ? '!!' : 'ok'} ${p.metric.padEnd(20)} ${(p.value == null ? 'missing' : sig(p.value)).toString().padEnd(10)} [${p.range.join(', ')}] w${p.weight}${p.dist > 0 ? ` dist ${p.dist.toFixed(3)}` : ''}`);
           if (flag('images')) {
             const outDir = join(runsDir, 'science');
             mkdirSync(outDir, { recursive: true });
