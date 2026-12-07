@@ -119,6 +119,15 @@ fn blur(@builtin(global_invocation_id) g: vec3u) {
 /** Rounds of the 5-tap binomial blur on the signed distance (each is about one cell of sigma). */
 const BLUR_ROUNDS = 2;
 
+/**
+ * Whether a changed state needs the distance field rebuilt now. A finished state (not `live`), a first build and a new cell
+ * buffer always do; a growing one waits until `intervalMs` have passed since the last build.
+ */
+export function fieldRebuildDue(o: { live: boolean; built: boolean; sameCells: boolean; nowMs: number; builtMs: number; intervalMs: number }): boolean {
+  if (!o.live || !o.built || !o.sameCells) return true;
+  return o.nowMs - o.builtMs >= o.intervalMs;
+}
+
 export class DistanceField {
   readonly texture: GPUTexture;
   readonly view: GPUTextureView;

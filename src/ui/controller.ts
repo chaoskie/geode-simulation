@@ -264,7 +264,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
       const ms = (performance.now() - t0) / n;
       stepMs = stepMs === null ? ms : stepMs * 0.7 + ms * 0.3;
       if (s !== sim) return;
-      renderer.setState(s.state);
+      renderer.setState(s.state, { live: !s.done }); // the finished geode always gets its exact distance field
       hud.setProgress(s.time, s.totalYears, stageOf(s.time));
       if (s.done) {
         finishing = false;

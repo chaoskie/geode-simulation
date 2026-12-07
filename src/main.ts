@@ -225,7 +225,7 @@ async function boot() {
     if (q.get('live') === '1') {
       const perFrame = Math.max(1, Math.ceil(sim.totalSteps / 600));
       const tick = () => {
-        if (!sim.done) { sim.step(perFrame); app.state = sim.state; renderer.setState(app.state); requestAnimationFrame(tick); }
+        if (!sim.done) { sim.step(perFrame); app.state = sim.state; renderer.setState(app.state, { live: !sim.done }); requestAnimationFrame(tick); }
       };
       requestAnimationFrame(tick);
     } else if (q.get('run') !== '0') await runToEnd();
