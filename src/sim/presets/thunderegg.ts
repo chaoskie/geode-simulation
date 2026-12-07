@@ -28,6 +28,8 @@ export const thunderegg: Preset = {
     opalThreshold: 2,
     // supply: the hot rate outruns the wall recharge, so silica supply limits the fill; the range maximum is used (sim choice)
     rechargePerKyr: 5,
+    // flat bands (issue 52 round 2): slopes and walls withhold 90 % of their deposit, sinks gain 3x (docs/sim-model.md, Water-level bands)
+    settleWallDamp: 0.9, settleStrength: 3,
     sealThicknessCm: 8, // a thick rhyolite shell: the wall stays permeable (sim choice)
   },
   cavity: {

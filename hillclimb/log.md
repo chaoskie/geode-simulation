@@ -536,7 +536,7 @@ Not done: the dark druse of ref-12 (hematite-dusted quartz is not modelled, the 
 | moroccan-agate | b609edd2 (larger lens, broad band packets, dark and pink bands, Moroccan look round) |
 | quartz-geode | 321505ee |
 | enhydro-agate | c615a30d |
-| thunderegg | 7e6091f0 (larger star cavity, geometry round) |
+| thunderegg | b35c6946 (flat water-level bands round 2, issue 52; was 7e6091f0) |
 | septarian | 08e5dfda (wider septa, genius review of the geometry round) |
 | septarian-check (hidden) | 44f1bd2d |
 | keokuk | a437ab47 (late pyrite and dolomite stages) |
@@ -603,3 +603,13 @@ Material ids 12 and up exposed a stats layout bug: the material histogram had 12
 New targets for keokuk (`pyriteFraction` [0, 0.005], `dolomiteFraction` [0, 0.03]) and the two metrics in `science.mjs`. Science (`--eval --seeds 1,2,3,4`): keokuk 0.0000 on all four seeds before and after. Pyrite 0.0015 to 0.0028 of the cavity, dolomite 0.0024 to 0.0048.
 
 Hashes (seed 1, n = 128): keokuk 642056b2 -> a437ab47; parana cbf2dc6d, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, thunderegg 7e6091f0, septarian 08e5dfda, septarian-check 44f1bd2d, celestine 1f9aceac unchanged.
+
+### Flat water-level bands, round 2 (issue 52)
+
+New uncertain parameter `settleWallDamp` (0 to 0.99, default 0.8): in a stage with `levelBands` a layer cell that is not a settling sink deposits only `1 - settleWallDamp` of its rate, so slopes, walls and ceilings wait until the pool surface reaches them and each lobe fills from the bottom with a flat rising level. Thunderegg sets `settleWallDamp` 0.9 and `settleStrength` 3 (was 4); stage durations and pulses unchanged. Other presets do not use `levelBands`, so their hashes are unchanged (checked on all eight).
+
+Tried (seed 1, thunderegg, sink gain / wall damping, chalcedony stage end fill): 4 / 0.8 fill 92.6 % but quartz share 0 (science 0.029); 4 / 0.9 fill 98.6 %, quartz share 0 (0.029); 8 / 0.95 and 6 / 0.9 with a longer pulse period sealed the cavity full with no quartz and no visible bands; 2 / 0.95 and 3 s pulses left a thin pool (fill 56 to 70 %, look 0.341 to 0.343 with little chalcedony). A pulse period of 8 kyr (instead of 4) gave a fully sealed uniform fill, so the period stays.
+
+Science (`--eval --seeds 1,2,3,4`), thunderegg: 0 / 0.0082 / 0 / 0 (seed 2: quartz stage share 0.071 against 0.1 to 0.45). coreLobes 4.33 on seed 1 (unchanged). Look (`look.mjs --preset thunderegg`): face/ref-26 0.218 -> 0.206, saw/ref-30 0.348 -> 0.343, thunderegg 0.2829 -> 0.2744. By eye: the central lobe now holds 6 to 7 thick flat bands, grey-blue alternating with white, instead of thin bands at the floor; the lower side lobes still fill in one early pulse and show a uniform tone.
+
+Hash thunderegg 7e6091f0 -> b35c6946; the others as in the table above.
