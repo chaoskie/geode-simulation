@@ -536,8 +536,8 @@ Not done: the dark druse of ref-12 (hematite-dusted quartz is not modelled, the 
 | moroccan-agate | b609edd2 (larger lens, broad band packets, dark and pink bands, Moroccan look round) |
 | quartz-geode | 321505ee |
 | enhydro-agate | c615a30d |
-| thunderegg | b35c6946 (flat water-level bands round 2, issue 52; was 7e6091f0) |
-| septarian | 08e5dfda (wider septa, genius review of the geometry round) |
+| thunderegg | 5607adf9 (dark wall band, white chalcedony stage, preset details round; was b35c6946) |
+| septarian | 96143c5f (white then yellow spar, shorter spar, preset details round; was 08e5dfda) |
 | septarian-check (hidden) | 44f1bd2d |
 | keokuk | a437ab47 (late pyrite and dolomite stages) |
 | celestine | 1f9aceac (issue 48) |
@@ -613,3 +613,13 @@ Tried (seed 1, thunderegg, sink gain / wall damping, chalcedony stage end fill):
 Science (`--eval --seeds 1,2,3,4`), thunderegg: 0 / 0.0082 / 0 / 0 (seed 2: quartz stage share 0.071 against 0.1 to 0.45). coreLobes 4.33 on seed 1 (unchanged). Look (`look.mjs --preset thunderegg`): face/ref-26 0.218 -> 0.206, saw/ref-30 0.348 -> 0.343, thunderegg 0.2829 -> 0.2744. By eye: the central lobe now holds 6 to 7 thick flat bands, grey-blue alternating with white, instead of thin bands at the floor; the lower side lobes still fill in one early pulse and show a uniform tone.
 
 Hash thunderegg 7e6091f0 -> b35c6946; the others as in the table above.
+
+### Preset details: septarian void and white spar, thunderegg wall band and white band
+
+Preset stages and tracks only (`src/sim/presets/septarian.ts`, `thunderegg.ts`), judged by eye against ref-38, ref-32, ref-26, ref-30 and then by the look metric. No kernel, `params.ts` or `look.ts` change.
+
+Septarian: the 150 kyr spar stage became `white calcite` (Fe 4 ppm) then `yellow spar` (Fe 30 to 90 ppm), 65 and 72 kyr. Tried (seed 1 to 4 science): 40 + 40 kyr left far too much void (0.60 to 0.64) and calciteFraction 0.15; 60 + 65 kyr void 0.17 to 0.42, calciteFraction 0.22 to 0.24; 65 + 72 kyr void 0.06, 0.23, 0.33, 0.37 and calciteFraction 0.234, 0.230, 0.229, 0.251, kept. Target `calciteFraction` lower bound 0.25 -> 0.2 (photo estimate from ref-38, see `targets.json`). Science per seed 1 to 4 before -> after: 0.0079 / 0.0101 / about 0.005 to 0.01 / 0 -> 0 on all four (seeds 1 and 2 measured now, seeds 3 and 4 as in the geometry round entry). Look (`look.mjs --preset septarian`): face/ref-38 0.255 -> 0.251, ref-32 0.345 -> 0.340, mean 0.2847 -> 0.2807. By eye: the centre is no longer solid, a small open void with crystal points shows; the white zone is not visible because calcite crystal colour does not follow the Fe of the fluid (only the fibrous fringe does), so the white and yellow generations are only separated in the timeline. That needs a look or shader change, not made.
+
+Thunderegg: Mn wall track 50 ppm for the first 14 % of the banded chalcedony stage, 0 at 22 % (was 7 % and 12 %); new `white chalcedony` stage (1.5 kyr, no Fe, no pigment) between the banded chalcedony and the quartz; banded chalcedony 36 -> 33 kyr (the white stage took silica: at 36 kyr the quartz share fell to 0.05 to 0.08 on seeds 1 to 4 and to 0.01 on seed 2). The quartz moved to stage index 3: targets `stageShare.2` (white, [0.01, 0.15], photo estimate) and `stageShare.3` (the old quartz range). Science per seed 1 to 4 before -> after: 0 / 0.0082 / 0 / 0 -> 0 / 0.0059 / 0 / 0 (seed 2 quartz share 0.077 against 0.1). Look: face/ref-26 0.206 -> 0.207, saw/ref-30 0.343 -> 0.354, mean 0.2744 -> 0.2806: slightly worse, the quartz centre is smaller and cloudier (sparkle 0.44 -> 0.51 on the face). By eye: the dark band is wider along the wall and a pale band rings the drusy centre; the grey opal floor of the lower lobes (Mn 50 on the opal) is unchanged and stays lighter than the near black wall band of ref-26.
+
+Hashes (seed 1, n = 128): thunderegg b35c6946 -> 5607adf9, septarian 08e5dfda -> 96143c5f; parana cbf2dc6d, moroccan b609edd2, quartz 321505ee, enhydro c615a30d, keokuk a437ab47, celestine 1f9aceac, septarian-check 44f1bd2d unchanged. Images (local): `hillclimb/runs/look/pd-base/` and `pd-after/`.
