@@ -45,4 +45,12 @@ describe('thunderegg preset', () => {
     expect(wgsl).toContain('fn isSink');
     expect(wgsl).toContain('u.levelBands != 0u');
   });
+  it('settleWallDamp withholds deposit from non-sink cells only in a levelBands stage', () => {
+    expect(resolveParams().settleWallDamp).toBeGreaterThan(0);
+    expect(resolveParams(p.params).settleWallDamp).toBeGreaterThanOrEqual(0.8);
+    expect(() => resolveParams({ settleWallDamp: 1 })).toThrow(RangeError);
+    expect(growthWgsl).toContain('1.0 - u.settleWall');
+    // the damping sits inside the levelBands branch, so every other preset is untouched
+    expect(growthWgsl.indexOf("if (u.levelBands != 0u) {")).toBeLessThan(growthWgsl.indexOf("1.0 - u.settleWall"));
+  });
 });

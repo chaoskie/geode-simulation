@@ -117,7 +117,11 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     // below-and-beside it (a pit, or the flat top of a pool of earlier deposit) takes extra deposit. Pools fill flat from the
     // bottom and each pulse leaves a layer with a horizontal top; slopes keep wall-parallel growth. Not tied to gravityLayering:
     // the sol settles whenever it deposits (the layer rate is zero below saturation).
-    if (u.levelBands != 0u && floorSolid && isSink(p)) { r *= 1.0 + u.settle; }
+    // The rest of the layer cells of such a stage deposit only a fraction (1 - settleWall) of their rate: slopes, walls and ceilings
+    // wait until the pool surface reaches them, so the deposit of a pulse is a flat level that rises in each connected lobe.
+    if (u.levelBands != 0u) {
+      if (floorSolid && isSink(p)) { r *= 1.0 + u.settle; } else { r *= 1.0 - u.settleWall; }
+    }
     if (u.gravity > 0.0) {
       // gravity layering scales with the S_am excess over gravThr (full strength gravRamp above it): sol particles settle
       // when the silica concentration is high (Gotze2020), so a weakly supersaturated fluid layers hardly at all

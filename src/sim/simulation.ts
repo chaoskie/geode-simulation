@@ -40,7 +40,7 @@ const UNIFORM_FIELDS: [string, 'u32' | 'f32'][] = [
   ['alpha', 'f32'], ['calciteAniso', 'f32'], ['chem', 'u32'], ['hCm', 'f32'],
   ['iters', 'u32'], ['bubbleFrac', 'f32'], ['sealThr', 'f32'], ['endMode', 'u32'],
   ['numWG', 'u32'], ['druse', 'f32'], ['blend', 'f32'], ['gravRamp', 'f32'],
-  ['levelBands', 'u32'], ['settle', 'f32'],
+  ['levelBands', 'u32'], ['settle', 'f32'], ['settleWall', 'f32'],
 ];
 /** Byte offset of the mineral block: the fields rounded up to 16 bytes (an array in a uniform struct starts on a 16 byte boundary). */
 export const MINERAL_BLOCK_OFFSET = Math.ceil((UNIFORM_FIELDS.length * 4) / 16) * 16;
@@ -340,7 +340,7 @@ export class Simulation {
       n: this.grid.n, step, seed: this.seed, stage: comp.stage,
       time: t, dt, tempC: comp.tempC, cin: comp.silicaPpm,
       depletion: p.depletionPpm, samThr: p.samThreshold, mnLayer: layer < 0 ? MINERAL_SLOTS : layer, rateR: p.rateR, rateZ: p.rateZ,
-      aniso: p.caxisAnisotropy, termElong: p.terminationElongation, gravity: p.gravityLayering, gravThr: p.gravityThreshold, levelBands: this.preset.stages[comp.stage]?.levelBands ? 1 : 0, settle: p.settleStrength,
+      aniso: p.caxisAnisotropy, termElong: p.terminationElongation, gravity: p.gravityLayering, gravThr: p.gravityThreshold, levelBands: this.preset.stages[comp.stage]?.levelBands ? 1 : 0, settle: p.settleStrength, settleWall: p.settleWallDamp,
       sealT0: p.sealThicknessCm, sealExp: p.sealExponent, recharge: 1 - Math.exp((-p.rechargePerKyr * dt) / 1000), alpha: p.diffusionAlpha,
       calciteAniso: p.calciteAnisotropy, chem, hCm: this.cellCm,
       iters: p.diffusionIters, bubbleFrac: enhydroBubbleFraction(endT), sealThr: p.sealThreshold,
