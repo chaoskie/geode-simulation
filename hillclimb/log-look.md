@@ -530,3 +530,7 @@ The gain is the druse: the milky haze of the colourless quartz made the lining g
 - Parana: calcite white (sigma `[0.01, 0.02, 0.06]`, milk 0.4) takes the olive tint off the calcite of ref-23 (druse 0.475 to 0.448). amethystGain 5 gave 0.2961 overall but breaks `tests/look.test.ts` (quartz gain 6 must stay below parana), so it stays at 7.
 
 Not done: a broad dark wall band for thunderegg (preset), a finer septum network and a white spar centre for septarian (geometry), the Moroccan photo's translucent bands and pitted crust.
+
+## Cycles reference for the thunderegg (2026-12-07)
+
+Export of thunderegg seed 1 (hash b35c6946, with the level bands of issue 52), Cycles 1280x720, 128 spp, CPU 701 s, `--dispersion none`. Web against Cycles (`scripts/cycles-check.mjs --preset thunderegg`, masked metric with local terms): 0.0789. The flat bands and the star match. The main difference by eye is the same as for Parana: Cycles draws the drusy quartz centre dark (light leaving through the open cavity), the web draws it bright grey. Cycles bands are also softer and more translucent at their edges. Frames: `hillclimb/runs/blender/thunderegg-webtm.png` (local).
