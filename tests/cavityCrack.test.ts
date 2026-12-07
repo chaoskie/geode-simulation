@@ -24,6 +24,8 @@ describe('existing cavity shapes are unchanged', () => {
     'quartz-geode@2': 'd2e0adbf',
     'enhydro-agate@1': 'ecf5f59c',
     'enhydro-agate@2': 'b5bead24',
+    'celestine@1': '25615942',
+    'celestine@2': 'bd11efb8',
   };
   it('every preset grid hashes as before', () => {
     const got: Record<string, string> = {};

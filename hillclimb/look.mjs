@@ -89,6 +89,9 @@ TARGETS.septarian = [
   ['face', FACE, 'ref-38.png', null, 1],
   ['face', FACE, 'ref-32.png', null, 0.5],
 ];
+TARGETS.celestine = [
+  ['face', FACE, 'ref-14.png', [0.03, 0.24, 0.95, 0.82], 1],
+];
 const presets = opt('preset', Object.keys(TARGETS).join(',')).split(',');
 
 async function up(url) { try { return (await fetch(url)).ok; } catch { return false; } }

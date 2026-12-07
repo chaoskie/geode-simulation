@@ -76,6 +76,12 @@ export interface Optics {
   model: OpticsModel;
   /** 'amethyst' model: factor the milk falls to where the absorption is strong (coloured zones are clearer). Default 1 (no bleaching). */
   bleachC?: number;
+  /**
+   * Heat dial (display only, `Renderer.setHeat`): the absorption `sigma` fades from full at `from` to nothing at `to` degrees C (smoothstep),
+   * as colour centres are annealed (celestine, Bernstein1979: bleaches at about 200 degrees C). Absent: the mineral does not change with heat
+   * here (quartz has its own model in heat.ts).
+   */
+  heatBleachC?: [from: number, to: number];
   /** 'opaque-metal' model: reflectance at normal incidence (rgb), the tint of the metal. Default (0.5, 0.5, 0.5). */
   f0?: [number, number, number];
   src: string;
@@ -113,6 +119,10 @@ export interface MineralDef {
   src: string;
 }
 
+const CELESTINE_RATE: RateSpec = {
+  kind: 'arrhenius', eaParam: 'celestineEaKJ', scaleParam: 'celestineRateScale',
+  src: 'TODO(no source: sim choice, params.ts celestineRateScale and celestineEaKJ; presets.md section 6 gives no growth rate)',
+};
 const SILICA_RATE: RateSpec = { kind: 'silica', eaParam: 'activationEnergyKJ', scaleParam: 'rateScale', src: 'Rimstidt1980, docs/sim-model.md' };
 const QUARTZ_RATE: RateSpec = { ...SILICA_RATE, factorParam: 'quartzRateFactor', src: 'Rimstidt1980, Sunagawa1999, docs/sim-model.md' };
 const CARBONATE_RATE: RateSpec = {
@@ -167,6 +177,26 @@ export const MINERALS: readonly MineralDef[] = [
   {
     id: 'opal-ct', label: 'Opal-CT', material: 'OpalCT', growth: 'layer', solute: 'silica-amorphous', bandAbove: 'opalThreshold',
     solubility: amorphous, rate: SILICA_RATE, habits: [], optics: null, src: 'Williams1985b, Gunnarsson2000, Fournier and Rowe 1977',
+  },
+  {
+    // Celestine SrSO4 (issue 48, presets.md section 6): driven by a stage track (relative supersaturation, 'celestine'), no transport of Sr or SO4.
+    // Solubility is not used: the only value found is a 1983 database one (log K = -6.578 at 25 degrees C, dH = +0.228 kcal/mol, docs/research/pressure-temperature.md
+    // section 4, flagged), so the preset sets the drive directly. Grows on bare wall (the thin lining), few and far apart.
+    id: 'celestine', label: 'Celestine', material: 'Celestine', growth: 'crystal', solute: 'track', driveTrack: 'celestine',
+    rate: CELESTINE_RATE, habits: [CrystalKind.Celestine],
+    nucleation: {
+      primary: { substrate: ['wall', 'Quartz'], densityParam: 'celestineNucleation', coneParam: 'cAxisConeDeg' },
+      spacingParam: 'celestineSpacingCm',
+    },
+    optics: {
+      // Handbook of Mineralogy: alpha 1.619-1.622, beta 1.622-1.624, gamma 1.630-1.632 (mean 1.625, gamma 1.631); biaxial, so iorE is gamma.
+      // sigma, milk: look estimates for a pale sky blue (ref-14), red absorbed, blue passes; not measurements. The colour comes from SO3-, SO2-
+      // and O- centres stabilised by K (Bernstein1979, abstract via snippets, not opened) and bleaches at about 200 degrees C: the range 150 to
+      // 250 is a display choice around that single number.
+      ior: 1.625, iorE: 1.631, sigma: [0.45, 0.12, 0.0], milk: 0.3, model: 'clear', heatBleachC: [150, 250],
+      src: 'Handbook of Mineralogy celestine (opened) for the indices; Bernstein1979 (not opened) for the bleach; sigma and milk: look estimates (ref-14)',
+    },
+    src: 'Handbook of Mineralogy celestine (habit, cell), presets.md section 6 (Wilson2010 not opened), sim-model.md "Mineral table"; rate and nucleation are sim choices',
   },
 ];
 

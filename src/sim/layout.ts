@@ -12,6 +12,9 @@ export const Material = {
   Gas: 7,
   Outside: 8,
   FibrousCalcite: 9,
+  /** Reserved by the roadmap (docs/geology-roadmap.md, Data contract) so that Celestine keeps id 11; no behaviour yet. */
+  Siderite: 10,
+  Celestine: 11,
 } as const;
 export type MaterialId = (typeof Material)[keyof typeof Material];
 
@@ -37,7 +40,7 @@ export interface MaterialDef {
   /** Key of Material. */
   name: keyof typeof Material;
   /** Coarse class, for readers and the check overlay. */
-  cls: 'void' | 'rock' | 'layer' | 'crystal' | 'outside';
+  cls: 'void' | 'rock' | 'layer' | 'crystal' | 'outside' | 'reserved';
   flags: number;
 }
 const { SOLID, WALL, CRYSTAL, LAYER, VOID, WATER, OUTSIDE, BANDED } = MatFlag;
@@ -55,6 +58,11 @@ export const MATERIALS: readonly MaterialDef[] = [
   // Brown fibrous calcite fringe (septarian, docs/sim-model.md "Carbonate layer"). A layer like chalcedony and a wall (fluid is supplied
   // through it, crystals may nucleate on it), but not BANDED: it has one colour of its own, not the agate colours read from the timeline.
   { id: Material.FibrousCalcite, name: 'FibrousCalcite', cls: 'layer', flags: SOLID | WALL | LAYER },
+  // Id 10 is kept for Siderite (roadmap) so that rows stay indexed by id and Celestine is 11. No flags: a cell of this material would
+  // behave as nothing at all, so no mineral may deposit it until its own issue gives it a class.
+  { id: Material.Siderite, name: 'Siderite', cls: 'reserved', flags: 0 },
+  // Celestine (SrSO4, issue 48): a faceted crystal material like quartz and calcite.
+  { id: Material.Celestine, name: 'Celestine', cls: 'crystal', flags: SOLID | CRYSTAL },
 ];
 /** Flag word of a material id (0 for an id outside the table). */
 export const matFlags = (m: number) => MATERIALS[m]?.flags ?? 0;
@@ -81,7 +89,7 @@ export const cellCrystal = (cell: number) => cell >>> CELL_CRYSTAL_SHIFT;
  * rhombohedron e{10-14}. Calcite 2: scalenohedron v{21-34} (dog-tooth). Ids 0 to 2 never change (old exports). What a shape is (mineral,
  * material, faces, growth ratios) is the shape table SHAPES of crystalShape.ts, not a range of ids: nothing may test `kind >= 1`.
  */
-export const CrystalKind = { Quartz: 0, Calcite: 1, CalciteScalenohedron: 2 } as const;
+export const CrystalKind = { Quartz: 0, Calcite: 1, CalciteScalenohedron: 2, Celestine: 3 } as const;
 
 /**
  * crystals buffer: array of Crystal, 16 f32/u32 words (64 bytes) each, index 0 unused.

@@ -64,3 +64,12 @@ export function heatColour(tC: number): HeatColour {
  */
 export const CITRINE_SIGMA: [number, number, number] = [0.12, 0.7, 2.6];
 export const PRASIOLITE_SIGMA: [number, number, number] = [0.9, 0.12, 0.8];
+
+/**
+ * Share of the colour of a mineral with annealing colour centres that is left at `tC` degrees C: 1 up to `from`, 0 from `to`, smoothstep
+ * between (Optics.heatBleachC in minerals.ts; celestine bleaches at about 200 degrees C, Bernstein1979). 0 or less means untreated.
+ */
+export function bleachShare(range: readonly [number, number], tC: number): number {
+  if (!(tC > 0)) return 1;
+  return 1 - smooth(range[0], range[1], tC);
+}

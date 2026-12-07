@@ -560,3 +560,11 @@ Hashes (seed 1, n = 128): parana-amethyst aac311b0 -> cbf2dc6d, keokuk 34847eb2 
 ### Look round 4 (2026-12-07): colour tracks only
 
 Septarian fringe `fePpm` is now a ramp 15 to 90 ppm and the thunderegg Mn wall track is wider; both change only the timeline colour rows, not the grid. Hashes seed 1, n = 128 unchanged: parana aac311b0, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, thunderegg 41dc50e7, septarian ab45d1e1, septarian-check 44f1bd2d, keokuk 34847eb2.
+
+### Celestine preset (issue 48)
+
+New preset `celestine` (thin chalcedony lining, thin white quartz druse, then a long celestine stage: a few large pale blue spears), added as a mineral-table row, a shape row and material 11, with no new WGSL. Hand-tuned, not climbed. New targets (`agateCm` [0.1, 0.3], `quartzShare` [0.03, 0.15], `voidFraction` [0.3, 0.7], `voidShare` [0.55, 0.9], `stageShare.2` [0.08, 0.4]), all photo estimates from ref-14 and chosen around the first run, so they only say the preset sits inside its own estimates. Score per seed (`--eval --seeds 1,2,3,4`): 0 on all four.
+
+Look loop (`node hillclimb/look.mjs --preset celestine`, face view against ref-14 with the new mask): distance 0.229 (first render, dark teal slender spears) -> 0.209 (druse crust, squat cavity) -> 0.168 (lighter, bluer absorption).
+
+Hashes, seed 1, n = 128, existing presets unchanged: parana cbf2dc6d, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, thunderegg 41dc50e7, septarian ab45d1e1, septarian-check 44f1bd2d, keokuk de036bee. Celestine seed 1: 1f9aceac.

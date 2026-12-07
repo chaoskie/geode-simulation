@@ -79,7 +79,7 @@ const liveStats = (a: LiveApp) => {
 const chrome = !(q.get('auto') === '1' || q.has('test') || q.has('preset') || q.has('import'));
 type ViewName = 'exterior' | 'cut-face' | 'halves' | 'closeup';
 const PRESET_TO_TEST: Record<string, TestVariant> = { 'parana-amethyst': 'parana', 'moroccan-agate': 'morocco', parana: 'parana', morocco: 'morocco', septarian: 'septarian' };
-const lookFor = (id: string) => (id === 'moroccan-agate' || id === 'morocco' || id === 'enhydro-agate' ? 'morocco' : id === 'quartz-geode' ? 'quartz' : id === 'thunderegg' ? 'thunderegg' : id === 'septarian' || id === 'septarian-check' ? 'septarian' : id === 'keokuk' ? 'keokuk' : 'parana');
+const lookFor = (id: string) => (id === 'moroccan-agate' || id === 'morocco' || id === 'enhydro-agate' ? 'morocco' : id === 'quartz-geode' ? 'quartz' : id === 'thunderegg' ? 'thunderegg' : id === 'septarian' || id === 'septarian-check' ? 'septarian' : id === 'keokuk' ? 'keokuk' : id === 'celestine' ? 'celestine' : 'parana');
 const DEFAULT_PLANE: CutPlane = { normal: [1, 0, 0], offset: 0 };
 
 interface App {

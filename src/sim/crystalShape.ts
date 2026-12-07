@@ -60,7 +60,7 @@ export const CALCITE_C = 17.062;
 /** Support of the truncating e{10-14} faces of the scalenohedron relative to its v faces (numerical: 1.8 blunts the tip a little). */
 export const CALCITE_SCALENO_CAP = 1.8;
 /** Shape ids, equal to CrystalKind in layout.ts (crystals word 3). */
-export const SHAPE_QUARTZ = 0, SHAPE_CALCITE_RHOMB = 1, SHAPE_CALCITE_SCALENO = 2;
+export const SHAPE_QUARTZ = 0, SHAPE_CALCITE_RHOMB = 1, SHAPE_CALCITE_SCALENO = 2, SHAPE_CELESTINE = 3;
 
 function millerBravaisNormal(h: number, k: number, l: number): Vec3 {
   const g: Vec3 = [h / CALCITE_A, (h + 2 * k) / (Math.sqrt(3) * CALCITE_A), l / CALCITE_C];
@@ -93,6 +93,50 @@ export function calciteScalenoFaces(): Face[] {
   const e = orbit(millerBravaisNormal(1, 0, 4)).map((n) => ({ n, family: 1 as const }));
   return [...v, ...e];
 }
+
+// ---- celestine ----
+// Celestine SrSO4, Pnma, a = 8.359, b = 5.352, c = 6.866 angstrom (Handbook of Mineralogy, opened; docs/research/pressure-temperature.md section 7).
+// Local frame: the crystal axes (a, b, c) are the local (x, y, z), so the long axis is c = +Z, pointing away from the wall like the other shapes.
+// Normal of a plane (h k l): g = (h/a, k/b, l/c), normalised; the point group mmm gives every sign combination. In Pnma {210} is {021} in the
+// old Pbnm setting (the axes are permuted), so the indices below are only right with these axes.
+//   {210}  4 faces, zone axis c: the spear prism, normals 38.0 degrees from a, so the two faces (210) and (2-10) have normals 76.0 degrees apart.
+//   {101}  4 faces, tilted about b: normal 39.4 degrees from c.
+//   {011}  4 faces, tilted about a: normal 52.1 degrees from c.
+//   (00-1) one base face inside the wall (the crystal sits on its wall like quartz); {001} is not a termination here.
+// The Handbook lists {210} as a large form and {001}, {011}, {101} and {102}, {122} as terminations, and "elongated along [001]", but gives no
+// interfacial angles, so the angles above are computed from the cell, not read (tests/shapeTable.test.ts checks the computation).
+// Support slots: 0 prism and base, 1 {101}, 2 {011}. The termination supports are CELESTINE_RATIO times the prism one, which fixes the length
+// to width ratio (sim choice: a spear of about 3 to 4 widths, ref-14 shows blades and stubby pyramids).
+export const CELESTINE_A = 8.359, CELESTINE_B = 5.352, CELESTINE_C = 6.866;
+export const CELESTINE_RATIO: Vec3 = [1, 3.6, 2.9];
+
+/** Unit normal of the plane (h k l) of celestine in the Pnma cell, axes as the local frame (x = a, y = b, z = c). */
+export function celestineNormal(h: number, k: number, l: number): Vec3 {
+  const g: Vec3 = [h / CELESTINE_A, k / CELESTINE_B, l / CELESTINE_C];
+  const len = Math.hypot(...g);
+  return [g[0] / len, g[1] / len, g[2] / len];
+}
+
+/** Every sign combination of the nonzero components (point group mmm), duplicates removed, order stable. */
+function mmmOrbit(n0: Vec3): Vec3[] {
+  const out: Vec3[] = [];
+  for (const sx of [1, -1]) for (const sy of [1, -1]) for (const sz of [1, -1]) {
+    const v: Vec3 = [sx * n0[0], sy * n0[1], sz * n0[2]];
+    if (!out.some((o) => Math.hypot(o[0] - v[0], o[1] - v[1], o[2] - v[2]) < 1e-6)) out.push(v);
+  }
+  return out;
+}
+
+/** The faces of the celestine spear: {210} family 0, {101} family 1 (the two upper ones), {011} family 2 (the two upper ones), base family 0. 9 faces. */
+export function celestineFaces(): Face[] {
+  const prism = mmmOrbit(celestineNormal(2, 1, 0)).map((n) => ({ n, family: 0 as const }));
+  const r = mmmOrbit(celestineNormal(1, 0, 1)).filter((n) => n[2] > 0).map((n) => ({ n, family: 1 as const }));
+  const d = mmmOrbit(celestineNormal(0, 1, 1)).filter((n) => n[2] > 0).map((n) => ({ n, family: 2 as const }));
+  return [...prism, ...r, ...d, { n: [0, 0, -1] as Vec3, family: 0 as const }];
+}
+
+/** Angle in degrees between two plane normals. */
+export const angleDeg = (a: Vec3, b: Vec3) => (Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180) / Math.PI;
 
 /** The faces of any built-in crystal shape (CrystalKind) as family faces; the table below is what the kernels and the shader use. */
 export function crystalFaces(kind: number): Face[] {
@@ -139,6 +183,7 @@ export const SHAPES: readonly ShapeDef[] = [
   { id: SHAPE_QUARTZ, name: 'quartz', mineral: 'quartz', material: 'Quartz', faces: toShapeFaces(quartzFaces()), growth: null },
   { id: SHAPE_CALCITE_RHOMB, name: 'calcite rhombohedron', mineral: 'calcite', material: 'Calcite', faces: toShapeFaces(calciteRhombFaces()), growth: { ratio: [1, 1, 1], lengthen: true } },
   { id: SHAPE_CALCITE_SCALENO, name: 'calcite scalenohedron', mineral: 'calcite', material: 'Calcite', faces: toShapeFaces(calciteScalenoFaces()), growth: { ratio: [1, CALCITE_SCALENO_CAP, 1], lengthen: true } },
+  { id: SHAPE_CELESTINE, name: 'celestine spear', mineral: 'celestine', material: 'Celestine', faces: toShapeFaces(celestineFaces()), growth: { ratio: CELESTINE_RATIO, lengthen: false } },
 ];
 
 /** Checks a shape list: ids equal indices, 1 to MAX_SHAPE_FACES faces, unit normals, a known material, a crystal mineral of the table. Throws on the first problem. */

@@ -13,7 +13,7 @@ import { OrbitController, defaultOrbit, orbitBasis, orbitFromView, viewBasis, ty
 import { halvesTransform, norm, type CutPlane, type CutStyle, type Halves, type Mat3 } from './cut';
 import { DistanceField, fieldRebuildDue } from './distanceField';
 import { DEFAULT_FIBROUS, LOOKS, type Look } from './look';
-import { CITRINE_SIGMA, PRASIOLITE_SIGMA, heatColour } from './heat';
+import { CITRINE_SIGMA, PRASIOLITE_SIGMA, bleachShare, heatColour } from './heat';
 import { MINERALS, OPTICS_MODELS, type MineralDef } from '../sim/minerals';
 import type { ShapeDef } from '../sim/crystalShape';
 import { OPTICS_VEC4S, PRESENT_WGSL, UNIFORM_VEC4S, UNIFORM_VEC4S_BASE, sceneWgsl } from './sceneShader';
@@ -710,6 +710,8 @@ export class Renderer {
       let { ior, sigma, milk } = o;
       if (m.id === 'quartz') milk = L.crystalMilk;
       else if (m.id === 'calcite') { ior = L.calciteIor; sigma = L.calciteSigma; milk = L.calciteMilk; }
+      // heat dial: a mineral with annealing colour centres (celestine) loses its absorption (heat.ts bleachShare); 1 at heat 0, so nothing moves untreated
+      if (o.heatBleachC) { const k = bleachShare(o.heatBleachC, this.heatC); sigma = [sigma[0] * k, sigma[1] * k, sigma[2] * k]; }
       const b = UNIFORM_VEC4S_BASE + i * OPTICS_VEC4S;
       v4(b, ior, o.iorE ?? ior, milk, OPTICS_MODELS.indexOf(o.model));
       v4(b + 1, ...sigma, o.bleachC ?? 1);
