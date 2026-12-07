@@ -44,7 +44,7 @@
       { "metric": "interiorAgateShare", "range": [0.15, 0.5], "weight": 1, "source": "presets.md section 2 visual signature (a wide blue-grey interior); photo:ref-34 (estimated: blue-grey and cream interior about half the radius)", "photo": true },
       { "metric": "quartzShare", "range": [0.05, 0.3], "weight": 0.5, "source": "Powolny2024 (quartz-rich, drusy centre); presets.md section 2 (small druse or solid centre)" },
       { "metric": "fillFraction", "range": [0.95, 1.0], "weight": 1, "source": "DumanskaSlowik2013, Powolny2024 (agate fills the amygdale apart from a small druse)" },
-      { "metric": "voidShare", "range": [0.1, 0.4], "weight": 0.5, "source": "photo:ref-31, photo:ref-12 (estimated: an open cavity a fifth to a third of the radius; was 0 to 0.1 from presets.md section 2, small druse or solid centre, issue 28)", "photo": true }
+      { "metric": "voidShare", "range": [0.1, 0.5], "weight": 0.5, "source": "photo:ref-31, photo:ref-12 (estimated: an open cavity a fifth to a half of the radius, ref-12 shows about half along its long axis; upper bound 0.4 before the Moroccan look round; was 0 to 0.1 from presets.md section 2, small druse or solid centre, issue 28)", "photo": true }
     ],
     "quartz-geode": [
       { "metric": "agateCm", "range": [0.2, 0.5], "weight": 1, "source": "presets.md section 5 visual signature (chalcedony rind 2-5 mm, sim choice)" },

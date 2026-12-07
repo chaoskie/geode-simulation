@@ -182,6 +182,14 @@ Western Atlas, Asni and Agouim [Prsek2020, abstract]:
 | 4 | Interior | 0.3 | sim 60 | chalcedony grading to quartz | low Fe; Cu sulfides in centre [DumanskaSlowik2013] | boiling locally (Western Atlas) [Prsek2020] | blue-grey to white fibrous quartz + moganite; mosaic and feathery quartz; lattice-bladed quartz after barite/calcite (W Atlas) | wall-lining, then a drusy quartz centre [Powolny2024] |
 | 5 | Late | 0.1 | low | none | Mn2+ in calcite (CL) | n/a | calcite in voids and fissures [DumanskaSlowik2013; Powolny2024] | small rhombs, fissure fill |
 
+### Implementation (Moroccan look round)
+
+What `src/sim/presets/moroccan-agate.ts` takes beyond the table above (all sim choices unless a source is named; photos ref-31 and ref-12 are of uncertain locality, geometry and colour sequence only):
+- Hematite red packets are broad (pulse 40 kyr, duty 0.7, slow oscillator) rather than many fine lines; packets of 1 to 10 mm [DumanskaSlowik2013].
+- The interior chalcedony carries pale pink hematite pulses (Fe3+ throughout, [DumanskaSlowik2013]) and two dark bands for the carbonaceous matter that [Prsek2020] and [DumanskaSlowik2013] list (the dark channel of the timeline).
+- The quartz druse gets Al so it grades towards smoky (ref-12 shows a dark druse; hematite dusting of the quartz is not modelled).
+- The opal-CT band under the celadonite skin is darker (Mn 60 ppm), as the dark olive-grey band of ref-12.
+
 ### Visual signature
 
 - **Exterior:** grey-brown basalt skin, lens-shaped.
@@ -201,7 +209,7 @@ Western Atlas, Asni and Agouim [Prsek2020, abstract]:
 | host | Upper Triassic doleritic basalt (CAMP) | n/a | basalt | Powolny2024 |
 | host age | 200 ± 1 | Ma | 200 | Powolny2024 (citing CAMP dating) |
 | nodule size | 4-25 (Sidi Rahal); several cm (Bou Hamza) | cm | 10 | DumanskaSlowik2013; Powolny2024 |
-| shape | lens-shaped, monocentric | n/a | lens, aspect 1.6 (sim choice) | DumanskaSlowik2013 |
+| shape | lens-shaped, monocentric | n/a | lens, aspect 1.45, 5.5 x 3.8 cm (sim choice, ref-12) | DumanskaSlowik2013 |
 | formation T | < 120 general; about 74 (Bou Hamza) | °C | 75 | Powolny2024 |
 | outer rim | opal-CT pink / bluish chalcedony | n/a | opal-CT pink | DumanskaSlowik2013; Powolny2024 |
 | rim layer thickness | 0.1-1.0 | cm | 0.4 | DumanskaSlowik2013 |
