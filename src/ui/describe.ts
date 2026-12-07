@@ -5,6 +5,7 @@ import type { Preset } from '../sim/presets/types';
 import type { CutKind } from './model';
 import { formatLength, formatYears, percent, plural } from './format';
 import { pulseCount } from './tweaks';
+import { hostNote } from './presetInfo';
 
 export type MetricsLike = Pick<
   SimMetrics,
@@ -13,7 +14,7 @@ export type MetricsLike = Pick<
 >;
 
 export interface Zone {
-  id: 'host' | 'rim' | 'bands' | 'crystals' | 'calcite' | 'hollow' | 'time';
+  id: 'host' | 'rim' | 'bands' | 'crystals' | 'fringe' | 'calcite' | 'celestine' | 'hollow' | 'time';
   title: string;
   /** CSS colour of the small swatch next to the title. */
   swatch: string;
@@ -39,7 +40,7 @@ export function describeGeode(m: MetricsLike, preset: Preset, cut: CutKind, feSc
 
   zones.push({
     id: 'host', title: 'Host rock', swatch: '#4a4038',
-    text: 'The rough, dark shell around the edge is the rock the cavity opened in. It did not change. Everything inside grew on its inner wall.',
+    text: `The rock around the edge is where the cavity opened. It did not change. Everything inside grew on its inner wall.${hostNote(preset.id)}`,
   });
 
   const lining = share('Celadonite') + share('Chalcedony') + share('OpalCT');
@@ -62,9 +63,18 @@ export function describeGeode(m: MetricsLike, preset: Preset, cut: CutKind, feSc
     });
   }
 
+  if (share('FibrousCalcite') > MIN_SHARE) {
+    zones.push({
+      id: 'fringe', title: 'Fibrous calcite', swatch: '#b57a2e',
+      text: `Brown calcite grew first as fine fibres standing side by side on the walls, and fills ${percent(share('FibrousCalcite'), 0)} of the original hollow. The brown lining on the walls is made of it.`,
+    });
+  }
+
   if (m.crystalsNucleated > 0) {
     const kept = m.crystalsSurviving;
     const iron = quartzIronPpm(preset, feScale);
+    const kinds = [share('Quartz') > MIN_SHARE && 'quartz', share('Calcite') > MIN_SHARE && 'calcite', share('Celestine') > MIN_SHARE && 'celestine'].filter(Boolean) as string[];
+    const kindText = kinds.length ? ` They are ${kinds.join(' and ')}.` : '';
     const colour = preset.stages.some((s) => s.phases.includes('quartz'))
       ? iron > 20 ? ' Where iron was in the fluid, the quartz turns violet.' : ' There was little iron, so the quartz stays clear.'
       : '';
@@ -72,15 +82,23 @@ export function describeGeode(m: MetricsLike, preset: Preset, cut: CutKind, feSc
     zones.push({
       id: 'crystals', title: 'Crystals', swatch: '#8e5fc4',
       text: kept > 0
-        ? `${kept.toLocaleString('en-US')} ${kept === 1 ? 'crystal' : 'crystals'} survived out of ${m.crystalsNucleated.toLocaleString('en-US')} that started on the wall. Neighbours crowd each other out, and the ones pointing into the cavity win.${length}${colour}`
+        ? `${kept.toLocaleString('en-US')} ${kept === 1 ? 'crystal' : 'crystals'} survived out of ${m.crystalsNucleated.toLocaleString('en-US')} that started on the wall. Neighbours crowd each other out, and the ones pointing into the cavity win.${kindText}${length}${colour}`
         : `${m.crystalsNucleated.toLocaleString('en-US')} crystals started on the wall but none stands free: the lining closed over them.`,
     });
   }
 
   if (share('Calcite') > MIN_SHARE) {
+    const late = lining + share('Quartz') > MIN_SHARE ? ', once the silica was over' : '';
     zones.push({
       id: 'calcite', title: 'Calcite', swatch: '#e7dfc9',
-      text: `A late coat of calcite (${percent(share('Calcite'), 0)} of the hollow) grew last, from cool fluid, once the silica phases were over.`,
+      text: `Calcite grew last as separate crystals, from cool fluid${late}. Together they fill ${percent(share('Calcite'), 0)} of the original hollow.`,
+    });
+  }
+
+  if (share('Celestine') > MIN_SHARE) {
+    zones.push({
+      id: 'celestine', title: 'Celestine', swatch: '#5f9bbd',
+      text: `The pale blue spears are celestine, strontium sulfate. They are large, separate crystals that grew last, pointing into the open hollow, and fill ${percent(share('Celestine'), 0)} of the original hollow.`,
     });
   }
 

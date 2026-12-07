@@ -59,6 +59,40 @@ describe('describeGeode', () => {
   });
 });
 
+describe('describeGeode for the carbonate and sulfate presets', () => {
+  const none: MetricsLike = { ...base, volumesCm3: {}, crystalsNucleated: 0, crystalsSurviving: 0, rimThicknessCm: 0 };
+  it('names fibrous calcite and late calcite crystals without calling them a coat', () => {
+    const d = describeGeode({ ...none, volumesCm3: { FibrousCalcite: 20, Calcite: 24 }, crystalsNucleated: 100, crystalsSurviving: 40 }, PRESETS.septarian, 'saw');
+    const text = Object.fromEntries(d.zones.map((z) => [z.id, z.text]));
+    expect(text.fringe).toContain('fibres');
+    expect(text.fringe).toContain('20%');
+    expect(text.calcite).toContain('separate crystals');
+    expect(text.calcite).not.toContain('silica');
+    expect(text.calcite).not.toContain('coat');
+    expect(text.crystals).toContain('They are calcite.');
+    expect(text.host).toContain('Cracks split');
+  });
+  it('says calcite came after the silica when there is silica', () => {
+    const d = describeGeode(base, PRESETS['parana-amethyst'], 'saw');
+    const text = d.zones.find((z) => z.id === 'calcite')!.text;
+    expect(text).toContain('once the silica was over');
+    expect(text).not.toContain('coat');
+  });
+  it('describes celestine spears and the quartz beside them', () => {
+    const d = describeGeode({ ...base, volumesCm3: { Chalcedony: 7, Quartz: 20, Celestine: 26 } }, PRESETS.celestine, 'saw');
+    const text = Object.fromEntries(d.zones.map((z) => [z.id, z.text]));
+    expect(text.celestine).toContain('spears');
+    expect(text.celestine).toContain('26%');
+    expect(text.crystals).toContain('They are quartz and celestine.');
+  });
+  it('gives the star and the knobbly outline in the host zone, and nothing for other presets', () => {
+    const host = (id: string) => describeGeode(base, PRESETS[id], 'saw').zones[0].text;
+    expect(host('thunderegg')).toContain('star');
+    expect(host('keokuk')).toContain('knobbly');
+    expect(host('quartz-geode')).not.toContain('star');
+  });
+});
+
 describe('formatting', () => {
   it('formats years, rates and lengths in words', () => {
     expect(formatYears(1_350_000)).toBe('1.35 million years');
