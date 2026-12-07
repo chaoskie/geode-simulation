@@ -1,7 +1,7 @@
 import { initGpu, type Gpu } from './gpu';
 import { Renderer } from './render/renderer';
 import { applyHalf, halvesTransform, type CutPlane, type CutStyle, type V3 } from './render/cut';
-import { LOOKS } from './render/look';
+import { LOOKS, SEPTARIAN_LOOK } from './render/look';
 import { generateTestVolume, uploadTestVolume, type TestVariant } from './render/testVolume';
 import { CRYSTAL_BYTES, TIMELINE_SAMPLES, type SimGpuState } from './sim/layout';
 import { orbitBasis } from './render/camera';
@@ -72,7 +72,7 @@ const q = new URLSearchParams(location.search);
 /** The interface shows unless a capture or automation mode asked for a clean canvas. */
 const chrome = !(q.get('auto') === '1' || q.has('test') || q.has('preset') || q.has('import'));
 type ViewName = 'exterior' | 'cut-face' | 'halves' | 'closeup';
-const PRESET_TO_TEST: Record<string, TestVariant> = { 'parana-amethyst': 'parana', 'moroccan-agate': 'morocco', parana: 'parana', morocco: 'morocco' };
+const PRESET_TO_TEST: Record<string, TestVariant> = { 'parana-amethyst': 'parana', 'moroccan-agate': 'morocco', parana: 'parana', morocco: 'morocco', septarian: 'septarian' };
 const lookFor = (id: string) => (id === 'moroccan-agate' || id === 'morocco' || id === 'enhydro-agate' ? 'morocco' : id === 'quartz-geode' ? 'quartz' : id === 'thunderegg' ? 'thunderegg' : 'parana');
 const DEFAULT_PLANE: CutPlane = { normal: [1, 0, 0], offset: 0 };
 
@@ -109,7 +109,7 @@ async function boot() {
     const vol = generateTestVolume({ variant, seed, water });
     app.variant = variant;
     app.state = uploadTestVolume(gpu.device, vol, ++app.version);
-    renderer.setLook(LOOKS[variant]);
+    renderer.setLook(variant === 'septarian' ? SEPTARIAN_LOOK : LOOKS[variant]);
     renderer.setState(app.state);
     return vol;
   };
@@ -122,7 +122,7 @@ async function boot() {
     const sim = await Simulation.create(gpu.device, preset, seed, overrides);
     app.sim = sim; app.variant = id;
     app.state = sim.state;
-    renderer.setLook(LOOKS[lookFor(id)]);
+    renderer.setLook(id.startsWith('septarian') ? SEPTARIAN_LOOK : LOOKS[lookFor(id)]);
     renderer.setState(app.state);
     return sim;
   };
@@ -212,7 +212,8 @@ async function boot() {
     const { manifest, arrays } = await fetchExport(`/hillclimb/runs/export/${importQ.replace(/[^\w.-]/g, '')}`);
     importState(manifest, arrays);
   } else if (presetQ) {
-    if (!presetIds().includes(presetQ)) { fatal(`Unknown preset "${presetQ}". Known: ${presetIds().join(', ')}`); return; }
+    const hidden = (() => { try { getPreset(presetQ); return true; } catch { return false; } })(); // hidden presets (septarian-check) load by id too
+    if (!presetIds().includes(presetQ) && !hidden) { fatal(`Unknown preset "${presetQ}". Known: ${presetIds().join(', ')}`); return; }
     const sim = await loadSim(presetQ, seed);
     if (q.get('live') === '1') {
       const perFrame = Math.max(1, Math.ceil(sim.totalSteps / 600));

@@ -55,7 +55,26 @@ export interface Look {
   background: RGB;
   /** Exterior bump and knob strength, 0 .. 1. */
   exteriorRough: number;
+  /** Fibrous calcite colours and fibre texture; DEFAULT_FIBROUS when absent. */
+  fibrous?: FibrousLook;
 }
+
+/**
+ * Fibrous calcite (material FibrousCalcite, the brown septa of a septarian nodule, docs/research/presets.md section 8). Optional on
+ * a Look: a look without it uses DEFAULT_FIBROUS. Colours are linear RGB estimates read from ref-38: honey where the fluid carried
+ * little iron, dark brown where it carried much; the timeline Fe at the born time sets the mix.
+ */
+export interface FibrousLook {
+  /** Colour of the iron poor fibrous calcite (honey). */
+  pale: RGB;
+  /** Colour where the fluid carried much iron (brown). */
+  brown: RGB;
+  /** Contrast of the fibre streaks, 0 (none) .. 1. */
+  fibreContrast: number;
+  /** Fibre noise frequency across the fibres, per cm. */
+  fibreFreq: number;
+}
+export const DEFAULT_FIBROUS: FibrousLook = { pale: [0.62, 0.36, 0.06], brown: [0.26, 0.09, 0.015], fibreContrast: 0.6, fibreFreq: 24 };
 
 export const LOOKS: Record<string, Look> = {
   parana: {
@@ -166,3 +185,6 @@ export const LOOKS: Record<string, Look> = {
     exteriorRough: 0.9,
   },
 };
+
+/** Look of the septarian test volume (testVolume.ts): the morocco look with a dark grey mudstone host (ref-38). */
+export const SEPTARIAN_LOOK: Look = { ...LOOKS.morocco, host: [0.07, 0.065, 0.06] };

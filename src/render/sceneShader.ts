@@ -3,7 +3,7 @@
 import { crystalShapeWgsl } from '../sim/crystalShape';
 import { materialWgsl } from '../sim/materials';
 
-export const UNIFORM_VEC4S = 36;
+export const UNIFORM_VEC4S = 38;
 
 export function sceneWgsl(): string {
   return /* wgsl */ `
@@ -31,6 +31,8 @@ struct Uniforms {
   tilt0: vec4f, tilt1: vec4f, tilt2: vec4f,   // rows of the world to model rotation of a tilted geode (identity when upright)
   heat0: vec4f,   // heat treatment (src/render/heat.ts): amethyst left, smoky left, citrine, prasiolite
   heat1: vec4f, heat2: vec4f,   // citrine and prasiolite absorption per cm per unit of amethyst absorption (rgb)
+  fib0: vec4f,    // fibrous calcite: pale (iron poor) colour (rgb), fibre contrast
+  fib1: vec4f,    // fibrous calcite: brown (iron rich) colour (rgb), fibre frequency across the fibres per cm
 }
 @group(0) @binding(0) var<uniform> U: Uniforms;
 @group(0) @binding(1) var<storage, read> cells: array<u32>;
@@ -59,6 +61,7 @@ var<private> gRt2: vec3f;
 var<private> gSide: f32;       // +1 half A, -1 half B, 0 whole geode
 var<private> gWater: bool;
 var<private> gKeyCav: f32;   // 1 inside the cavity (diffuse key swings toward the viewing axis), 0 on the rind and the cut face
+var<private> gFib: f32 = 1.0;   // fibre texture factor of the fibrous calcite at the shaded point (agateMedium multiplies the albedo by it)
 var<private> gBornBlur: f32;    // born-time half width the agate bands are averaged over (anti-aliasing of fine bands)
 
 // the tilt of the whole geode (Renderer.setTilt) sits outside the book opening: world = tilt * (half frame)
@@ -254,11 +257,24 @@ fn timelineFiltered(born: f32) -> TL {
   return r;
 }
 
+fn isBandMed(m: u32) -> bool { return isBanded(m) || m == M_FIBROUSCALCITE; }
 struct Med { alb: vec3f, ss: f32, sa: vec3f }   // albedo, scattering per cm, absorption per cm
 fn agateMedium(born: f32, mat: u32) -> Med {
   let tl = timelineFiltered(born);
-  let milky = smoothstep(U.misc.x, U.misc.y, tl.a.y);
   var m: Med;
+  if (mat == M_FIBROUSCALCITE) {
+    // translucent brown fibrous calcite (septarian septa): the colour goes from pale honey to brown with the iron of the fluid at the
+    // born time (row 0 Fe, ppm), the pigment and the Mn channel darken it (organic inclusions), the fibre texture gFib modulates it
+    let feS = smoothstep(6.0, 75.0, tl.a.z);
+    var fa = mix(U.fib0.rgb, U.fib1.rgb, feS);
+    fa = mix(fa, fa * vec3f(0.75, 0.5, 0.35), 0.6 * clamp(tl.b.z, 0.0, 1.0));
+    let dk = clamp(tl.a.w / 50.0, 0.0, 1.0);
+    m.alb = fa * (1.0 - 0.7 * dk) * gFib;
+    m.ss = 7.0 + 9.0 * feS + dk * 8.0;
+    m.sa = vec3f(0.35, 0.9, 2.4) * (0.25 + feS) + dk * vec3f(4.0);
+    return m;
+  }
+  let milky = smoothstep(U.misc.x, U.misc.y, tl.a.y);
   var alb = mix(U.bandClear.rgb, U.bandMilky.rgb, milky);
   let pig = tl.b.z;
   // iron pigment colour follows the redox state of the fluid: reduced olive, intermediate yellow-brown, oxidised red
@@ -722,7 +738,20 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal0: u32, h
   let b2 = gatherMat(p + t2 * e).born - gatherMat(p - t2 * e).born;
   let footprint = h_t * 2.0 * U.proj.y / U.proj.w;
   let bornPerCell = max(abs(b1), abs(b2)) / (2.0 * e);
-  gBornBlur = select(0.0, 0.5 * footprint * bornPerCell, isBanded(sm.mat));
+  gBornBlur = select(0.0, 0.5 * footprint * bornPerCell, isBandMed(sm.mat));
+  // fibrous calcite: the fibres stand normal to the crack wall, which is the direction born time rises (the filling grows from the
+  // wall inward), so the gradient of born in the cut plane (b1, b2 above) is the fibre direction; a noise stretched along it gives
+  // the streaks (a continuous frame: where the gradient vanishes, at the median line of a septum, the streaks fade)
+  gFib = 1.0;
+  if (sm.mat == M_FIBROUSCALCITE) {
+    let gb = t1 * b1 + t2 * b2;
+    let gl = length(gb);
+    let fd = select(t1, gb / max(gl, 1e-6), gl > 1e-6);
+    let fp = cross(n, fd);
+    let q = vec3f(dot(p, fp), dot(p, fd) * 0.07, dot(p, n)) * (U.grid.y * U.fib1.w);
+    let fn1 = 0.6 * vnoise(q) + 0.4 * vnoise(q * vec3f(2.7, 2.7, 1.0) + 5.3);
+    gFib = 1.0 + U.fib0.w * (fn1 - 0.5) * 2.0 * smoothstep(0.0, 0.004, gl / U.grid.z);
+  }
   let dirIn = refract(rd, n, 1.0 / 1.53);
   let din = select(normalize(dirIn), -n, dot(dirIn, dirIn) < 0.1);
   if (isLayer(sm.mat) || isCrystalMat(sm.mat)) {
@@ -739,7 +768,7 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal0: u32, h
       let q = p + din * (f32(i) + 0.5) * dtCells;
       let m = gatherMatSmooth(q, false);
       var rInf: vec3f; var ss: f32;
-      if (isBanded(m.mat)) {
+      if (isBandMed(m.mat)) {
         let med = agateMedium(m.born, m.mat);
         rInf = med.alb; ss = med.ss;
       } else if (m.mat == M_CELADONITE) {
@@ -791,7 +820,7 @@ fn calciteUnder(p0: vec3f, d0: vec3f) -> vec3f {
     let m = cv & 255u;
     if (m == M_CALCITE) { continue; }
     if (m == M_QUARTZ) { under = exp(-crystalSigmaFlat(cv >> 8u) * 0.8) * 0.6; }
-    else if (isBanded(m)) { under = agateMedium(bornBuf[cellIdx(vec3i(floor(q + U.grid.x * 0.5)))], m).alb; }
+    else if (isBandMed(m)) { under = agateMedium(bornBuf[cellIdx(vec3i(floor(q + U.grid.x * 0.5)))], m).alb; }
     else if (m == M_CELADONITE) { under = U.cela.rgb; }
     else if (m == M_HOST) { under = U.host.rgb; }
     else { under = vec3f(0.12); }
@@ -809,6 +838,14 @@ fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
   if (isBanded(sm.mat)) {
     let med = agateMedium(sm.born, sm.mat);
     alb = mix(med.alb, vec3f(0.85), 0.35 + 0.4 * smoothstep(0.0, 10.0, med.ss));
+  } else if (sm.mat == M_FIBROUSCALCITE) {
+    // a septum wall seen from an open cavity: the fibres end on the surface (they stand normal to it), so the texture is a fine
+    // grain of fibre ends; translucent brown calcite takes light in and glows warm, and the fibre ends give a silky sheen
+    gFib = 1.0 + U.fib0.w * (vnoise(p * (U.grid.y * U.fib1.w * 1.6)) - 0.5) * 2.0;
+    let med = agateMedium(sm.born, sm.mat);
+    alb = mix(med.alb, vec3f(0.7, 0.45, 0.2), 0.15);
+    rough = 0.15;
+    f0 = 0.05;
   } else if (sm.mat == M_QUARTZ) {
     // a quartz cell that belongs to no crystal has no iron record: neutral colourless to milky quartz, never a part-violet cell
     alb = select(mix(vec3f(0.75), exp(-crystalSigmaFlat(sm.crystal) * 0.8), 0.8), vec3f(0.8, 0.79, 0.78), sm.crystal == 0u);
