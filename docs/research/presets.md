@@ -616,6 +616,24 @@ Utah (Orderville area):
 - The nodules are said to come from the Tropic Shale (Cenomanian-Turonian, about 95-92 Ma) [UGS, snippets].
 - Dealers call the brown layer aragonite and the yellow layer calcite. In the peer-reviewed British and NZ studies the brown layer is fibrous **calcite**. Aragonite for Utah is **not verified**.
 
+### Crack mechanism and depth (issue 56)
+
+Question from issue 51: can depth and fluid pressure crack the rock, and only in some settings?
+
+- Overpressure cracking at shallow burial is supported, but it depends on setting and burial rate, not on depth alone. Astin names high pore-fluid pressure plus low horizontal stress, "most likely during rapid burial", with London Clay and Kimmeridge Clay concretions fractured under as little as 50 m [Astin1986, abstract].
+- The overpressure can be local to the concretion: early cement lowers its permeability, so burial raises the pore pressure inside it. The cracks are tensile and grow sub-critically [Hounslow1997, abstract via snippet].
+- In the Skye concretions the rupture is syneresis during early cementation. Hydraulic fracturing came later as a separate event [Hendry2006, abstract via snippet]. Earthquake shaking is the third candidate [Pratt2001, secondary].
+- General criterion: a tensile crack opens when Pf > σ3 + T [Secor1965, abstract via snippet]. Raising the pore pressure also raises the least horizontal stress, by about 0.7 per unit [EngelderFischer1994, abstract], which partly offsets the effect.
+- Most shallow overpressure comes from disequilibrium compaction of rapidly buried, low-permeability mud. Mudstones are more overpressured than sandstones. Volume-change sources (clay dehydration, heating, hydrocarbon generation) need a near-perfect seal, and hydrocarbon generation is unproven [OsborneSwarbrick1997, abstract].
+- Hydrofractures in low-permeability sediment normally heal unless cement preserves them [Cosgrove2001, secondary]. Sand injectites form within a few metres of the surface, mostly triggered by earthquakes [JollyLonergan2002, secondary].
+
+Numbers:
+- Depth: as little as 50 m [Astin1986]. No upper bound verified.
+- Vertical stress at 50 m is about 1 MPa (arithmetic). Hydrostatic Pf/σv is about 0.4 to 0.45, lithostatic 1. With σ3 = K0 σv and K0 about 0.5 to 0.8 for muds, the criterion needs Pf/σv of roughly 0.5 to 0.9 plus T/σv (derivation, unverified).
+- Tensile strength: Opalinus Clay 1.1 MPa normal to bedding, soft mudstone analogues 0.16 to 1.2 MPa (search summaries, unverified). No value found for carbonate concretions.
+
+Conclusion: depth alone does not crack rock in any source. Overpressure cracking needs rapid burial of clay-rich, low-permeability mud, or a sealed concretion inside compacting mud. Gas, CO2 and hydrothermal overpressure at shallow depth are not supported by what was verified. The default stays: depth is a fluid input only. A later opt-in trigger is possible for the septarian (crack when Pf/σv passes about 0.7 to 0.9, with rapid-burial and low-permeability flags, tied to cementation timing), but it needs full-text numbers first (Pratt 2001, Hounslow 1997, a tensile strength for concretion carbonate).
+
 ### Staged timeline
 
 | # | Stage | Rel. duration (sim choice) | T (°C) | Supply | Chemistry, redox | Phases | Habit, colour |
@@ -671,7 +689,7 @@ Utah (Orderville area):
 | parana-amethyst | strong (two full or near-full papers plus several abstracts) | amethyst crystal size; the cavity-opening model is disputed |
 | moroccan-agate | good (two full texts, one abstract) | no fluid-inclusion temperatures; band widths |
 | laguna-coyamito | good mineralogy (one full study) | no temperatures, band widths or hollow fraction |
-| septarian | good (several abstracts with numbers) | crack mechanism disputed; Utah aragonite unverified |
+| septarian | good (several abstracts with numbers) | crack mechanism disputed; Utah aragonite unverified; overpressure cracking only conditional (issue 56) |
 | thunderegg | medium (old full-text survey plus abstracts) | infill temperatures for Oregon; shell thickness; colours |
 | keokuk | medium | no geode-specific temperature or salinity; analogues only |
 | enhydro | thin on origin; strong on the physics of the bubble | no study of enhydro trapping; the Butler work is an abstract only |
@@ -683,17 +701,19 @@ Access level in brackets: **full** = full text read; **abstract** = abstract rea
 
 - [Anenburg2014] Anenburg M., Bialik O.M., Vapnik Y., Chapman H.J., Antler G., Katzir Y., Bickle M.J. (2014) The origin of celestine-quartz-calcite geodes associated with a basaltic dyke, Makhtesh Ramon, Israel. *Geological Magazine* 151(5), 798-815. doi:10.1017/S0016756813000800 [abstract]
 - [ArduinRode2025] Arduin-Rode F., Sosa G., van den Kerkhof A., Krüger Y., Bajnai D., Pack A., Di Rocco T., Oyhantçabal P., Wemmer K., Herwartz D., Klipsch S., Wiegand B., Siegesmund S., Hueck M. (2025, online 2024) World-class amethyst-agate geodes from Los Catalanes, Northern Uruguay: genetic implications from fluid inclusions and stable isotopes. *Mineralium Deposita* 60, 697-721. doi:10.1007/s00126-024-01310-2 [full, open access CC BY]
-- [Astin1986] Astin T.R. (1986) Septarian crack formation in carbonate concretions from shales and mudstones. *Clay Minerals* 21(4), 617-631. doi:10.1180/claymin.1986.021.4.12 [snippet]
+- [Astin1986] Astin T.R. (1986) Septarian crack formation in carbonate concretions from shales and mudstones. *Clay Minerals* 21(4), 617-631. doi:10.1180/claymin.1986.021.4.12 [abstract, Cambridge page]
 - [AustMuseum] Australian Museum, Celestine factsheet (australian.museum; exact URL not recorded). [full page, read by a helper]
 - [Bernstein1979] Bernstein L.R. (1979) Coloring mechanisms in celestite. *American Mineralogist* 64, 160-168. [abstract via snippets; the publisher page was refused]
 - [Boles1985] Boles J.R., Landis C.A., Dale P. (1985) The Moeraki Boulders: anatomy of some septarian concretions. *Journal of Sedimentary Petrology* 55(3), 398-406. doi:10.1306/212F86E3-2B24-11D7-8648000102C1865D [snippet]
 - [Breitkreuz2013] Breitkreuz C. (2013) Spherulites and lithophysae: 200 years of investigation on high-temperature crystallization domains in silica-rich volcanic rocks. *Bulletin of Volcanology* 75, 705. doi:10.1007/s00445-013-0705-6 [snippet]
 - [Butler2014] Butler E., Carmichael A., Callaghan J., Dickson L., Calabrese J. (2014) An inquiry into microorganisms contained in enhydro agate water: a geochemical and geomicrobiological study. GSA Northeastern Section 49th Annual Meeting, Paper 22-1 (poster). https://gsa.confex.com/gsa/2014NE/webprogram/Paper236092.html [abstract only; conference abstract, not peer reviewed]
 - [Chowns1974] Chowns T.M., Elkins J.E. (1974) The origin of quartz geodes and cauliflower cherts through the silicification of anhydrite nodules. *Journal of Sedimentary Petrology* 44(3), 885-903. doi:10.1306/212F6BD1-2B24-11D7-8648000102C1865D [abstract fragments via snippet and Warren2016]
+- [Cosgrove2001] Cosgrove J.W. (2001) Hydraulic fracturing during the formation and deformation of a basin: a factor in the dewatering of low-permeability sediments. *AAPG Bulletin* 85, 737-748. [secondary summary]
 - [Cross2019] Cross B.L. (2019) The agates and geodes of northern Chihuahua and southern New Mexico. 40th New Mexico Mineral Symposium, 22-24. https://geoinfo.nmt.edu/museum/nmms/abstracts/2019/2019-NMMS_p22.pdf [full; semi-popular]
 - [Dias2021] Dias C.H., Chaves M.L.S.C., Figueiredo e Silva R.C., Gomes S.D. (2021) Fluid inclusions in amethyst quartz of different geological environments from Brazil. *Mineralogical Magazine* 85(3), 332-347. doi:10.1180/mgm.2021.38 [abstract]
 - [Duarte2009] Duarte L.C., Hartmann L.A., Vasconcellos M.A.Z., Medeiros J.T.N., Theye T. (2009) Epigenetic formation of amethyst-bearing geodes from Los Catalanes gemological district, Artigas, Uruguay, southern Paraná Magmatic Province. *Journal of Volcanology and Geothermal Research* 184(3-4), 427-436. doi:10.1016/j.jvolgeores.2009.05.019 [snippet; ScienceDirect returned 403]
 - [DumanskaSlowik2013] Dumańska-Słowik M., Natkaniec-Nowak L., Wesełucha-Birczyńska A., Gaweł A., Lankosz M., Wróbel P. (2013) Agates from Sidi Rahal, in the Atlas Mountains of Morocco: gemological characteristics and proposed origin. *Gems & Gemology* 49(3), 148-159. doi:10.5741/GEMS.49.3.148 [abstract plus the publisher's article page]
+- [EngelderFischer1994] Engelder T., Fischer M.P. (1994) Influence of poroelastic behavior on the magnitude of minimum horizontal stress, Sh, in overpressured parts of sedimentary basins. *Geology* 22, 949-952. [abstract]
 - [Enhydro-WP] Wikipedia, Enhydro agate. https://en.wikipedia.org/wiki/Enhydro_agate [pointer only]
 - [Gilg2003] Gilg H.A. et al. (2003) Genesis of amethyst geodes in basaltic rocks of the Serra Geral Formation (Ametista do Sul, Brazil). *Mineralium Deposita* 38, 1009-1025. doi:10.1007/s00126-002-0310-7 [as in `formation.md`]
 - [Gilg2014] Gilg H.A., Krüger Y., Taubald H., van den Kerkhof A.M., Frenz M., Morteani G. (2014) Mineralisation of amethyst-bearing geodes in Ametista do Sul (Brazil) from low-temperature sedimentary brines: evidence from monophase liquid inclusions and stable isotopes. *Mineralium Deposita* 49(7), 861-877. doi:10.1007/s00126-014-0522-7 [abstract and text fragments via snippets; the open BORIS copy, https://boris-portal.unibe.ch/bitstreams/a51173ff-9545-4ced-a523-337e2d28a29f/download, was behind a bot challenge and was not opened]
@@ -703,8 +723,10 @@ Access level in brackets: **full** = full text read; **abstract** = abstract rea
 - [Hartmann2012] Hartmann L.A., Medeiros J.T.N., Petruzzellis L.T. (2012) Numerical simulations of amethyst geode cavity formation by ballooning of altered Paraná volcanic rocks, South America. *Geofluids* 12(2), 133-141. doi:10.1111/j.1468-8123.2011.00346.x [abstract via OpenAlex]
 - [Hayes1964] Hayes J.B. (1964) Geodes and concretions from the Mississippian Warsaw Formation, Keokuk region, Iowa, Illinois, Missouri. *Journal of Sedimentary Petrology* 34(1), 123-133. [truncated abstract via snippet]
 - [Hendry2006] Hendry J.P., Pearson M.J., Trewin N.H., Fallick A.E. (2006) Jurassic septarian concretions from NW Scotland record interdependent bacterial, physical and chemical processes of marine mudrock diagenesis. *Sedimentology* 53(3), 537-565. doi:10.1111/j.1365-3091.2006.00779.x [abstract]
+- [Hounslow1997] Hounslow M.W. (1997) Significance of localized pore pressures to the genesis of septarian concretions. *Sedimentology* 44(6), 1133-1147. doi:10.1046/j.1365-3091.1997.d01-64.x [abstract via snippet; publisher page refused]
 - [IGS-EM3] Iowa Geological Survey (1995) Geode: Iowa's State Rock. Educational Materials EM-3. [full]
 - [ISGS-Geobit3] Reinertsen D.L., Beaty D.S., Goodwin J.H. (2004) Geodes: small treasure vaults in Illinois. Illinois State Geological Survey, Geobit 3. https://library.isgs.illinois.edu/Pubs/pdfs/geobits/geobit3.pdf [full]
+- [JollyLonergan2002] Jolly R.J.H., Lonergan L. (2002) Mechanisms and controls on the formation of sand intrusions. *Journal of the Geological Society* 159, 605-617. doi:10.1144/0016-764902-025 [secondary summary]
 - [London2020] London D., Hunt L.E., Duval C.L. (2020) Temperatures and duration of crystallization within gem-bearing cavities of granitic pegmatites. *Lithos* 360-361, 105417. doi:10.1016/j.lithos.2020.105417 [snippet]
 - [Loyd2014] Loyd S.J., Dickson J.A.D., Boles J.R., Tripati A.K. (2014) Clumped-isotope constraints on cement paragenesis in septarian concretions. *Journal of Sedimentary Research* 84(12), 1170-1184. doi:10.2110/jsr.2014.91 [snippet]
 - [Mahaffey2022] Mahaffey N., Finkelman R.B. (2022) The extraordinary variety and complexity of minerals in a single Keokuk geode from the Lower Warsaw Formation, Hamilton, Illinois, USA. *Minerals* 12(7), 914. doi:10.3390/min12070914 [abstract]
@@ -716,11 +738,13 @@ Access level in brackets: **full** = full text read; **abstract** = abstract rea
 - [NIST-WebBook] Lemmon E.W., McLinden M.O., Friend D.G., Thermophysical Properties of Fluid Systems, NIST Chemistry WebBook, SRD 69 (water, isothermal data at 20-150 °C, queried December 2026). https://webbook.nist.gov/chemistry/fluid/ [data read directly]
 - [OreBin1965] Oregon DOGAMI (1965) Thunderegg: Oregon's state rock. *The ORE BIN* 27(10), 189-194. https://pubs.oregon.gov/dogami/og/OBv27n10.pdf [full]
 - [OreBin1970] Walker G.W. (1970) Cenozoic ash-flow tuffs of Oregon. *The ORE BIN* 32(6), 97-115. https://pubs.oregon.gov/dogami/og/OBv32n06.pdf [full, relevant section]
+- [OsborneSwarbrick1997] Osborne M.J., Swarbrick R.E. (1997) Mechanisms for generating overpressure in sedimentary basins: a reevaluation. *AAPG Bulletin* 81(6), 1023-1041. doi:10.1306/8626D379-173B-11D7-8645000102C1865D [abstract via OSTI]
 - [Paxton2021] Paxton R., Dennis P., Marca A., Hendry J., Hudson J.D., Andrews J. (2021) Taking the heat out of British Jurassic septarian concretions. *The Depositional Record* 7, 333-343. doi:10.1002/dep2.139 [abstract]
 - [Powolny2024] Powolny T., Dumańska-Słowik M., Szczerbowska-Boruchowska M., Woszczyna M. (2024) Water and moganite participation in agates from Bou Hamza (Morocco). *Scientific Reports* 14, 22473. doi:10.1038/s41598-024-73136-x [full, via Europe PMC open-access text]
 - [Pratt2001] Pratt B.R. (2001) Septarian concretions: internal cracking caused by synsedimentary earthquakes. *Sedimentology* 48(1), 189-213. doi:10.1046/j.1365-3091.2001.00366.x [abstract via snippets]
 - [Prsek2020] Pršek J., Dumańska-Słowik M., Powolny T., Natkaniec-Nowak L., Toboła T., Zych D., Skrepnicka D. (2020) Agates from Western Atlas (Morocco): constraints from mineralogical and microtextural characteristics. *Minerals* 10(2), 198. doi:10.3390/min10020198 [abstract via OpenAlex; MDPI returned 403]
 - [Raiswell2000] Raiswell R., Fisher Q.J. (2000) Mudrock-hosted carbonate concretions: a review of growth mechanisms and their influence on chemical and isotopic composition. *Journal of the Geological Society* 157, 239-251. doi:10.1144/jgs.157.1.239 [snippet]
+- [Secor1965] Secor D.T. (1965) Role of fluid pressure in jointing. *American Journal of Science* 263(8), 633-646. doi:10.2475/ajs.263.8.633 [abstract via snippet]
 - [Simmons2005] Simmons S.F., White N.C., John D.A. (2005) Geological characteristics of epithermal precious and base metal deposits. *Economic Geology 100th Anniversary Volume*, 485-522. doi:10.5382/AV100.16 [snippet]
 - [Staples1965] Staples L.W. (1965) Origin and history of the thunder egg. *The ORE BIN* 27(10), 195-204 (same PDF as OreBin1965). [full; it quotes Ross 1941, Peck 1964 and Brown 1957, which were not opened]
 - [Thyne1989] Thyne G.D., Boles J.R. (1989) Isotopic evidence for origin of the Moeraki septarian concretions, New Zealand. *Journal of Sedimentary Petrology* 59(2), 272-279. doi:10.1306/212F8F6C-2B24-11D7-8648000102C1865D [metadata only; numbers via a secondary page, uncertain]
