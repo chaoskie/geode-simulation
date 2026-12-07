@@ -465,3 +465,68 @@ Seed 1, current metric (masks, palette and local terms). Details of the source c
 Steps (weighted moroccan distance): larger lens and wall noise 0.3021; broad pulse packets and a dark smoky druse 0.2969; fewer oscillator lines, interior pink and dark bands 0.2922; shorter stages 0.2905; warmer orange-brown host and exterior (look knob) 0.2785; final durations (science back in range) 0.2783. Most of the gain is in `lum`, `color` and `band` (ref-31 lum 0.33 -> 0.26, color 0.37 -> 0.26). Enhydro does not get worse: only its host is warmer, its render is otherwise identical (preset and hash unchanged).
 
 By eye the face is closer to ref-31 in the lining thickness, the red packets and the dark band under the green skin, and still far in the photo's translucent black, white and red bands, the dark cavity and the pitted crust. Renders: `hillclimb/runs/look/base/` (before) and `hillclimb/runs/look/e9/` (after).
+
+## Look round 5 (2026-12-07)
+
+Seed 1, current metric (masks, palette and local terms). Look knobs only (`src/render/look.ts`), no preset, shader or optics-table change. Baseline `hillclimb/runs/look/base5`, after `hillclimb/runs/look/after5` (local, gitignored). Enhydro is scored with a throwaway copy of `look.mjs` that adds an `enhydro-agate` face target against ref-31, as the Moroccan round did (no suitable enhydro photo exists in `reference/README.md`).
+
+| preset | before | after |
+|---|---|---|
+| septarian (mean) | 0.3508 | 0.2847 |
+| septarian face / ref-38 | 0.348 | 0.255 |
+| septarian face / ref-32 | 0.356 | 0.345 |
+| moroccan-agate (weighted) | 0.2783 | 0.2555 |
+| moroccan face / ref-31, saw / ref-12 | 0.221, 0.393 | 0.202, 0.362 |
+| enhydro-agate face / ref-31 (local target) | 0.2555 | 0.2264 |
+| keokuk (weighted) | 0.2111 | 0.1988 |
+| keokuk face ref-16, ref-19, exterior ref-13 | 0.134, 0.203, 0.373 | 0.115, 0.166, 0.398 |
+| parana-amethyst (weighted) | 0.3021 | 0.2998 |
+| parana druse ref-23, ref-11 | 0.475, 0.188 | 0.448, 0.196 |
+| thunderegg, quartz-geode, celestine | 0.2829, 0.2056, 0.1684 | unchanged |
+
+Cycles check (`scripts/cycles-check.mjs --preset parana-amethyst,moroccan-agate`): 0.1834 and 0.0769, identical to the baseline (the Cycles frame does not depend on these knobs). The Moroccan export predates its geometry change, so that number compares an older geode.
+
+### Septarian (worst first)
+
+White balance of ref-38 first. The backdrop is faintly magenta (mean R 236, G 227, B 236 at the left edge; the top right corner is neutral, 250, 248, 251), a bias of about 4 % in G. The grey blocks of the host measure R/G 1.29, B/G 0.96 (1.24 and 0.95 after dividing out the backdrop bias): a pinkish purple-grey, much warmer than the render (1.10, 0.88) and about 60 % brighter (median 106, 82, 79 against 65, 59, 52). So the warmer host is real, not a backdrop artefact.
+
+| step | septarian mean | note |
+|---|---|---|
+| baseline | 0.3508 | host dark olive-grey |
+| host `[0.1, 0.075, 0.07]` | 0.3178 | kept (lighter, pinker) |
+| same with warmth 0 | 0.3480 | rejected, warmth helps |
+| host `[0.12, 0.08, 0.075]`, warmth 0.15 | 0.2896 | kept |
+| calcite sigma `[0.06, 0.2, 0.8]` | 0.2943 | spar honey-orange; by eye right, but the mean rose and the blue bound of 0.5 in `tests/look.test.ts` forbids it |
+| sigma `[0.05, 0.14, 0.6]`, milk 0.4 | 0.2920 | |
+| fibre pale `[0.5, 0.26, 0.04]` | 0.2873 | kept, septa golden-brown |
+| fibre pale `[0.42, 0.2, 0.03]`, brown darker | 0.2906 | rejected, septa too dark |
+| sigma `[0.03, 0.2, 0.75]` | 0.2871 | looks best, but over the bound |
+| sigma `[0.03, 0.17, 0.5]` (final, inside the bound) | 0.2847 | kept |
+
+By eye the host is the purple-brown of ref-38, the spar honey with pale edges instead of the olive-khaki of before, the septa golden-brown. Still far: the photo's septa are darker brown with orange edges and its centre has white spar and a void; ref-32 is a different stone (black druse, orange host), so its score barely moves. Images: `hillclimb/runs/look/after5/septarian-face.png`, photos `reference/photos/ref-38.png` and `ref-32.png`.
+
+### Moroccan and enhydro (shared `morocco` look)
+
+| step | moroccan | enhydro | note |
+|---|---|---|---|
+| baseline | 0.2783 | 0.2555 | |
+| deeper orange host and exterior | 0.2966 | 0.2752 | rejected, the previous round already tuned the host |
+| lighter pink host and exterior (ref-12 crust) | 0.2931 | 0.2885 | rejected |
+| milky band `[0.9, 0.84, 0.8]`, agateGain 0.55 | 0.2779 | 0.2546 | rejected, noise level |
+| warmth 0.06, exposure 0.9 | 0.2916 | 0.2539 | rejected |
+| sparkle 2.2, crystalMilk 0.15, smoky gain 1.5 | 0.2736 | 0.2412 | partial |
+| sparkle 2.2, crystalMilk 0.08 | 0.2708 | 0.2326 | smoky gain not needed |
+| sparkle 2.8, crystalMilk 0.03 | 0.2584 | 0.2250 | |
+| sparkle 3.2, crystalMilk 0 | 0.2507 | 0.2295 | enhydro worse than the step before, flawless glass |
+| sparkle 3.0, crystalMilk 0.02 (final) | 0.2555 | 0.2264 | kept |
+
+The gain is the druse: the milky haze of the colourless quartz made the lining grey-white, while both photos show a dark, glittering druse. By eye the cavity is now dark with bright facets, closer to ref-12 and ref-31. The septarian test volume look (`SEPTARIAN_LOOK`) spreads the morocco look and so inherits these two knobs; it is only used by tests and a fixture.
+
+### Rejected elsewhere
+
+- Thunderegg (baseline 0.2829): darker blue bandClear with agateGain 0.8 gave 0.2895, a lighter blue with higher saturation 0.3126, a deeper red host 0.2959 (face worse 0.253, saw better 0.339), a paler milky band 0.2871, a combined host/band variant 0.3021. Face and saw pull the host in opposite directions (ref-26 is a deep red, ref-30 a purple-brown), so no look-only step improves both. The dark wall band is a grey layer from the preset, not a look colour; making it broad and black needs a preset or layer change (not touched this round).
+- Keokuk: warmth 0.1 with saturation 1.2 gave 0.2336, crystalMilk 0.3 with more sparkle 0.2194; warmth 0.28 with milk 0.55 gave 0.1988 and was kept. The exterior view of ref-13 is worse (0.373 to 0.398, weight 0.5) because warmth also tints the rind; accepted since the preset as a whole improves 5.8 % and both cut faces improve by 14 and 18 %.
+- Celestine: saturation 1.3 with crystalMilk 0.2 gave 0.1726 against 0.1684, rejected.
+- Parana: calcite white (sigma `[0.01, 0.02, 0.06]`, milk 0.4) takes the olive tint off the calcite of ref-23 (druse 0.475 to 0.448). amethystGain 5 gave 0.2961 overall but breaks `tests/look.test.ts` (quartz gain 6 must stay below parana), so it stays at 7.
+
+Not done: a broad dark wall band for thunderegg (preset), a finer septum network and a white spar centre for septarian (geometry), the Moroccan photo's translucent bands and pitted crust.
