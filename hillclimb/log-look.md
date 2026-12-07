@@ -450,3 +450,18 @@ Images: `hillclimb/runs/look/base` (before) and `hillclimb/runs/look/after` (loc
 | keokuk (mean) | 0.2155 | 0.2135 |
 
 By eye: thunderegg is clearly closer (a broad star with banded agate that fills most of the nodule, agate bands out to the wall). Septarian now shows a fine network of thin septa that reaches the rim and a larger, lobed centre, but the metric does not move: the photo's septa are thick, dark and branching, and the science cap on the crack fraction (0.2) forbids thicker ones. A fatter variant (crack fraction 0.26) scored 0.342 and looked closer to ref-38 but fails the science target. Keokuk exterior is visibly knobbly (the metric does not see it: texture 0.30 -> 0.22, lum and radial dominated by the lighting of a single stone against a pile of stones in ref-13); the rind is thinner and varies in thickness.
+
+## Moroccan look round (2026-12-07)
+
+Seed 1, current metric (masks, palette and local terms). Details of the source changes and the science check are in `hillclimb/log.md`, "Moroccan look round".
+
+| render | before | after |
+|---|---|---|
+| moroccan-agate face / ref-31 | 0.258 | 0.221 |
+| moroccan-agate saw / ref-12 | 0.452 | 0.393 |
+| moroccan-agate (weighted) | 0.3226 | 0.2783 |
+| enhydro-agate face / ref-31 (not in the harness, local copy) | 0.2787 | 0.2555 |
+
+Steps (weighted moroccan distance): larger lens and wall noise 0.3021; broad pulse packets and a dark smoky druse 0.2969; fewer oscillator lines, interior pink and dark bands 0.2922; shorter stages 0.2905; warmer orange-brown host and exterior (look knob) 0.2785; final durations (science back in range) 0.2783. Most of the gain is in `lum`, `color` and `band` (ref-31 lum 0.33 -> 0.26, color 0.37 -> 0.26). Enhydro does not get worse: only its host is warmer, its render is otherwise identical (preset and hash unchanged).
+
+By eye the face is closer to ref-31 in the lining thickness, the red packets and the dark band under the green skin, and still far in the photo's translucent black, white and red bands, the dark cavity and the pitted crust. Renders: `hillclimb/runs/look/base/` (before) and `hillclimb/runs/look/e9/` (after).

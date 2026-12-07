@@ -18,8 +18,8 @@ describe('existing cavity shapes are unchanged', () => {
   const base: Record<string, string> = {
     'parana-amethyst@1': 'f7daff06',
     'parana-amethyst@2': 'cc97f2b3',
-    'moroccan-agate@1': 'ab2b8ef3',
-    'moroccan-agate@2': '3dc95288',
+    'moroccan-agate@1': 'fecf3b92',
+    'moroccan-agate@2': '6596a23b',
     'quartz-geode@1': '20dabe8e',
     'quartz-geode@2': 'd2e0adbf',
     'enhydro-agate@1': 'ecf5f59c',

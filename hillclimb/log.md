@@ -516,12 +516,24 @@ Score per seed (`--eval --seeds 1,2,3,4 --state baseline`): septarian 0.0000 on 
 
 Thunderegg chalcedony stage opts in to `levelBands` (settleStrength 4) and its duration goes 21 850 -> 19 650 yr. Science per seed (`--eval --seeds 1,2,3,4`), before and after: thunderegg 0.0000 on all four seeds both times; parana, moroccan, quartz, enhydro unchanged. Hashes seed 1 n = 128: parana aac311b0, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, septarian-check 44f1bd2d unchanged; thunderegg 00ff9cc1 -> 41dc50e7 (by design). Look distance: face/ref-26 0.264 -> 0.262, saw/ref-30 0.434 -> 0.426.
 
+### Moroccan look round (2026-12-07)
+
+Look distance of moroccan-agate (face against ref-31, saw against ref-12, seed 1) 0.3226 -> 0.2783; enhydro-agate, which shares the morocco look but not the preset, 0.2787 -> 0.2555 (face against ref-31, checked with a local copy of `look.mjs` that adds an enhydro target; enhydro is not in the harness). By eye the render differed from the photos in: bands as thin pastel contour lines where the photos have broad saturated red and pink bands; a small nearly closed cavity in a wide host crust (the photos have a lining of about a sixth of the radius and a cavity of about half); a dull beige-grey band under the green skin where the photos have dark olive-grey; a pale tan host where the photos are orange-brown to salmon; no dark bands in the blue-grey chalcedony.
+
+Source changes (`src/sim/presets/moroccan-agate.ts`): nodule 6.2 / 4.6 -> 6.4 / 5.0 cm and lens 4.6 / 2.9 -> 5.5 / 3.8 cm with wall noise 0.09 at frequency 4 -> 0.12 at 3 (sim choices, lens shape and aspect about 1.45 from DumanskaSlowik2013 and ref-12; Sidi Rahal bodies reach 25 cm); red stage pulses 24 -> 40 kyr with duty 0.5 -> 0.7 and the fine oscillator 0.3 -> 0.07 per kyr, so the hematite packets are broad (DumanskaSlowik2013, packets 1 to 10 mm) instead of many thin lines; opal-CT stage Mn 40 -> 60 ppm (dark olive-grey, organic matter, DumanskaSlowik2013); interior stage: redox 0.5 -> 0.9 with pigment 0.35 on the pulses (pale pink hematite bands, ref-12), a Mn (dark channel) track of two black bands (carbonaceous matter, Prsek2020; ref-31), Al 200 ppm (smoky druse; the render shows a few dark crystals, the dark druse of the photos is not reproduced); stage durations red 140 -> 125 kyr, interior 140 -> 130 kyr for the larger cavity.
+
+Look knob (morocco, optical only): `exteriorA` 0.5, 0.33, 0.2 -> 0.6, 0.3, 0.16, `exteriorB` 0.62, 0.5, 0.36 -> 0.72, 0.44, 0.28, `host` 0.5, 0.3, 0.16 -> 0.58, 0.28, 0.14 (orange-brown crust of ref-31; 0.2905 -> 0.2818 on its own). Rejected: darker `bandClear` 0.4, 0.45, 0.56 (0.2939 against 0.2905), `agateGain` 1.1 with depth 0.18 (0.3011), an even redder host (0.2905), host plus saturation 1.25 (0.2889).
+
+Science (`--eval --state baseline --seeds 1,2,3,4`), before -> after: moroccan-agate 0 / 0.0004 / 0.0141 / 0.0141 -> 0 / 0.0001 / 0 / 0 (celadonite 0.137 cm on all seeds now, inside the range; interiorAgateShare 0.150 to 0.174, the seed 2 value 0.1498 is half a thousandth under). voidShare 0.12 to 0.20, fillFraction 0.970 to 0.975. A shorter red stage (105 kyr) opened the cavity but fell under the fillFraction floor (0.938 to 0.949); the cavity is unchanged in share, larger in size. All other presets are bit-identical (hashes seeds 1 to 4 compared with the run before).
+
+Not done: the dark druse of ref-12 (hematite-dusted quartz is not modelled, the smoky colour comes from Al only), the pink to white sweeps of ref-12 and the black and white bands of ref-31 beyond the two Mn bands, band count (about 8 red lines against 3 to 4 broad bands in the photos), the pitted crust texture.
+
 ### Current determinism hashes (seed 1, n = 128, 2026-12-07)
 
 | preset | hash |
 |---|---|
 | parana-amethyst | cbf2dc6d (celadonite rim 27 kyr, science round 3) |
-| moroccan-agate | a9fcea23 |
+| moroccan-agate | b609edd2 (larger lens, broad band packets, dark and pink bands, Moroccan look round) |
 | quartz-geode | 321505ee |
 | enhydro-agate | c615a30d |
 | thunderegg | 7e6091f0 (larger star cavity, geometry round) |

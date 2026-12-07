@@ -17,10 +17,10 @@ export const moroccanAgate: Preset = {
   params: { sealThicknessCm: 6, opalThreshold: 2.4, gravityLayering: 0.3, gravityThreshold: 2, gravityRamp: 2 },
   cavity: {
     boxCm: 14,
-    nodule: { radiiCm: [6.2, 4.6, 6.2], bumpAmp: 0.07, bumpFreq: 2 },
+    nodule: { radiiCm: [6.4, 5.0, 6.4], bumpAmp: 0.07, bumpFreq: 2 },
     // lens-shaped monocentric body, aspect 1.6 (DumanskaSlowik2013; presets.md sim choice). The wall is lumpy (noise 0.09, was 0.04):
     // the bands follow it, so they run as irregular wall-following ribbons as on ref-31 and ref-12 instead of smooth contours (sim choice)
-    cavity: { shape: 'lens', radiiCm: [4.6, 2.9, 4.6], noiseAmp: 0.09, noiseFreq: 4 },
+    cavity: { shape: 'lens', radiiCm: [5.5, 3.8, 5.5], noiseAmp: 0.12, noiseFreq: 3 },
   },
   stages: [
     stage({
@@ -39,13 +39,13 @@ export const moroccanAgate: Preset = {
       phases: ['opal'],
       temperatureC: flat(80, 'presets.md section 2 (sim choice 80 °C)'),
       silicaPpm: flat(900, 'Gunnarsson2000, sim choice'),
-      mnPpm: flat(40, 'sim choice'),
+      mnPpm: flat(60, 'sim choice (dark olive-grey band under the green skin, ref-12)'),
       pigment: flat(0.25, 'DumanskaSlowik2013 (pink rim)'),
       redox: flat(0.5, 'sim choice'),
     }),
     stage({
       name: 'red and yellow bands',
-      durationYears: 140_000, // was 90_000: with the weaker gravity floor and the oscillation the lining grows slower (docs/sim-model.md)
+      durationYears: 125_000, // was 90_000, then 140_000 with the weaker gravity floor; 125_000 with the larger cavity (docs/sim-model.md)
       durationSrc: DUR,
       phases: ['chalcedony'],
       temperatureC: flat(74, 'Powolny2024 (Raman thermometer 74 °C)'),
@@ -54,22 +54,25 @@ export const moroccanAgate: Preset = {
       pigment: flat(0.9, 'DumanskaSlowik2013, Powolny2024 (hematite red, goethite yellow)'),
       redox: flat(0.9, 'sim choice'),
       // packets of unequal period and strength instead of evenly spaced contour lines (ref-12), with the fine oscillation on top
-      pulse: { periodYears: 24_000, duty: 0.5, low: 0.5, edge: 0.12, jitter: 0.7, ampJitter: 0.6, pigmentOnPulse: true, src: 'DumanskaSlowik2013 (band packets 1 to 10 mm), sim choice' },
-      oscillator: { ratePerKyr: 0.3, threshold: 0.95, reset: 0.75, jitter: 0.2, pigmentOnOscillation: true, src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator, numerical rates)' },
+      pulse: { periodYears: 40_000, duty: 0.7, low: 0.5, edge: 0.12, jitter: 0.7, ampJitter: 0.6, pigmentOnPulse: true, src: 'DumanskaSlowik2013 (band packets 1 to 10 mm), sim choice' },
+      oscillator: { ratePerKyr: 0.07, threshold: 0.95, reset: 0.75, jitter: 0.2, pigmentOnOscillation: true, src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator, numerical rates)' },
     }),
     stage({
       name: 'blue-grey interior',
       // 108_000, was 270_000: the supply ends before the cavity closes, so an open cavity lined with a drusy quartz crown is left, as on
       // ref-31 and ref-12 (an agate fills only as long as silica arrives; Heaney1993 and Moxon2020 describe filling as episodic and
       // incomplete, durations are sim choices, presets.md section 2). Stages 1 to 3 are unchanged.
-      durationYears: 140_000,
+      durationYears: 130_000,
       durationSrc: DUR,
       phases: ['chalcedony', 'quartz'],
       temperatureC: ramp(66, 56, 'presets.md section 2 (sim choice 60 °C)'),
       // chalcedony grades into quartz as the supply weakens: a small drusy quartz centre (Powolny2024)
       silicaPpm: { pts: [[0, 480], [0.7, 390], [0.85, 200], [1, 110]], src: 'Powolny2024, sim choice' },
-      redox: flat(0.5, 'sim choice'),
-      pulse: { periodYears: 45_000, duty: 0.7, low: 0.75, edge: 0.15, jitter: 0.7, ampJitter: 0.3, src: 'DumanskaSlowik2013, sim choice' },
+      redox: flat(0.9, 'sim choice'),
+      pigment: flat(0.35, 'DumanskaSlowik2013 (hematite pink, ref-12), sim choice'),
+      mnPpm: { pts: [[0, 0], [0.18, 0], [0.22, 45], [0.28, 45], [0.32, 0], [0.55, 0], [0.58, 40], [0.62, 0], [1, 0]], src: 'DumanskaSlowik2013, Prsek2020 (organic and carbonaceous matter), sim choice (dark bands, ref-31)' },
+      alPpm: flat(200, 'sim choice (smoky dark druse, ref-12 and ref-31)'),
+      pulse: { periodYears: 45_000, duty: 0.7, low: 0.75, edge: 0.15, jitter: 0.7, ampJitter: 0.3, pigmentOnPulse: true, src: 'DumanskaSlowik2013, sim choice' },
       oscillator: { ratePerKyr: 0.3, threshold: 0.95, reset: 0.75, jitter: 0.2,  src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator, numerical rates)' },
     }),
     stage({
