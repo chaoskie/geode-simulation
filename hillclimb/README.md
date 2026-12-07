@@ -18,7 +18,35 @@ The features (`imageFeatures.js`, run in a headless browser page so any image fo
 | sparkle | share of small bright highlights (crystal facets) |
 | texture | mean gradient magnitude |
 
-The background is the median colour of the image border, so photos and renders should show one object on a plain background. Sanity check: the two halves of the same geode (ref-01 left vs right) score 0.05, unrelated specimens 0.3 to 0.55.
+Only the specimen is measured. Every feature is computed on a specimen mask, and the radial terms are relative to the mask's own centroid and equivalent radius (the radius of the disc with the same area), so framing and zoom matter less. Local terms (sparkle, texture) skip pixels within 2 px of the mask edge, so the step between stone and backdrop does not count as texture. Where the mask comes from:
+
+- **Photos**: a polygon mask in `hillclimb/masks/<name>.json` (below). `compare.mjs` uses `masks/<basename>.json` of a file when it exists (or `--masks DIR`).
+- **Renders and any image without a mask file**: the flat background is taken as everything connected to the image border through pixels within CIELAB distance 6 of the median border colour. A cavity as dark as the background still counts as specimen because it is not connected to the border. After a crop, pieces under 5 % of the largest piece are dropped (the sliver of the neighbouring half that a crop cuts into).
+- `--legacy` (both `compare.mjs` and `look.mjs`) restores the old whole-image rule (pixels unlike the border colour of the cropped image) to compare with the older tables in `log-look.md`; those tables were made with it. Scores from the two rules are not comparable: compare numbers only within one rule.
+
+Sanity check: the two halves of the same geode (ref-01 left vs right) score 0.06, unrelated specimens 0.3 to 0.45.
+
+## Specimen masks
+
+`hillclimb/masks/ref-NN.json` holds the mask of `reference/photos/ref-NN.png` as polygons in fractions of the whole photo (a crop given to `look.mjs` or `compare.mjs` is applied to the mask as well):
+
+```json
+{ "ref": "ref-38", "method": "how it was made", "polygons": [[[0.49, 0.04], [0.6, 0.06], ...]], "exclude": [[[...]]] }
+```
+
+`polygons` are filled (even-odd), `exclude` polygons are cut out again (hands, stands). The files are polygons only, no image data (the photos are local and gitignored). Every photo that `look.mjs` compares against needs one; `look.mjs` stops and names the missing file, and `tests/imageMask.test.ts` checks that all of them exist and are valid.
+
+Making a mask for a new photo:
+
+1. Propose: on a plain black or white backdrop, `python3 hillclimb/masks/propose.py propose <photos> <N> 12 > hillclimb/masks/ref-NN.json` (flood fill from the border, then the outline traced and simplified; needs numpy and Pillow). With a hand, a shadow, a gradient backdrop or a table, the proposal leaks: draw the polygon by hand instead, reading coordinates off a copy of the photo with a 10 % grid, and set `method` accordingly.
+2. Check by eye, always: `python3 hillclimb/masks/propose.py overlay <photos> <N> hillclimb/masks/ref-NN.json out.png` draws the polygons over the photo (and `exclude` in a second colour). The mask has to follow the stone, not the hand or the shadow; a few pixels of slack are fine, a lost lobe or a swallowed finger is not.
+3. `node hillclimb/look.mjs --photos <dir>` writes the pairs it actually compared to `runs/look/<tag>/overlays/<preset>-<view>-<ref>-{photo,render}.png`: the crop with everything outside the mask tinted magenta. Look at these for the final check (crop and mask together), for photos and renders alike.
+
+The hand-drawn masks are approximate (a polygon of 20 to 30 points per stone; the rock edge under a hand is a guess), which biases the histograms by a few percent of pixels at most. ref-13 (many stones, one coin) is masked as all stones; `look.mjs` only compares the crop.
+
+## Look loop
+
+`node hillclimb/look.mjs --photos <dir> [--preset a,b] [--tag name]` renders the presets (real simulation, seed 1, views framed like the photos) to `runs/look/<tag>/` and prints the score table; `--score-only` re-scores existing renders (also with another rule: `--legacy`). To try a variant without editing `src/`: `--look-set '{"septarian":{"calciteMilk":0.6,"fibrous":{"brown":[0.1,0.04,0.008]}}}'` patches look knobs in the page, and `--stage-set '{"septarian":{"0":{"fePpm":[40,110]}}}'` replaces a stage's track by a linear ramp (stage index, track, from, to) and re-runs the simulation. The variant is recorded in `scores.json`.
 
 ## Science loop
 
