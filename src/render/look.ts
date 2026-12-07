@@ -278,7 +278,7 @@ export const LOOKS: Record<string, Look> = {
     sparkle: 1.6,
     crystalMilk: 0.3,
     calciteSigma: [0.03, 0.17, 0.5],
-    calciteFeGain: 0.85,
+    calciteFeGain: 0, // the mechanism works, but at 0.4 and 0.85 the cut centre turns cool grey-white without a visible white ring (look 0.2831, 0.2865 vs 0.2807 at 0); revisit when the spar shows as a zoned cut
     calciteIor: 1.6,
     calciteMilk: 0.4,
     background: [0.0015, 0.0015, 0.002],

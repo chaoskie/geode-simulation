@@ -74,7 +74,7 @@ describe('optics table', () => {
       expect(look.calciteFeGain ?? 0, name).toBeLessThanOrEqual(1);
     }
     expect(LOOKS.parana.calciteFeGain ?? 0).toBe(0);
-    expect(LOOKS.septarian.calciteFeGain).toBeGreaterThan(0);
+    expect(LOOKS.septarian.calciteFeGain ?? 0).toBe(0); // off until the spar cut shows zoning (look.ts comment)
   });
   it('names the models in the order of OPTICS_MODELS', () => {
     const src = sceneWgsl();
