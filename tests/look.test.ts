@@ -5,7 +5,7 @@ import { MINERALS, OPTICS_MODELS } from '../src/sim/minerals';
 
 describe('looks', () => {
   it('every look defines every knob', () => {
-    const optional = ['fibrous'];
+    const optional = ['fibrous', 'calciteFeGain'];
     const keys = Object.keys(LOOKS.parana).sort();
     for (const [name, look] of Object.entries(LOOKS)) expect(Object.keys(look).filter((k) => !optional.includes(k)).sort(), name).toEqual(keys);
   });
@@ -65,6 +65,16 @@ describe('optics table', () => {
     expect(src).toMatch(/fn crIor\(kind: u32\) -> f32 \{ return optA\(kind\)\.x; \}/);
     expect(src).not.toContain('U.calcB.x');
     expect(src).not.toContain('NQ.y');
+  });
+  it('takes the iron gain of a ferroan calcite from the optics row and defaults to none', () => {
+    expect(sceneWgsl()).toContain('fn tableSigma(cid: u32, fe: f32)');
+    expect(sceneWgsl()).toContain('optC(kind).w');
+    for (const [name, look] of Object.entries(LOOKS)) {
+      expect(look.calciteFeGain ?? 0, name).toBeGreaterThanOrEqual(0);
+      expect(look.calciteFeGain ?? 0, name).toBeLessThanOrEqual(1);
+    }
+    expect(LOOKS.parana.calciteFeGain ?? 0).toBe(0);
+    expect(LOOKS.septarian.calciteFeGain).toBeGreaterThan(0);
   });
   it('names the models in the order of OPTICS_MODELS', () => {
     const src = sceneWgsl();

@@ -715,7 +715,7 @@ export class Renderer {
       const b = UNIFORM_VEC4S_BASE + i * OPTICS_VEC4S;
       v4(b, ior, o.iorE ?? ior, milk, OPTICS_MODELS.indexOf(o.model));
       v4(b + 1, ...sigma, o.bleachC ?? 1);
-      v4(b + 2, ...(o.f0 ?? [0.5, 0.5, 0.5]), 0);
+      v4(b + 2, ...(o.f0 ?? [0.5, 0.5, 0.5]), m.id === 'calcite' ? L.calciteFeGain ?? 0 : 0);
     });
   }
 }

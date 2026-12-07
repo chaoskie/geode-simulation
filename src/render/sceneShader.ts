@@ -52,7 +52,7 @@ struct Uniforms {
   heat1: vec4f, heat2: vec4f,   // citrine and prasiolite absorption per cm per unit of amethyst absorption (rgb)
   fib0: vec4f,    // fibrous calcite: pale (iron poor) colour (rgb), fibre contrast
   fib1: vec4f,    // fibrous calcite: brown (iron rich) colour (rgb), fibre frequency across the fibres per cm
-  // optics table, 3 vec4s per mineral (index = mineral of the table, MIN_<ID>): (ior, iorE, milk, model), (sigma rgb, bleachC), (f0 rgb, unused)
+  // optics table, 3 vec4s per mineral (index = mineral of the table, MIN_<ID>): (ior, iorE, milk, model), (sigma rgb, bleachC), (f0 rgb, iron gain of a ferroan calcite)
   optics: array<vec4f, ${MAX_OPTICS_MINERALS * OPTICS_VEC4S}>,
 }
 @group(0) @binding(0) var<uniform> U: Uniforms;
@@ -347,7 +347,15 @@ fn crMilk(kind: u32, sigmaG: f32) -> f32 {
 // path in cm the light of the milky body is tinted by: the calcite and other non-quartz bodies use a shorter one
 fn crMilkPath(kind: u32) -> f32 { let m = crModel(kind); return select(2.5, MILK_PATH, m == OPT_AMETHYST || m == OPT_CLEAR); }
 // absorption from the table (not the iron driven 'amethyst' model); calcite is a little different per crystal: pale honey, weak absorption of blue
-fn tableSigma(cid: u32) -> vec3f { return sigmaOfMineral(shapeMineral(crKind(cid)), 0.7 + 0.6 * h33(vec3f(f32(cid), 3.1, 7.7)).x); }
+// Ferroan calcite (Hendry 2006: the iron poor spar is white, the ferroan spar yellow): a row with an iron gain g (optics row, third vec4 w,
+// look.ts calciteFeGain) scales the table absorption from (1 - g) at no iron to 1 at 0.5 of the Fe scale (62 ppm, smoothstep from 10 ppm),
+// by the Fe of the layer at the point (the caller passes the front Fe at the surface and the nucleation Fe deep inside, as quartz does). g = 0 multiplies by exactly 1, so every other look is unchanged.
+fn tableSigma(cid: u32, fe: f32) -> vec3f {
+  let kind = crKind(cid);
+  let g = optC(kind).w;
+  let tint = 1.0 - g * (1.0 - smoothstep(0.08, 0.5, fe));
+  return sigmaOfMineral(shapeMineral(kind), (0.7 + 0.6 * h33(vec3f(f32(cid), 3.1, 7.7)).x) * tint);
+}
 fn quartzSigmaFe(cid: u32, fe: f32, sector: f32) -> vec3f {
   let chem = bitcast<u32>(cr[cid * 16u + 12u]);
   let al = f32((chem >> 8u) & 255u) / 255.0; let dose = f32(chem >> 24u) / 255.0;
@@ -371,9 +379,13 @@ fn crystalFamilyAt(cid: u32, p: vec3f) -> u32 {
 // from its seed, so the layer at a point is the older the deeper the point lies below the crystal surface: the surface shows the
 // front Fe, the seed region the Fe at nucleation. The strength is raised at the tip (towards +c) and lowered along the prism.
 fn crystalSigma(cid: u32, p: vec3f, fam: u32) -> vec3f {
-  if (!shapeIsQuartz(crKind(cid))) { return tableSigma(cid); }
   let rec = feRecord(cid);
   let sz = crSizes(cid);
+  if (!shapeIsQuartz(crKind(cid))) {
+    let rc = quatRotateInv(crQuat(cid), p + U.grid.x * 0.5 - crSeed(cid));
+    let dp = max(-crystalGauge(crKind(cid), rc, sz), 0.0);
+    return tableSigma(cid, mix(rec.y, rec.x, smoothstep(0.0, 0.8 * max(sz.x, 0.5), dp)));
+  }
   let ro = quatRotateInv(crQuat(cid), p + U.grid.x * 0.5 - crSeed(cid));
   let depth = max(-qzGauge(ro, sz), 0.0);
   let age = smoothstep(0.0, 0.8 * max(sz.x, 0.5), depth);
@@ -382,8 +394,8 @@ fn crystalSigma(cid: u32, p: vec3f, fam: u32) -> vec3f {
 }
 // cell surfaces (crystals too small for an exact polyhedron): the crystal as a whole, tip-weighted, all sectors alike
 fn crystalSigmaFlat(cid: u32) -> vec3f {
-  if (!shapeIsQuartz(crKind(cid))) { return tableSigma(cid); }
   let rec = feRecord(cid);
+  if (!shapeIsQuartz(crKind(cid))) { return tableSigma(cid, mix(rec.z, rec.y, 0.5)); }
   return quartzSigmaFe(cid, mix(rec.z, rec.y, 0.5), 1.0);
 }
 
