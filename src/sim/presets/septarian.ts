@@ -4,7 +4,7 @@
 // Values follow docs/research/presets.md section 8. "sim choice" = no source gives a number. The body cementation and the rupture are
 // pre-history: the crack generator writes the cracked body at t = 0 (docs/sim-model.md, "Crack cavity").
 
-import { flat, stage, type Preset } from './types';
+import { flat, ramp, stage, type Preset } from './types';
 
 const DUR = 'presets.md section 8 (relative duration, sim choice)';
 const COOL = 'Paxton2021 (9 to 19 °C for the body and early cements)';
@@ -58,7 +58,7 @@ export const septarian: Preset = {
       temperatureC: flat(15, COOL),
       silicaPpm: flat(0, 'none (carbonate stage)'),
       calcite: flat(0.5, 'Hendry2006 (brown fibrous calcite fringe), sim choice drive'),
-      fePpm: flat(20, 'Hendry2006 (ferroan, brown), sim choice'),
+      fePpm: ramp(15, 90, 'Hendry2006 (the Fe and d13C of the brown fibrous calcite rise through the fringe), sim choice amounts: pale honey at the wall to dark brown at the inner edge, ref-38'),
     }),
     stage({
       name: 'calcite spar',

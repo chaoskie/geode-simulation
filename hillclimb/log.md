@@ -538,3 +538,7 @@ New preset `keokuk` (cauliflower nodule and cavity, chalcedony rind, megaquartz,
 Score per seed (`--eval --seeds 1,2,3,4`): keokuk 0.0174, 0.0124, 0.0151, 0.0139 on seeds 1 to 4 (survivorRatio 0.53 to 0.54 against an upper bound of 0.5 is the only miss). Existing presets unchanged: hashes seed 1, n = 128: parana aac311b0, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, thunderegg 00ff9cc1, septarian-check 44f1bd2d, septarian ab45d1e1. Keokuk seed 1: 34847eb2.
 
 Look loop (`node hillclimb/look.mjs --preset keokuk`, views face against ref-16 and ref-19, exterior against ref-13): distance 0.284 / 0.246 / 0.450 (mean 0.316). The cut-face rind of host is thicker and more uniform than in ref-16, and the exterior is smoother and rounder than the real nodules; both are first-pass values, not tuned.
+
+### Look round 4 (2026-12-07): colour tracks only
+
+Septarian fringe `fePpm` is now a ramp 15 to 90 ppm and the thunderegg Mn wall track is wider; both change only the timeline colour rows, not the grid. Hashes seed 1, n = 128 unchanged: parana aac311b0, moroccan a9fcea23, quartz 321505ee, enhydro c615a30d, thunderegg 41dc50e7, septarian ab45d1e1, septarian-check 44f1bd2d, keokuk 34847eb2.

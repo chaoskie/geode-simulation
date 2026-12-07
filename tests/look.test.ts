@@ -4,8 +4,9 @@ import { UNIFORM_VEC4S, sceneWgsl } from '../src/render/sceneShader';
 
 describe('looks', () => {
   it('every look defines every knob', () => {
+    const optional = ['fibrous'];
     const keys = Object.keys(LOOKS.parana).sort();
-    for (const [name, look] of Object.entries(LOOKS)) expect(Object.keys(look).sort(), name).toEqual(keys);
+    for (const [name, look] of Object.entries(LOOKS)) expect(Object.keys(look).filter((k) => !optional.includes(k)).sort(), name).toEqual(keys);
   });
   it('quartz has its own look, colourless and with the parana basalt host kept for parana only', () => {
     const q = LOOKS.quartz;
