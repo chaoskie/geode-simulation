@@ -171,7 +171,7 @@ Result: both minimums are numerical proxies, labelled as such in `src/sim/params
 | critical supersaturation for nucleation | separate from S_am > 1 | Carroll1998 (secondary) |
 | temperature | gem opal-A below about 45 °C, gem opal-CT possibly up to 190 °C (isotope maxima, water δ18O assumed 0 ‰; about 160 °C from fluid inclusions in another study); Gaillou's "about 170 °C" is not in the source | Rondeau2004 (full); Gaillou2008 (full) |
 | temperature, time and host during burial | opal-A to opal-CT about 40 to 50 °C, opal-CT to quartz about 65 to 80 °C in clay-bearing sediment; 2 to 33 °C and 36 to 76 °C in the purest silica; clay slows the first step and speeds the second | Behl1999 (full); EichhublBoles1998 (full) |
-| cavity pressure against sol osmotic pressure (about 0.1 MPa) | gate for horizontal bands | Kigai 2019 (abstract only; not Landmesser) |
+| cavity pressure against sol osmotic pressure (about 0.1 MPa) | gate for horizontal bands | Kigai 2019 p.873 (full; not Landmesser), after collodion-tube experiments of Duclaux 1929; an analogy, see `opal-banding-thresholds.md` section 2.3 |
 | settling velocity from particle size (0.2 to 2.5 µm) | flat layers | Gotze2020 (citing Holzhey 1999); Stokes law |
 | flocculant (Al, Fe hydroxides), cooling, pH drop | trigger for flocculation | Gotze2020 |
 
