@@ -1,7 +1,7 @@
 // Preset format: a cavity spec plus a list of stages. Every value that comes from research carries a source key
 // (resolving in docs/research/formation.md or docs/research/presets.md) or the marker TODO(presets.md).
 
-import type { CavitySpec } from '../cavity';
+import type { CavitySpec, CrackSpec } from '../cavity';
 import type { ParamOverrides } from '../params';
 
 export type { CrackSpec } from '../cavity';
@@ -89,6 +89,27 @@ export interface StageMineral {
   wall?: boolean;
 }
 
+/**
+ * Cavity event (issue 55, docs/sim-model.md "Cavity events"): at a time inside a stage, a crack generator opens gaps in the solid body
+ * in one step (Pratt 2001 p.201: the septarian cracks open near-instantaneously relative to cementation). Opened cells become fluid at
+ * the stage's silica, and the following growth fills them. The set of cells is a pure function of position and seed.
+ */
+export interface Rupture {
+  /** Fraction of the stage at which the event happens (default 0, the stage start). It fires at the first step that starts at or after it. */
+  atFrac?: number;
+  /**
+   * What opens. 'cavity': the preset's own cavity (cavity.cavity), which then starts as host rock and opens here (at most one event may
+   * open it). Otherwise a crack network of its own, centred on the cavity centre: `scaleCm` is its radiiCm[0] (reach = reachFrac * scaleCm).
+   */
+  open: 'cavity' | { crack: CrackSpec; scaleCm: number; noiseAmp?: number; noiseFreq?: number };
+  /**
+   * When true the event also cuts earlier deposits (layers and crystals), as a later septarian rupture cuts the first lining (Pratt 2001
+   * p.197 to 201). Default false: only host rock opens.
+   */
+  cutsDeposits?: boolean;
+  src: string;
+}
+
 export interface Stage {
   name: string;
   durationYears: number;
@@ -133,6 +154,13 @@ export interface Stage {
   levelBands?: boolean;
   /** Fine self-organised oscillation on top of the pulses (see Oscillator). */
   oscillator?: Oscillator;
+  /** Cavity event of this stage (see Rupture). */
+  rupture?: Rupture;
+  /**
+   * A stage in which nothing deposits on purpose (for example the cementation of a concretion before it cracks). Such a stage may have
+   * no phases and no minerals.
+   */
+  idle?: boolean;
 }
 
 export type EndMode = 'auto' | 'drain' | 'enhydro';
@@ -172,7 +200,18 @@ export function validatePreset(p: Preset): string[] {
     const where = `${p.id}/${s.name}`;
     if (!(s.durationYears > 0)) bad.push(`${where}: duration must be positive`);
     if (!s.durationSrc) bad.push(`${where}: duration has no source`);
-    if (s.phases.length === 0 && !s.minerals?.length) bad.push(`${where}: no phases`);
+    if (s.phases.length === 0 && !s.minerals?.length && !s.idle) bad.push(`${where}: no phases`);
+    if (s.idle && (s.phases.length > 0 || s.minerals?.length)) bad.push(`${where}: an idle stage deposits nothing, so it has no phases or minerals`);
+    if (s.rupture) {
+      const r = s.rupture;
+      if (!r.src) bad.push(`${where}: rupture has no source`);
+      if (r.atFrac !== undefined && !(r.atFrac >= 0 && r.atFrac < 1)) bad.push(`${where}: rupture atFrac outside 0..1`);
+      if (r.open !== 'cavity') {
+        if ((r.open.noiseAmp ?? 0) > 0 && !((r.open.noiseFreq ?? 0) > 0)) bad.push(`${where}: rupture noiseAmp needs a positive noiseFreq`);
+        const c = r.open.crack;
+        if (!(r.open.scaleCm > 0 && c.widthCm > 0 && c.taperExp > 0 && c.reachFrac > 0 && c.reachFrac <= 1 && c.coreRadiusCm >= 0)) bad.push(`${where}: invalid rupture crack spec`);
+      }
+    }
     if (si > 0 && p.stages[si - 1].name === s.name) bad.push(`${where}: duplicate stage name`);
     if (!s.temperatureC && !s.depthM) bad.push(`${where}: needs a temperatureC or a depthM track`);
     for (const t of tracks) {
@@ -208,6 +247,16 @@ export function validatePreset(p: Preset): string[] {
       if (!o.src) bad.push(`${where}: oscillator has no source`);
     }
   });
+  if (p.stages.filter((s) => s.rupture?.open === 'cavity').length > 1) bad.push(`${p.id}: more than one rupture opens the cavity`);
+  {
+    // the event that opens the cavity comes first: an earlier crack event would open part of a cavity that does not exist yet
+    const starts: number[] = [];
+    p.stages.reduce((t, s) => { starts.push(t); return t + s.durationYears; }, 0);
+    const times = p.stages.map((s, i) => (s.rupture ? { t: starts[i] + (s.rupture.atFrac ?? 0) * s.durationYears, cavity: s.rupture.open === 'cavity' } : undefined)).filter((x) => x !== undefined);
+    const cav = times.find((x) => x.cavity);
+    if (cav && times.some((x) => !x.cavity && x.t < cav.t)) bad.push(`${p.id}: a crack event comes before the event that opens the cavity`);
+  }
+  if (p.stages.filter((s) => s.rupture).length > 32) bad.push(`${p.id}: more than 32 cavity events`);
   if (p.cavity.cavity.shape === 'crack') {
     const c = p.cavity.cavity.crack;
     if (!c) bad.push(`${p.id}: crack cavity without a crack spec`);

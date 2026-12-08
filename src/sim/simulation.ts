@@ -3,6 +3,7 @@
 
 import { generateCavity, type CavityGrid } from './cavity';
 import { enhydroBubbleFraction } from './chemistry';
+import { planEvents, type EventPlan } from './events';
 import {
   CHEM_AL_MAX_PPM, CHEM_FE_MAX_PPM, CHEM_MN_MAX_PPM, CRYSTAL_BYTES, MATERIALS, MAX_CRYSTALS, MAX_MATERIALS, Material, TIMELINE_ROWS, TIMELINE_SAMPLES,
   isCrystalMat, isLayerMat, isVoidMat, isWaterMat,
@@ -24,6 +25,7 @@ import finalizeWgsl from './gpu/finalize.wgsl?raw';
 import growthWgsl from './gpu/growth.wgsl?raw';
 import metricsWgsl from './gpu/metrics.wgsl?raw';
 import nucleateWgsl from './gpu/nucleate.wgsl?raw';
+import ruptureWgsl from './gpu/rupture.wgsl?raw';
 import supplyWgsl from './gpu/supply.wgsl?raw';
 
 /**
@@ -40,7 +42,8 @@ const UNIFORM_FIELDS: [string, 'u32' | 'f32'][] = [
   ['alpha', 'f32'], ['calciteAniso', 'f32'], ['chem', 'u32'], ['hCm', 'f32'],
   ['iters', 'u32'], ['bubbleFrac', 'f32'], ['sealThr', 'f32'], ['endMode', 'u32'],
   ['numWG', 'u32'], ['druse', 'f32'], ['blend', 'f32'], ['gravRamp', 'f32'],
-  ['levelBands', 'u32'], ['settle', 'f32'], ['settleWall', 'f32'],
+  ['levelBands', 'u32'], ['settle', 'f32'], ['settleWall', 'f32'], ['evBits', 'u32'],
+  ['evCuts', 'u32'],
 ];
 /** Byte offset of the mineral block: the fields rounded up to 16 bytes (an array in a uniform struct starts on a 16 byte boundary). */
 export const MINERAL_BLOCK_OFFSET = Math.ceil((UNIFORM_FIELDS.length * 4) / 16) * 16;
@@ -79,6 +82,7 @@ const KERNELS: Record<string, KernelDef> = {
   decide: { src: finalizeWgsl, entry: 'decide' },
   endApply: { src: finalizeWgsl, entry: 'endApply' },
   cellStats: { src: metricsWgsl, entry: 'cellStats', shape: true },
+  rupture: { src: ruptureWgsl, entry: 'main' },
 };
 
 /** Optional tables of a run: a test passes its own mineral (with a shape) to show that a mineral needs no kernel code. */
@@ -195,6 +199,8 @@ export class Simulation {
   /** The mineral and shape tables this run was compiled with (the built-in ones unless a test passed its own). */
   readonly minerals: readonly MineralDef[];
   readonly shapes: readonly ShapeDef[];
+  /** Cavity events of the run (issue 55): which cells open at which step. */
+  readonly events: EventPlan;
 
   private buf!: Record<string, GPUBuffer>;
   private timeline!: GPUTexture;
@@ -219,6 +225,8 @@ export class Simulation {
     this.totalYears = presetDurationYears(preset);
     this.yearsPerStep = params.yearsPerStep;
     this.totalSteps = Math.ceil(this.totalYears / this.yearsPerStep);
+    this.events = planEvents(preset, this.cavity, seed, this.yearsPerStep);
+    if (this.events.problems.length) throw new Error(`invalid preset ${preset.id}:\n${this.events.problems.join('\n')}`);
   }
 
   static async create(device: GPUDevice, preset: Preset, seed = 1, overrides: ParamOverrides = {}, tables: SimTables = {}): Promise<Simulation> {
@@ -260,6 +268,8 @@ export class Simulation {
       thick: mk('thick', cellBytes), concA: mk('concA', cellBytes), concB: mk('concB', cellBytes), supply: mk('supply', cellBytes),
       crystals: mk('crystals', MAX_CRYSTALS * CRYSTAL_BYTES), accum: mk('accum', MAX_CRYSTALS * 16), ccount: mk('ccount', 16),
       wgSums: mk('wgSums', Math.ceil(total / (256 * 16)) * 4 + 16), stats: mk('stats', STAT.WORDS * 4), extra: mk('extra', MAX_CRYSTALS * 16),
+      // per-cell event mask; a preset without events gets a stub (only the rupture kernel binds it, and it never runs then)
+      evt: mk('evt', this.events.mask.length ? cellBytes : 16),
     };
     this.uniform = device.createBuffer({ label: 'uniform', size: UNIFORM_SLOT * UNIFORM_SLOTS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.timeline = device.createTexture({
@@ -269,8 +279,10 @@ export class Simulation {
     // initial state
     const cin0 = compositionAt(this.preset, params, 0).silicaPpm;
     const conc = new Float32Array(total);
-    for (let i = 0; i < total; i++) if ((this.cavity.cell[i] & 0xff) === Material.Fluid) conc[i] = cin0;
-    device.queue.writeBuffer(this.buf.cell, 0, this.cavity.cell);
+    const cell0 = this.events.cell;
+    for (let i = 0; i < total; i++) if ((cell0[i] & 0xff) === Material.Fluid) conc[i] = cin0;
+    device.queue.writeBuffer(this.buf.cell, 0, cell0);
+    if (this.events.mask.length) device.queue.writeBuffer(this.buf.evt, 0, this.events.mask);
     device.queue.writeBuffer(this.buf.born, 0, this.cavity.born);
     device.queue.writeBuffer(this.buf.concA, 0, conc);
 
@@ -310,7 +322,7 @@ export class Simulation {
     const concOther = orientation === 0 ? b.concB : b.concA;
     const byBinding: Record<number, GPUBuffer> = {
       1: b.cell, 2: b.delta, 3: b.born, 4: b.fill, 5: b.thick, 6: concCur, 7: concOther, 8: b.supply,
-      9: b.crystals, 10: b.accum, 11: b.ccount, 12: b.wgSums, 13: b.stats, 14: b.extra,
+      9: b.crystals, 10: b.accum, 11: b.ccount, 12: b.wgSums, 13: b.stats, 14: b.extra, 15: b.evt,
     };
     return this.device.createBindGroup({
       layout,
@@ -347,6 +359,7 @@ export class Simulation {
       endMode: this.preset.end === 'auto' ? 0 : this.preset.end === 'drain' ? 1 : 2,
       numWG: Math.ceil(this.grid.n ** 3 / (256 * 16)),
       druse: p.druseTransmission, blend: p.regimeBlend, gravRamp: p.gravityRamp,
+      evBits: this.eventBits(step, false), evCuts: this.eventBits(step, true),
     };
     const buf = new ArrayBuffer(UNIFORM_BYTES);
     const dv = new DataView(buf);
@@ -356,6 +369,13 @@ export class Simulation {
     });
     packSlots(dv, MINERAL_BLOCK_OFFSET, slots);
     return buf;
+  }
+
+  /** Bits of the events applied at the start of `step` (only those that cut deposits when `cuts`). */
+  private eventBits(step: number, cuts: boolean): number {
+    let b = 0;
+    for (const e of this.events.events) if (e.step === step && (!cuts || e.cutsDeposits)) b |= e.bit;
+    return b >>> 0;
   }
 
   private dispatch(pass: GPUComputePassEncoder, name: string, slot: number, x: number, y = 1, z = 1, orientation = this.concCur) {
@@ -388,6 +408,7 @@ export class Simulation {
       device.queue.writeBuffer(this.uniform, s * UNIFORM_SLOT, this.packUniform(this.stepIndex + s));
       enc.clearBuffer(this.buf.accum);
       const pass = enc.beginComputePass();
+      if (this.eventBits(this.stepIndex + s, false)) this.dispatch(pass, 'rupture', s, linear);
       this.dispatch(pass, 'supply', s, ...g3);
       for (let it = 0; it < this.params.diffusionIters; it++) {
         this.dispatch(pass, 'diffuse', s, ...g3, this.concCur);
@@ -504,7 +525,7 @@ export class Simulation {
       step: this.stepIndex,
       totalSteps: this.totalSteps,
       done: this.finalized,
-      fillFraction: solid / Math.max(1, this.cavity.counts.cavity),
+      fillFraction: solid / Math.max(1, this.events.cavityCells),
       volumesCm3,
       crystalsNucleated: nCrystals,
       crystalsAlive: alive,
@@ -520,7 +541,7 @@ export class Simulation {
       sealed,
       enhydroWaterFraction: enhydro && fluid + gas > 0 ? fluid / (fluid + gas) : 0,
       endMode: !this.finalized ? 'running' : enhydro ? 'enhydro' : 'drained',
-      cavityVolumeCm3: this.cavity.cavityVolumeCm3,
+      cavityVolumeCm3: this.events.cavityCells * this.cellCm ** 3,
     };
   }
 

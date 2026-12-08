@@ -1,8 +1,10 @@
 // Septarian concretion (Jurassic British type, Hendry 2006, Pratt 2001, Paxton 2021): a ferroan calcite body cut by many thin
 // shrinkage septa into polygonal blocks around a wide central void; the septa are lined with brown fibrous calcite that closes the thin
 // outer ones, then yellow sparry calcite grows on the walls and leaves an open void in the centre on some seeds.
-// Values follow docs/research/presets.md section 8. "sim choice" = no source gives a number. The body cementation and the rupture are
-// pre-history: the crack generator writes the cracked body at t = 0 (docs/sim-model.md, "Crack cavity").
+// Values follow docs/research/presets.md section 8. "sim choice" = no source gives a number. The run starts with the closed, cemented
+// body; at the start of the fringe stage the crack network opens in one step (a cavity event, issue 55, docs/sim-model.md "Cavity
+// events"), after Pratt 2001: the cracks open near-instantaneously after partial cementation, widest at the centre and closing towards
+// the rim. The geometry is the crack cavity below (docs/sim-model.md, "Crack cavity").
 
 import { flat, ramp, stage, type Preset } from './types';
 
@@ -52,7 +54,20 @@ export const septarian: Preset = {
   },
   stages: [
     stage({
+      name: 'body cementation',
+      durationYears: 10_000,
+      durationSrc: 'Pratt2001 p.201 (the cracks open after partial cementation of the body); the length is a sim choice, short, so the closed body is seen before it cracks',
+      phases: [],
+      idle: true,
+      temperatureC: flat(15, COOL),
+      silicaPpm: flat(0, 'none (carbonate stage)'),
+    }),
+    stage({
       name: 'fibrous fringe',
+      rupture: {
+        open: 'cavity',
+        src: 'Pratt2001 p.195, p.199 and p.201 (one near-instantaneous rupture after partial cementation: radial septa plus a polygonal network, widest at the centre, closing at the rim); issue 55',
+      },
       durationYears: 45_000,
       durationSrc: DUR,
       phases: ['calciteFringe'],

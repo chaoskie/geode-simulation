@@ -147,7 +147,7 @@ export function valueNoise(x: number, y: number, z: number, seed: number): numbe
 }
 
 /** Two octaves of value noise, roughly in [-1, 1]. */
-function fbm(x: number, y: number, z: number, seed: number): number {
+export function fbm(x: number, y: number, z: number, seed: number): number {
   return (valueNoise(x, y, z, seed) + 0.5 * valueNoise(x * 2.03 + 11.1, y * 2.03 + 5.3, z * 2.03 + 7.7, seed ^ 0x51ed27)) / 1.5;
 }
 

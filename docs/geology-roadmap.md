@@ -35,6 +35,7 @@ Staples 1965 (via presets.md), Breitkreuz 2013, Götze 2023. A spherulite grows 
 presets.md section 8. A ferroan calcite concretion cemented at shallow burial (9 to 18 °C, Paxton 2021) cracks with gaps widest at the centre (Pratt 2001; mechanism disputed: syneresis, Hendry 2006; earthquakes, Pratt 2001; overpressure, Astin 1986). Fill (Hendry 2006): a brown fibrous calcite fringe normal to the crack walls, optionally siderite, then yellow ferroan sparry calcite that may leave a central void.
 
 - Same crack generator with a random partition (8 to 16 jittered directions) plus 1 or 2 partial concentric shells.
+- The cracks open during the run, at the start of the fringe stage after an idle cementation stage (cavity event, #55).
 - New layer material `FibrousCalcite`; calcite crystals seeded on walls, not only on quartz.
 - A uniform layer rate closes the narrow outer cracks first and leaves the wide centre open for spar points, so stage tracks suffice.
 
@@ -82,7 +83,7 @@ Model hooks: `Stage.depthM?` track (then `temperatureC` optional); `Composition`
 
 ## Decisions (issue #51, settled by the maintainer)
 
-1. The septarian rupture becomes an event during the run, so it can be watched: a cavity event mechanism that the veins epic reuses (#55).
+1. The septarian rupture becomes an event during the run, so it can be watched: a cavity event mechanism that the veins epic reuses (#55). Built: `Stage.rupture` opens the preset's cavity or a crack network of its own in one step at a stage time, optionally cutting earlier deposits; the septarian cements for 10 kyr, then cracks at the start of the fringe stage (docs/sim-model.md "Cavity events").
 2. Depth stays a fluid input only. Overpressure cracking is supported only for rapid burial of clay-rich, low-permeability mud or a sealed concretion, never by depth alone (#56, docs/research/presets.md "Crack mechanism and depth"). An opt-in trigger may come later with full-text numbers.
 3. No Utah aragonite variant: no published determination of the brown layer exists (#58).
 4. opalThreshold and gravityThreshold are numerical proxies: no published value exists (#57, docs/research/formation.md "Opal and gravity banding thresholds"). Replacing them needs a model change, not a number.
