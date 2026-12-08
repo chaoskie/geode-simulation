@@ -30,6 +30,7 @@ Evidence strength is graded **strong** (several independent lines agree, or text
 5. **No paper gives an S_am value for opal-CT or for flat banding**, and the evidence says none should be expected: the controls are nucleation, cations and time. So `opalThreshold` and `gravityThreshold` can be replaced by quantities with a physical basis (`S_crit(T, pH)`, Arrhenius ageing, a flocculation input). A few inputs remain proxies (the flocculation strength per preset, the gel limit, the cation multipliers); the proposal names them.
 6. **Correction:** the "about 0.1 MPa osmotic pressure" criterion for onyx bands in `formation.md` and on #59 is from Kigai 2019, not from Landmesser. The full text (p.873) takes the number from ultrafiltration of sols through collodion tubes (Duclaux 1929, secondary). It is an analogy, not a measurement on agate (section 2.3).
 7. **Follow-up reading (section 6)** confirms the direction of both proposals: dilute monomeric fluid gives quartz, partly polymerised fluid gives chalcedony, colloidal fluid gives opal, and onyx bands come from a quiescent, concentrated fluid (Heaney 1993). In sinter, low oversaturation gives dense silica on surfaces and higher oversaturation gives colloid spheres (Herdianita et al. 2000). Horizontal and wall-lining agate in Thuringian lithophysae formed in the same 68 to 128 °C range (Holzhey 2001, isotopes), so temperature does not separate the two band types there either.
+8. **Second batch (section 7)** changes two inputs. Mg plus alkalinity is a nucleation switch for opal-CT, not a factor of 10: at 150 °C it gives opal-CT lepispheres in 1 day where seawater alone gives none in 6 months (Kastner et al. 1977), so the proposal now treats it as a flag. And the opal-CT window has no fixed lower edge: opal-CT solubility runs from the α-cristobalite curve (well ordered, coarse) up to nearly the amorphous curve (fresh, high surface area), and only Mg-hydroxide nuclei let it nucleate well below opal-A saturation (Williams et al. 1985; Kastner 1977). Moxon et al. 2013 confirm the measured differences between horizontal and wall-lining bands with numbers.
 
 ## 1. Opal-A, opal-CT, chalcedony, quartz: what decides
 
@@ -63,7 +64,7 @@ Consequences:
 - **At `S_am >= 1` the fluid is supersaturated with every phase**, by a factor 1.3 (opal-CT) to 6 to 11 (quartz) at 25 to 100 °C. Solubility alone gives no window above `S_am = 1` in which opal-CT is favoured over opal-A.
 - **The only window where opal-CT is supersaturated and opal-A is not is `0.66 to 0.78 <= S_am < 1`**, nearly independent of temperature. A constant 0.72 is within 10 % from 25 to 250 °C (INFERRED).
 - **Ostwald step rule, field evidence.** In Guaymas Basin pore waters at 72 to 112 °C "the solution is near saturation with respect to opal-A. However, while opal-CT is above saturation, this phase does not precipitate. [...] It is only when the porewater silica concentrations are below saturation for opal-A (opal-CT) that the more stable opal-CT (quartz) phase begins to precipitate" [Aiello2024, full text read, p.80]. MEASURED pore water, saturation indices MODELLED with Gunnarsson and Arnórsson 2000. Strong as a tendency.
-- **The opal-CT solubility itself is contested.** Fournier's curve gives 113 mg/kg at 45 °C; Williams and Crerar 1985, as quoted by Behl and Kassa 2026 (partial read), give about 45 mg/kg, which is the α-cristobalite curve. The difference is ordering and crystallite size [Williams1985a, abstract only]. So the lower edge of the opal-CT window may be as low as about 0.25 to 0.35 of amorphous solubility for well-ordered opal-CT. Kastner and Gieskes 1983 (abstract only) call Fournier's curve the solubility of "a considerably disordered opal-CT".
+- **The opal-CT solubility itself is contested.** Fournier's curve gives 113 mg/kg at 45 °C; Williams and Crerar 1985, as quoted by Behl and Kassa 2026 (partial read), give about 45 mg/kg, which is the α-cristobalite curve. Williams, Parks and Crerar 1985 (now read in full) give 6 to 10 ppm for quartz, 20 to 30 ppm for cristobalite and 60 to 130 ppm for amorphous silica at 25 °C (p.303), and show that each phase's solubility rises with specific surface area (Freundlich-Ostwald, eq. 7, Figs 3 and 4, p.304). In their scheme fresh opal-CT nuclei of about 260 m²/g or more are about as soluble as aged opal-A (point 3 of Fig. 4, p.305), so opal-CT can only start where the fluid sits near opal-A saturation, and it then ripens down toward the cristobalite curve. So the opal-CT "window" is not a band with a fixed lower edge: its edge runs from about 0.23 of amorphous solubility (α-cristobalite at 25 °C, Fournier) to about 0.66 (Fournier's opal-CT) to nearly 1 (fresh nuclei), depending on ordering and size (INFERRED). The authors add that temperature is "not a necessary parameter" of the sequence; it sets the rate (pp.308-309). Kastner and Gieskes 1983 (abstract only) call Fournier's curve the solubility of "a considerably disordered opal-CT".
 - **pH, salt, pressure do not change the ladder.** They act on the aqueous species, so they scale all phases by the same factor (MODELLED from PHREEQC constants; INFERRED for salt from the Azaroual 1997 abstract). Under 15 % between pH 6 and 8; at pH 9 a factor 1.15 at 25 °C and 1.8 to 2.4 above 100 °C. 5 wt% NaCl lowers solubility by 6.5 to 15 %. Pressure about +7 % per 100 bar [Willey1974, abstract]. A pH drop from 9 to 7 at 100 °C raises `S_am` by 1.8 at constant total silica, so a pH drop is a deposition trigger in its own right.
 - **Particle size** matters only below about 5 nm radius (Ostwald-Freundlich with γ = 46 mJ/m², INFERRED): ×1.7 at 2 nm, ×1.2 at 5 nm. Opal-A spheres of 125 to 300 nm (Rondeau 2004) have bulk solubility.
 
@@ -109,7 +110,7 @@ Range for barriers of 22 to 30 kT: about ±10 %. Above pH 7.3 the threshold keep
 What this means: there are three regimes, not two.
 
 1. `S_am < 1`: only crystalline silica can grow, on existing surfaces (chalcedony, quartz). Chalcedony grows from solution below amorphous saturation in nature (Guanajuato veins: amorphous silica during intense boiling, chalcedony as boiling wanes, quartz when it ends; Moncada and Bodnar 2012, full text read, p.306).
-2. `1 < S_am < S_crit`: growth on the walls only (monomer attachment, heterogeneous nucleation), first order near `S_am` 1 to 1.3 and non-linear above [Carroll1998, abstract only]. No sol forms in the bulk.
+2. `1 < S_am < S_crit`: growth on the walls only (monomer attachment, heterogeneous nucleation), first order near `S_am` 1 to 1.3 and non-linear above [Carroll1998, full, pp.1386-1389; rates in section 7]. No sol forms in the bulk.
 3. `S_am > S_crit`: a burst of colloids in the bulk fluid. The monomer drops back toward `S_am = 1` within hours (Tobler 2013 pp.11-12), so nucleation is an event at the moment `S_am` first crosses `S_crit`, for example on cooling, and the silica goes into a colloid pool.
 
 Two independent lines support this split (follow-up reading):
@@ -142,7 +143,7 @@ Verdict: **"opal type by temperature" fails as a deposition rule** (strong). The
 
 1. **Supersaturation picks opal-A** (strong): every rapid deposit from a strongly supersaturated fluid (geyser cooling, flash boiling, quenching on a cold wall) is amorphous, whatever the temperature.
 2. **Ageing makes opal-CT, then chalcedony or quartz** (strong): section 1.4. The "hot means opal-CT" pattern is what ageing predicts, because hot opal ages fast.
-3. **Cations favour opal-CT** (moderate): Mg hydroxide nuclei and alkalinity speed it up (Kastner et al. 1977, abstract only); early opal-CT in Cuban agate carries up to 0.55 wt% Al against 8 to 13 ppm in the quartz of the same sample (Götze 2020, full, p.35); opal-A persists in acid, cation-poor settings (Australia, Tecopa). Williams and Crerar 1985 (abstract): cations flocculate open polymers into opal-CT. No natural dataset varies cations at constant temperature and time, so the size of the effect is not known.
+3. **Cations favour opal-CT** (strong for Mg plus alkalinity): Mg hydroxide nuclei and alkalinity switch it on (Kastner et al. 1977, full, pp.1053-1055); early opal-CT in Cuban agate carries up to 0.55 wt% Al against 8 to 13 ppm in the quartz of the same sample (Götze 2020, full, p.35); opal-A persists in acid, cation-poor settings (Australia, Tecopa). Williams and Crerar 1985 (companion paper, abstract only): cations flocculate open polymers into opal-CT. No natural dataset varies cations at constant temperature and time, so the size of the effect is not known.
 4. **Host type is not the control** (strong): volcanic hosts give opal-AG (Tecopa, Slovakia) and opal-AN (hyalite); a volcanic soil gives opal-CT at ambient temperature.
 
 ### 1.4 Ageing kinetics: opal-A to opal-CT to quartz
@@ -175,7 +176,7 @@ Other controls on the rates:
 
 - **Water**: needed. No reaction in leaked, dry capsules (Ernst and Calvert, via Duffy p.6). Strong.
 - **pH and OH⁻**: speed every step (strong); acid steam condensate also speeds sinter maturation through dissolution [Lynne2007, full, p.636].
-- **Mg and carbonate** speed opal-A to opal-CT (Kastner 1977, abstract only; moderate). **Clay** slows opal-A to opal-CT and speeds opal-CT to quartz (Behl 1999, Cady et al. 1996 p.1381; moderate). Removing cations shifts the transition by only 2 to 5 °C in Guaymas pore waters (Aiello p.80).
+- **Mg and alkalinity** switch opal-A to opal-CT on (Kastner et al. 1977, now full; strong for the direction, see section 7 for the numbers). At 150 °C and pH 8, radiolarians in 0.03 M MgCl2 plus 0.03 M NaHCO3 grew embryonic opal-CT lepispheres in 1 day and well-developed ones in 1 month; in plain seawater, in Mg-free artificial seawater and in NaHCO3 without Mg nothing formed in up to 6 months (Tables 2 and 3, pp.1044-1045; text pp.1052-1053). The nuclei are a Mg-OH compound that forms in a day (p.1054). Carbonate works only as an alkalinity source; borate alkalinity does the same (p.1053). Al, Fe and Mn hydroxides act the same way in preliminary runs (p.1055). Ionic strength from 0.12 to 1.0 has little effect (p.1053). **Clay** slows opal-A to opal-CT and speeds opal-CT to quartz (Behl 1999, Cady et al. 1996 p.1381; Kastner 1977, montmorillonite takes up the Mg and no opal-CT forms, p.1054; Williams et al. 1985, adsorption on clay, pp.307-308; strong). Removing cations shifts the transition by only 2 to 5 °C in Guaymas pore waters (Aiello p.80).
 - **Silica saturation of the fluid**: water near opal-A saturation keeps opal-A metastable and slows conversion (Aiello p.80). In a sealed geode the fluid sits near saturation, so burial kinetics, not sinter kinetics, should apply.
 - **Sinters are about 1000 times faster than burial kinetics** at the same temperature: opal-A to quartz in 456 yr (Sinter Island) to about 50 kyr (Taupo), MEASURED [Lynne2007, pp.613, 636-638]. Open, flushed, porous and often acid settings. Contested which factor dominates. Herdianita et al. 2000 (full, pp.48, 60) give the same order for 29 sinters: opal-A changes little for 10 kyr, becomes opal-CT and opal-C over the next 10 kyr, starts to turn into quartz after about 20 kyr and is all quartz after 50 kyr. Calcite, sulfur, alunite or plant matter in the sinter cut opal-A to opal-C to under 50 yr, "without opal-CT necessarily appearing as an intermediate phase"; fumarole heating converts 3500 yr old opal-A to opal-CT (p.60). At surface temperature the burial rates of the table above predict 5e7 yr or more for the first step alone, so the sinter rate is at least 1000 times faster (INFERRED). For the sim this keeps the earlier conclusion: a sealed geode is closer to burial than to an open sinter, and impurities are the strongest accelerator, which is what the cation multiplier stands for.
 
@@ -186,7 +187,7 @@ Other controls on the rates:
 
 ### 1.5 Direct opal-CT deposition
 
-Moderate evidence that it happens: opal-CT and opal-C without an opal-A precursor in volcanic deposits (Graetsch et al. 1994, secondary) and in Cretaceous opoka (Jurkowska et al. 2026, snippet only); homogeneous precipitation of opal-C in Monterey chert [Cady1996, full, p.1394]. The mechanism is consistent: a fluid below opal-A saturation but above opal-CT saturation, plus nuclei (Mg hydroxide, carbonate). Weak evidence on the conditions: no experiment read here deposits opal-CT from a controlled solution. Oehler 1976 (abstract only) shows the opposite path for gel: silica gel at 100 to 300 °C, 3 kbar, crystallised straight to chalcedonic spherulites with no opal-CT.
+Moderate evidence that it happens: opal-CT and opal-C without an opal-A precursor in volcanic deposits (Graetsch et al. 1994, secondary) and in Cretaceous opoka (Jurkowska et al. 2026, snippet only); homogeneous precipitation of opal-C in Monterey chert [Cady1996, full, p.1394]. The mechanism is consistent: a fluid below opal-A saturation but above opal-CT saturation, plus nuclei (Mg hydroxide, carbonate). Evidence on the conditions, now moderate: in Kastner et al. 1977 opal-CT nucleated on Mg-OH nuclei while dissolved silica stayed below opal-A saturation, and the authors conclude that in calcareous sediments "embryonic opal-CT lepispheres could nucleate from solutions with silica concentrations in equilibrium with low-cristobalite" (p.1055). Without Mg-OH nuclei opal-CT did not form even at opal-A saturation in 6 months (p.1055). Oehler 1973 (secondary via Oehler 1976 p.1144) made opal-CT lepispheres from silica gel at 150 °C, 2 kb in 670 h. So direct opal-CT needs the nuclei; the window alone is not enough (Williams 1985 above). Oehler 1976 (now full) shows the opposite path for gel: silica gel at 100 to 300 °C, 3 kbar, crystallised straight to chalcedonic spherulites with no opal-CT (p.1144); see section 7.
 
 ## 2. Flat (gravity) bands against wall-lining bands
 
@@ -197,7 +198,7 @@ Moderate evidence that it happens: opal-CT and opal-C without an opal-A precurso
 - **Measured differences in the same agates:**
   - sub-particles 0.2 to 2.5 µm in horizontal bands against 0.07 to 0.7 µm in wall-lining agate (Holzhey 1999, secondary via Götze 2020 pp.10-11);
   - water 0.56 to 0.92 wt% in horizontal layers against 0.65 to 1.42 wt% in wall-lining chalcedony (Graetsch et al. 1985, secondary via Götze 2020 p.22);
-  - higher Al, larger crystallites, less moganite and less defect water in horizontal bands, and trace cristobalite read as an amorphous precursor of both band types [Moxon2013, abstract only; numbers behind the paywall].
+  - Moxon et al. 2013 (full), seven Brazilian slabs with both band types: horizontal bands have mean Al 150 to 590 ppm against 28 to 213 ppm in the wall-lining bands of the same agate (Table 3, p.233); moganite 5 to 9 % against 11 to 14 %; α-quartz crystallite size C(101) 62 to 77 nm against 53 to 57 nm; defect-site water 0.78 to 0.87 % against 0.81 to 1.14 % (Table 2, pp.231-232). MEASURED. One old agate (LS-1, 1100 Ma host) shows no difference (both bands matured). Cristobalite in six samples leads the authors to an amorphous silica, opal-CT, opal-C, chalcedony pathway for both band types (abstract; p.245).
   - Temperatures of both band types, one paper: in Lower Permian rhyolite lithophysae of the Thuringian Forest, oxygen isotopes give 124 °C for a wall-layered agate and 68 and 128 °C for two horizontally layered agates, from different localities (Holzhey 2001, full, Table 9 p.176; T max with an assumed water of +3 ‰, p.181; MODELLED). The author puts all agate formation at 70 to 130 °C, below the 200 °C at which agate microstructure is destroyed (p.181, citing Graetsch 1985). So within one district the two band types do not differ in temperature.
   - Heaney 1993 (full, p.72): onyx bands are equigranular microquartz with opal, not radially fibrous chalcedony, and he reads them as deposits of "quiescent and highly concentrated" fluids. He explains onyx bands that cut wall-lining bands as partial dissolution by a second fluid, against Landmesser's reading of the same textures as simultaneous growth. MODELLED, qualitative.
 - **What switches between them.** Petránek 2004 (full, pp.195, 200, 202-203): gravitational bands are "deposition of coagulated silicic acid by the force of gravity", adhesional bands "adhesion of silica to the walls"; coagulation from particle growth, long standing, cooling, falling pH and electrolytes, with divalent and trivalent cations (Mg, Ca, Fe, Al) the effective coagulants (citing Krauskopf 1967). He links high silica supply (early weathering of glass, olivine, Ca-plagioclase in thick flood basalts, humid climate) to gravitational bands and lower supply to adhesional bands; arid-climate volcanics (Permian Bohemia and Saar-Nahe, Triassic Morocco) have few or none. INFERRED by the author from occurrence statistics, weak to moderate. Götze 2020 p.10: "The formation of sol particles requires a high silica concentration".
@@ -240,16 +241,21 @@ At 150 °C all settling is 5.2 times faster.
 | amorphous silica solubility | `log C = 4.52 - 731/T` mg/kg | MODELLED | Fournier and Rowe 1977 (full, `pressure-temperature.md`) | strong |
 | opal-CT solubility | `log C = 4.51 - 781/T` mg/kg; 0.66 to 0.78 of amorphous | MODELLED | Fournier 1977 (secondary) | contested (ordering) |
 | chalcedony solubility | `log C = 4.69 - 1032/T` mg/kg | MODELLED | Fournier 1977 (secondary); `phreeqc.dat` (full) | strong |
-| opal-CT window | `0.72 <= S_am < 1` (0.66 to 0.78 over 25 to 250 °C) | INFERRED | from the curves | strong for the sign, contested for the lower edge |
+| opal-CT window | below `S_am = 1`; lower edge 0.23 (α-cristobalite) to 0.66 to 0.78 (Fournier opal-CT) by ordering and size; fresh nuclei need about 1 | INFERRED | Fournier curves; Williams et al. 1985 pp.303-305 (full) | strong for the sign; the edge is not one number |
 | sol (colloid) nucleation threshold | `S_crit(T, pH)`: 2.95 (50 °C), 2.5 (75 °C), 2.15 (100 °C) at pH 7 | MEASURED crossover, MODELLED interpolation | Weres et al. 1980, Table 3.1, eqs. 2.17.1, A3.1.5 (full) | strong 50 to 100 °C, pH 5.7 to 7.3; weak outside |
 | nucleation barrier at crossover | 25 kT (22 to 30) | INFERRED | fitted to Weres Table 3.1 | moderate |
 | silica-water interfacial energy | 45 to 46 mJ/m² (41 at pH 7, ionized) | MEASURED, MODELLED fit | Weres 1980 p.48, p.138 (full) | strong |
 | induction time | `∝ (ln S)^-12` | MEASURED fit | Makrides 1978 via Weres p.48 (secondary) | moderate |
-| linear growth regime | first order for `S_am < 1.3` | MEASURED | Carroll et al. 1998 (abstract only) | moderate |
+| wall growth, near saturation | `r = 10^-1.89 · exp(-61.1 kJ/mol / RT) · (S_am - 1)` mol m⁻² s⁻¹ (pH 7.2), lab, `S_am < 1.3` | MEASURED | Carroll et al. 1998 eq. 13 p.1389 (full) | moderate |
+| wall growth, field | `r = 1e-10 · S_am^4.4` mol m⁻² s⁻¹, 58 to 100 °C, `S_am` 1.35 to 2.2; up to 400 times the lab law | MEASURED | Carroll et al. 1998 eq. 14, Table 4, pp.1387-1389 (full) | moderate |
+| no growth without seed | none in 3 days after cooling 120 to 100 °C without amorphous seed | MEASURED | Carroll et al. 1998 p.1386 | moderate |
 | opal-A to opal-CT rate | A 2.37e4 /yr, Ea 66.9 kJ/mol (slow: 8421 /yr, 70.0 kJ/mol) | MODELLED | Mizutani 1970 via Aiello 2024 p.79; Aiello 2024 (full) | moderate (factor 8 between fits) |
 | opal-CT ordering rate | A 2.62e7 /yr, Ea 83.7 kJ/mol | MODELLED | Kano 1983 via Duffy 1993 p.11 (secondary) | moderate |
 | opal-CT to quartz rate | A 1.11e9 /yr, Ea 97.1 kJ/mol, zero order; quartz only after d(101) <= 4.05 Å | MEASURED at 300 to 500 °C, extrapolated | Ernst and Calvert 1969 (full); Duffy 1993 (full) | moderate; weak below 100 °C |
-| cation multiplier on opal-A to opal-CT | about ×10 (Mg, carbonate, alkaline), ×0.1 (clay) | INFERRED (direction from Kastner 1977, abstract) | | weak |
+| Mg-OH nucleation switch for opal-CT | with Mg and alkalinity (5.6 to 30 meq/l, pH 8): opal-CT in 1 day to 1 month at 150 °C; without either: none in 6 months; clay suppresses | MEASURED | Kastner et al. 1977 Tables 2 and 3, pp.1044-1055 (full) | strong for the switch; the size of the speed-up outside the lab is not known |
+| Mg-dosed sol at room temperature | opal-CT development within 14 years (1600 ppm sol, Mg at 0.6 % of the colloidal silica) | MEASURED | Moxon 1996 via Moxon et al. 2013 p.237 (secondary) | weak (one sample) |
+| gel to quartz (chalcedony), 3 kbar | 50 % quartz after about 5200 h at 100 °C, 170 h at 165 °C, 40 h at 200 °C; apparent Ea about 70 kJ/mol; pH probably rose to about 10 | MEASURED, Ea INFERRED | Oehler 1976 Table 1, Fig. 4, pp.1143-1145 (full) | moderate for the path, weak for the rates |
+| horizontal against wall bands, Brazil | Al 150 to 590 against 28 to 213 ppm; moganite 5 to 9 against 11 to 14 %; crystallite 62 to 77 against 53 to 57 nm | MEASURED | Moxon et al. 2013 Tables 2, 3 (full) | strong |
 | primary sol particle size | 1.4 to 2 nm nucleus, about 8 nm final | MEASURED | Tobler 2009 (abstract), Tobler 2013 (full) | strong |
 | particle size, horizontal against wall bands | 0.2 to 2.5 µm against 0.07 to 0.7 µm | MEASURED | Holzhey 1999 via Götze 2020 pp.10-11 (secondary) | moderate |
 | grain size in Uruguay bands | quartz 0.5 to 4 µm, spherulites to 100 to 200 µm, coarse at base | MEASURED | Lu and Sunagawa 1994, pp.53, 71, 73 (full) | strong |
@@ -274,9 +280,9 @@ The maintainer decides. No sim code is changed by this research step. Each propo
 1. **Deposition gate: opal (amorphous) where the bulk fluid makes a sol.** A silica layer cell deposits opal when `S_am > S_crit(T, pH)` (section 1.2), with `pH` a stage input (default 7) and the smooth weight `1 / (1 + (ln S_crit / ln S_am)^12)` if a hard switch is unwanted (the induction-time law). This replaces `opalThreshold` (a constant of at least 2) with a function of temperature and pH that is measured between 50 and 100 °C. Below `S_crit`, layers grow as chalcedony as now.
 2. **Ageing: what the opal is called is set by its time at temperature.** Each opal cell keeps its `born` time. At the end of each stage (T is uniform over the grid, so this is a CPU sum over stages), integrate `∫ k1(T(t)) dt` from `born` to the end of the run with the opal-A to opal-CT rate of section 1.4. Fraction converted `1 - exp(-∫k1 dt)`; above 0.5 the cell renders as opal-CT, below as opal-A. The same integral with the ordering and opal-CT to quartz rates can turn old opal-CT into chalcedony. Defaults: Mizutani 1970 (fast) with Aiello 2024 as the "slow" option. An optional `postFormationAgeing` (years and temperature after the run) would let a preset show what 100 Myr of burial does, but given tension 2 in section 1.4 it should stay off by default.
 
-Expose `A` and `Ea` of each step as tunables. A cation multiplier (default 1, range 0.1 to 10) is a labelled proxy (weak).
+Expose `A` and `Ea` of each step as tunables. Replace the earlier "cation multiplier, 0.1 to 10" with a stage flag `mgNuclei` (fluid carries Mg and alkalinity, pH about 8 or more, and no clay sink). Kastner 1977 shows this is an on-off control of opal-CT nucleation, not a modest factor. With the flag, opal-CT ageing runs with a large multiplier (default 1e3, range 1e2 to 1e5; a labelled proxy: the lab runs used clean, high-area biogenic opal); without it, the burial rates apply. A clay flag sets the multiplier below 1.
 
-**Optional third part: direct opal-CT.** Deposit opal-CT directly only when `0.72 <= S_am < 1` and a stage flag says Mg or alkaline nuclei are present. This is supported by the solubility ladder and Aiello 2024, but the lower edge of the window is contested and no experiment was read that does it. It is only needed if a preset wants opal-CT that never was opal-A.
+**Optional third part: direct opal-CT.** Deposit opal-CT directly only when `S_am` lies below 1 and above the opal-CT curve (default 0.72) and `mgNuclei` is set. Kastner 1977 now gives the experiment: opal-CT nucleated on Mg-OH nuclei from solution below opal-A saturation (p.1055). Without the flag no direct opal-CT (Williams 1985: fresh nuclei need near opal-A saturation). It is only needed if a preset wants opal-CT that never was opal-A.
 
 **What this does to the presets (INFERRED, `S_am` from Fournier and Rowe 1977 and `S_crit` at pH 7).** The sim's own `S_am` uses the van't Hoff law in `chemistry.ts`, which overestimates amorphous solubility by 15 to 30 % at 75 to 150 °C (`pressure-temperature.md`), so the sim's `S_am` is lower than these:
 
@@ -288,7 +294,7 @@ Expose `A` and `Ea` of each step as tunables. A cation multiplier (default 1, ra
 | Thunderegg banded chalcedony | 152 | 1000 | 1.6 | 1.74 | no | |
 | Paraná chalcedony | 30 | 230 | 1.8 | 3.5 | no | |
 
-So: the Moroccan rim forms as opal and would need a long hot history or a cation multiplier to be opal-CT when the run ends (Dumańska-Słowik 2013 shows it is opal-CT today, after about 200 Myr). The thunderegg rim can move up toward Götze's temperature only if its silica is raised above the current 1000 ppm cap (a sim choice) and the above-100 °C extrapolation of `S_crit` is accepted. At 170 °C a sol-born opal would be opal-CT within about 1e4 to 5e4 yr, which matches the "hot opal is CT" observation without a temperature rule.
+So: the Moroccan rim forms as opal and would need a long hot history or the `mgNuclei` flag to be opal-CT when the run ends (Dumańska-Słowik 2013 shows it is opal-CT today, after about 200 Myr). The thunderegg rim can move up toward Götze's temperature only if its silica is raised above the current 1000 ppm cap (a sim choice) and the above-100 °C extrapolation of `S_crit` is accepted. At 170 °C a sol-born opal would be opal-CT within about 1e4 to 5e4 yr, which matches the "hot opal is CT" observation without a temperature rule.
 
 **Why not the candidate "opal type by temperature" from #59.** Section 1.3: it fails in both directions, and the data behind it are two isotope maxima and one fluid-inclusion sample. Ageing reproduces the same correlation (hot opal-A turns into CT in 1e3 to 1e5 yr, cool opal-A stays A for 1e7 yr or more) and also explains the exceptions.
 
@@ -302,7 +308,7 @@ So: the Moroccan rim forms as opal and would need a long hot history or a cation
 
 The floor weight then scales with the colloid mass, `g = gravityLayering · F · clamp(c_col / c_vis, 0, 1)`, which replaces `gravityRamp`. `c_vis` is the colloid load that gives a visible band per pulse (INFERRED: about 0.5 g/L gives about 25 µm per 5 cm fill). It is a labelled proxy: the physics says band thickness is mass per episode, not a threshold.
 
-Measured properties that a floor layer may carry (direction only): coarser particles, higher Al, larger crystallites, less water and less moganite, grain size coarse at the base of each pulse, length-slow spherulite rims. Orientation must be exactly normal to gravity at deposition (strong). Do not hard-code the order: allow horizontal-first (Brazil) and horizontal-last (Lu and Sunagawa) and alternation.
+Measured properties that a floor layer may carry (direction only): coarser particles, higher Al, larger crystallites, less water and less moganite, grain size coarse at the base of each pulse, length-slow spherulite rims. Orientation must be exactly normal to gravity at deposition (strong). Supply pattern (from Moxon et al. 2013 p.244, their speculation): horizontal bands are "discrete" deposits "of limited duration", wall lining needs "a continuous and greater input of silica". This fits the proposal if a pulse is read as a short overshoot above `S_crit` that makes one burst of colloids and one floor band (the monomer falls back within hours, section 1.2), while steady supply keeps `S_am` between 1 and `S_crit` and feeds wall growth (INFERRED). So a pulsed silica input in a stage should favour floor bands and a steady one wall bands, at the same mean concentration. Do not hard-code the order: allow horizontal-first (Brazil) and horizontal-last (Lu and Sunagawa) and alternation.
 
 **What this does to the presets (INFERRED, pH 7).** Paraná chalcedony at 30 °C and 230 ppm has `S_am` 1.8 against `S_crit` 3.5: no sol and no onyx floor bands. To keep the onyx bands that `presets.md` section 1 describes, that stage needs a silica pulse of at least about 450 ppm at 30 °C, which a cooling path from about 150 °C amorphous saturation provides. The thunderegg banded chalcedony at 152 °C and 1000 ppm (`S_am` 1.6, `S_crit` 1.74) also falls just below the threshold. The current thunderegg flat bands come from the `levelBands` sink rule of issue 52, which this proposal would also gate.
 
@@ -311,8 +317,8 @@ Measured properties that a floor layer may carry (direction only): coarser parti
 ### 4.3 What must stay a proxy
 
 - `S_crit` above 100 °C and above pH 7.3 (CNT extrapolation; no measurement read).
-- The lower edge of the opal-CT window (opal-CT solubility depends on ordering).
-- The cation multiplier on ageing and the flocculation input F (direction known, size not).
+- The lower edge of the opal-CT window (opal-CT solubility depends on ordering and size; Williams 1985).
+- The size of the `mgNuclei` speed-up outside the lab, and the flocculation input F (switch measured, size not).
 - `c_gel`, `c_vis` and the sediment porosity.
 - Post-formation ageing at low temperature (tension 2 in section 1.4).
 
@@ -323,15 +329,11 @@ Measured properties that a floor layer may carry (direction only): coarser parti
 
 ## 5. Papers for the maintainer to fetch
 
-Still missing, in order of how much they would change the proposal (items 8 to 10 of the first list arrived and are read; see section 6):
+Still missing (items 1 to 5 of the earlier list arrived and are read; see sections 6 and 7):
 
-1. Kastner, Keene and Gieskes 1977, *Geochim. Cosmochim. Acta* 41, 1041-1059, doi:10.1016/0016-7037(77)90099-0. Opal-A to opal-CT rates at 25 and 150 °C with and without Mg; calibrates the cation multiplier.
-2. Moxon, Petrone and Reed 2013, *Mineral. Mag.* 77, 227-248, doi:10.1180/minmag.2013.077.3.02. The Al, water, crystallite and moganite numbers of horizontal against wall bands.
-3. Williams, Parks and Crerar 1985, *J. Sediment. Petrol.* 55, 301-311, doi:10.1306/212F86AC-2B24-11D7-8648000102C1865D. Opal-CT solubility against ordering: fixes the lower edge of the opal-CT window.
-4. Oehler 1976, *GSA Bull.* 87, 1143-1152, doi:10.1130/0016-7606(1976)87<1143:HCOSG>2.0.CO;2. Gel to chalcedony times per temperature.
-5. Carroll et al. 1998, *Geochim. Cosmochim. Acta* 62, 1379-1396, doi:10.1016/S0016-7037(98)00052-0. Growth rate law at 60 to 120 °C, lab against field.
-6. Iler 1979, *The Chemistry of Silica* (Wiley), chapters 3 and 4. Gel time against pH and concentration, sol against precipitate. (The file supplied was a one-page book review, not the book.)
-7. Holzhey 1999, *Chemie der Erde* 59, 183-205. The particle sizes of the two band types. (The file supplied was Holzhey 2001, *Chemie der Erde* 61; useful, but it has no particle sizes.)
+1. Iler 1979, *The Chemistry of Silica* (Wiley), chapters 3 and 4. Gel time against pH and concentration, sol against precipitate. A copy is being looked for.
+2. Holzhey 1999, *Chemie der Erde* 59, 183-205. The particle sizes of the two band types. A copy is being looked for.
+3. Moxon 1996 (cited by Moxon et al. 2013 p.237): the 14-year room-temperature sol experiments with Mg and Fe. Not yet identified exactly.
 
 Not found anywhere: a 2013 paper by Lüttich on Uruguay agates (a 2008 *Der Aufschluss* 59(3) article on a new theory of Uruguay agates exists, author not confirmed); Etoh 2002 is about bladed quartz at Hishikari, not about opal. Print only: Landmesser 1984 (*Mitt. Pollichia* 72), Petránek 2006 (*Der Aufschluss* 57), Pabian and Zarins 1994, Götze 2011 (*Achate III*).
 
@@ -351,7 +353,46 @@ The maintainer supplied nine PDFs. What each gave:
 | Dixit and Carroll 2007, *Geochem. Trans.* 8:3 | not relevant: diopside dissolution, not silica. Probably fetched in place of Carroll et al. 1998 | title only |
 | "Iler 1980" | a one-page review of the book, not the book | full |
 
-A text summarising Moxon, Petrone and Reed 2013 was also supplied. It was produced by a search assistant, not by the paper, and its numbers (band ages, Al profiles per sample, moganite and water trends) could not be checked against the paper. None of it is used here; the paper stays on the fetch list.
+A text summarising Moxon, Petrone and Reed 2013 was also supplied. It was produced by a search assistant, not by the paper, and none of it is used. Checked afterwards against the paper (section 7): the band ages (43 to 63 Ma, wall lining 7 to 27 Ma later) and the two Al series (849 to 177 ppm and 397 to 222 ppm) are correct. Its "linear decay" model, rates, wt% ranges and ages per stage are not in the paper as stated, and its table mixes in numbers from other papers. Its claims about horizontal bands having less moganite and water and larger crystallites agree with the paper's direction.
+
+## 7. Second batch (December 2026)
+
+Five more papers, all read in full: Kastner et al. 1977, Williams, Parks and Crerar 1985, Oehler 1976, Carroll et al. 1998, Moxon et al. 2013.
+
+**Kastner, Keene and Gieskes 1977** (*GCA* 41, 1041-1059). Cleaned Eocene radiolarians and Quaternary diatoms in seawater and artificial solutions, pH 8, at 150 °C (sealed Pyrex, 1 day to 6 months) and room temperature (pp.1044-1046).
+
+- Seawater alone, 150 °C: dissolution only, no silica precipitation after 1 and 6 months, dissolved silica up to more than 10 000 µM, about opal-A saturation (Table 2, p.1044; p.1055). MEASURED.
+- With foraminifera (CaCO3) in seawater: embryonic opal-CT lepispheres in 1 month, Mg falling by about 33 mM (Table 2; p.1052). With 0.03 M MgCl2 and 0.03 M NaHCO3: embryonic lepispheres after 1 day, well-developed lepispheres after 1 month, replacement of tests after 3 months (Table 3; p.1053). With only 5.6 meq/l alkalinity: few embryonic lepispheres. Without Mg, or with montmorillonite: none (pp.1053-1054). MEASURED.
+- Mechanism: nuclei with Mg:OH about 1:2 form in a day and attract silanol groups (pp.1054, 1057). Conclusion 4: reactive clays retard opal-A to opal-CT; conclusion 1: geochemistry often reverses the depth (temperature) order of silica phases (p.1057).
+- For the sim: section 1.4 (switch, not factor), section 1.5 (direct opal-CT), section 4.1 (`mgNuclei` flag). The speed-up relative to the burial fits is large (opal-CT in a month at 150 °C, against 1.8e4 yr t90 from Mizutani) but comes from clean, high-area tests and pH 8 with 30 meq/l alkalinity; how much carries over to a geode fluid is not known (weak).
+
+**Williams, Parks and Crerar 1985** (*J. Sediment. Petrol.* 55, 301-311). A thermodynamic argument, no new experiments.
+
+- Solubility at 25 °C: quartz 6 to 10, cristobalite 20 to 30, amorphous 60 to 130 ppm (p.303); dissolution rates at 25 °C, pH 8.5: silica glass 39e-6, cristobalite 6e-6, tridymite 4.5e-6, quartz 2.8e-6 g m⁻² day⁻¹ (Stöber 1966, secondary, p.304).
+- Solubility grows with specific surface area (eq. 7, Figs 3 to 5, pp.304-305), so the sequence opal-A, opal-CT, quartz follows from Ostwald ripening alone; temperature only sets the rate (pp.308-309). MODELLED.
+- Anything that lowers the H4SiO4 activity (Mg complexation, adsorption on clay, zeolite or clay growth) slows opal-CT and can let opal-A skip to quartz; the authors note there are "no well documented studies" of the skip in nature (pp.306-308).
+- Activation energies quoted: opal-A to opal-CT 17.0 and opal-CT to quartz 14.3 kcal/mol in KOH (Mizutani), 23.2 kcal/mol in pure water (Ernst and Calvert); Stein and Kirkpatrick 1976 refit Ernst and Calvert as first-order nucleation and growth rather than zero order (p.302, secondary). The zero-order law in section 1.4 is therefore one of two fits.
+
+**Oehler 1976** (*GSA Bull.* 87, 1143-1152). Ludox gel (30 wt% SiO2) set at pH 7 with 0.1 N NaCl, in silver capsules at 3 kbar, 100 to 300 °C, 25 to 5200 h (p.1143).
+
+- Quartz only, mostly as chalcedony spherulites of about 20 µm, no opal-CT detected (pp.1144-1145). The pH probably rose to about 10 by reaction with the silver (pp.1143-1144). MEASURED.
+- Percent quartz (Table 1, p.1143): 100 °C, 0 % up to 670 h, 50 % at 5200 h; 165 °C, traces to 100 h, then 52, 66, 71, 82 % at 170, 335, 505, 670 h; 200 °C, 17 % at 25 h and 72 % at 50 h; 300 °C, 83 % at 25 h. An induction period, a linear stage, then a slow stage (p.1145). From the half-times the apparent Ea is about 70 kJ/mol (INFERRED here, 100 to 200 °C). Absolute rates are 1e4 times or more faster than the Ernst and Calvert extrapolation, as expected for an alkaline, 30 wt% gel.
+- Spherulitic chalcedony needs a viscous colloid; silica must be concentrated "well in excess" of monosilicic acid saturation, about 120 ppm at room temperature (p.1147). Once dissolved silica falls below what sustains a viscous colloid, euhedral quartz grows on the spherulites (p.1148). This is the lab counterpart of Heaney's ladder (section 1.2) and of the chalcedony-then-drusy-quartz order in agates.
+- For the sim: if a preset ever deposits gel in place (`c_col > c_gel`, section 4.2), that layer should age to chalcedony directly, not through opal-CT. The rates are not transferable.
+
+**Carroll, Mroczek, Alai and Ebert 1998** (*GCA* 62, 1379-1396).
+
+- Lab, pH 3 to 8.7, 60 to 120 °C, `S_am` below 1.3: rate first order in (`S_am` - 1), Ea 61 ± 1 kJ/mol (eq. 13, p.1389; p.1386). No precipitation without amorphous seed for 3 days after cooling from 120 to 100 °C (p.1386): growth needs a surface below `S_crit`, which agrees with the nucleation threshold of section 1.2.
+- Field, Wairakei, 58 to 100 °C, `S_am` 1.35 to 2.2: rate about `1e-10 · S_am^4.4` mol m⁻² s⁻¹, overall Ea 50 ± 3 kJ/mol, up to 400 times the lab law at lower temperature and higher supersaturation; the authors attribute it to surface nucleation, with Al enriched four orders of magnitude on the reacted sand (Table 4 p.1387; eq. 14, pp.1388-1389). MEASURED.
+- Wall growth this implies (INFERRED, molar volume 2.9e-5 m³/mol): about 0.5 µm/yr at `S_am` 1.5 and about 2 µm/yr at `S_am` 2, in a flowing fluid. A 1 mm wall band then needs 500 to 2000 years of steady supply at those values, which is the right order for the sim's stage durations.
+
+**Moxon, Petrone and Reed 2013** (*Mineral. Mag.* 77, 227-248). XRD, TGA and microprobe on Brazilian agates with lower horizontal and upper wall-lining chambers.
+
+- Numbers in section 2.1 and the parameter table (Tables 2 and 3, pp.231-233). Al falls upward through the horizontal bands of Brazil-4 (849, 469, 414, 321, 177 ppm) but jumps around in Brazil-6 (397, 332, 584, 755, 222 ppm) (p.240).
+- Ages: horizontal bands 43 to 63 Ma, wall lining 7 to 27 Ma later, against a 135 Ma host (abstract; Table 4, p.243). These are MODELLED from a crystallite-size against host-age calibration, not dated; weak as absolute ages, moderate as a relative order.
+- Opal-C found in about 20 agates from hosts younger than 89 Ma, never in older ones (p.237). This supports tension 2 of section 1.4: opal-C survives tens of millions of years in agates, and ageing after formation is slow.
+- Formation temperature: "still not known with certainty" whether below 40 °C or 40 to under 100 °C (p.237); the genesis model speculates below 50 °C (p.244).
+- Horizontal bands are "discrete" deposits "of limited duration", wall lining needs "a continuous and greater input of silica" (p.244, speculation); geopetal banding is less common than wall lining (p.245). Used in section 4.2.
 
 ## References
 
@@ -362,7 +403,7 @@ Access level in brackets. "Secondary" names the paper it was read in.
 - [Azaroual1997] Azaroual M., Fouillac C., Matray J.M. (1997) Solubility of silica polymorphs in electrolyte solutions I. *Chem. Geol.* 140, 155-165. doi:10.1016/S0009-2541(97)00046-6 [abstract]
 - [BehlKassa2026] Behl R.J., Kassa T.G. (2026) *Front. Earth Sci.* 14, 1754395. doi:10.3389/feart.2026.1754395 [partial]
 - [Cady1996] Cady S.L., Wenk H.-R., Downing K.H. (1996) HRTEM of microcrystalline opal in chert and porcelanite from the Monterey Formation. *Am. Mineral.* 81, 1380-1395 [full]
-- [Carroll1998] Carroll S., Mroczek E., Alai M., Ebert M. (1998) Amorphous silica precipitation (60 to 120 °C): comparison of laboratory and field rates. *Geochim. Cosmochim. Acta* 62, 1379-1396. doi:10.1016/S0016-7037(98)00052-0 [abstract]
+- [Carroll1998] Carroll S., Mroczek E., Alai M., Ebert M. (1998) Amorphous silica precipitation (60 to 120 °C): comparison of laboratory and field rates. *Geochim. Cosmochim. Acta* 62, 1379-1396. doi:10.1016/S0016-7037(98)00052-0 [full]
 - [Chauviré2019] Chauviré B. et al. (2019) Pedogenic origin of precious opals from Wegel Tena (Ethiopia). *Appl. Geochem.* 101, 127-139. doi:10.1016/j.apgeochem.2018.12.028 [full, HAL copy; p.135]
 - [Chauviré2023] Chauviré B. et al. (2023) Cracking of gem opals. *Minerals* 13, 356. doi:10.3390/min13030356 [full, pp.2-3]
 - [Duffy1993] Duffy C.J. (1993) Kinetics of silica-phase transitions. Los Alamos report LA-12564-MS, OSTI 138671 [full]
@@ -381,7 +422,7 @@ Access level in brackets. "Secondary" names the paper it was read in.
 - [Hunt2013] Hunt J.D., Ezzedine S.M., Bourcier W., Roberts S. (2013) Kinetics of the gelation of colloidal silica at geothermal conditions. 38th Stanford Geothermal Workshop, SGP-TR-198, OSTI 1068999 [full]
 - [IAPWS2008] IAPWS R12-08, viscosity of ordinary water substance [full]
 - [KanoTaguchi1982] Kano K., Taguchi K. (1982) Experimental study on the ordering of opal-CT. *Geochem. J.* 16, 33-41. doi:10.2343/geochemj.16.33 [full]
-- [Kastner1977] Kastner M., Keene J.B., Gieskes J.M. (1977) *Geochim. Cosmochim. Acta* 41, 1041-1059. doi:10.1016/0016-7037(77)90099-0 [abstract]
+- [Kastner1977] Kastner M., Keene J.B., Gieskes J.M. (1977) *Geochim. Cosmochim. Acta* 41, 1041-1059. doi:10.1016/0016-7037(77)90099-0 [full]
 - [KastnerGieskes1983] Kastner M., Gieskes J.M. (1983) Opal-A to opal-CT transformation: a kinetic study. *Dev. Sedimentol.* 36, 211-227. doi:10.1016/S0070-4571(08)70092-X [abstract]
 - [Kigai2019] Kigai I.N. (2019) The genesis of agates and amethyst geodes. *Can. Mineral.* 57, 867-883. doi:10.3749/canmin.1900028 [full]
 - [LuSunagawa1994] Lu Taijing, Sunagawa I. (1994) Texture formation of agate in geode. *Mineral. J.* 17, 53-76. doi:10.2465/minerj.17.53 [full, scan; pp.53, 54, 71-73]
@@ -390,11 +431,11 @@ Access level in brackets. "Secondary" names the paper it was read in.
 - [MartinGaillou2018] Martin E., Gaillou E. (2018) Gem opal formation at Lake Tecopa. *Am. Mineral.* 103. doi:10.2138/am-2018-6131 [full, accepted preprint]
 - [Metin2010] Metin C.O., Lake L.W., Miranda C.R., Nguyen Q.P. (2010) Stability of aqueous silica nanoparticle dispersions under subsurface conditions. NSTI-Nanotech 2010, vol. 3, 627-630 [full]
 - [MoncadaBodnar2012] Moncada D., Bodnar R.J. (2012) Gangue mineral textures and fluid inclusion characteristics of the Santa Margarita vein, Guanajuato. *Cent. Eur. J. Geosci.* 4, 300-309. doi:10.2478/s13533-011-0057-8 [full]
-- [Moxon2013] Moxon T., Petrone C.M., Reed S.J.B. (2013) *Mineral. Mag.* 77, 227-248. doi:10.1180/minmag.2013.077.3.02 [abstract]
+- [Moxon2013] Moxon T., Petrone C.M., Reed S.J.B. (2013) *Mineral. Mag.* 77, 227-248. doi:10.1180/minmag.2013.077.3.02 [full]
 - [MoxonPalyanova2020] Moxon T., Palyanova G. (2020) Agate genesis: a continuing enigma. *Minerals* 10, 953. doi:10.3390/min10110953 [full]
 - [MoxonRios2004] Moxon T., Rios S. (2004) Moganite and water content as a function of age in agate. *Eur. J. Mineral.* 16, 269-278. doi:10.1127/0935-1221/2004/0016-0269 [full]
 - [Murray1994] Murray R.W. (1994) Chemical criteria to identify the depositional environment of chert. *Sediment. Geol.* 90, 213-232. [full, not used for the gates]
-- [Oehler1976] Oehler J.H. (1976) Hydrothermal crystallization of silica gel. *GSA Bull.* 87, 1143-1152 [abstract]
+- [Oehler1976] Oehler J.H. (1976) Hydrothermal crystallization of silica gel. *GSA Bull.* 87, 1143-1152. doi:10.1130/0016-7606(1976)87<1143:HCOSG>2.0.CO;2 [full]
 - [Petranek2004] Petránek J. (2004) Gravitationally banded ("Uruguay-type") agates in basaltic rocks: where and when? *Bull. Geosci.* 79, 195-204 [full]
 - [PHREEQC] Parkhurst D.L., Appelo C.A.J., database files `phreeqc.dat`, `wateq4f.dat`, `llnl.dat`, `minteq.v4.dat` (usgs-coupled/phreeqc3) [full, silica entries]
 - [Pineau2023] Pineau M., Chauviré B., Rondeau B. (2023) Near-infrared signature of hydrothermal opal: Icelandic silica sinters. *Eur. J. Mineral.* 35, 949-967. doi:10.5194/ejm-35-949-2023 [full]
@@ -405,5 +446,5 @@ Access level in brackets. "Secondary" names the paper it was read in.
 - [Tobler2013] Tobler D.J., Benning L.G. (2013) In situ and time resolved nucleation and growth of silica nanoparticles under simulated geothermal conditions. *Geochim. Cosmochim. Acta* 114, 156-168. doi:10.1016/j.gca.2013.03.045 [full, accepted manuscript]
 - [Weres1980] Weres O., Yee A., Tsao L. (1980) Kinetics of silica polymerization. Lawrence Berkeley Laboratory report LBL-7033, OSTI 5195604 [full, key pages; Table 3.1 on the page image]
 - [Willey1974] Willey J.D. (1974) *Mar. Chem.* 2, 239-250 [abstract]
-- [Williams1985a] Williams L.A., Parks G.A., Crerar D.A. (1985) Silica diagenesis I: solubility controls. *J. Sediment. Petrol.* 55, 301-311 [abstract]
-- Sources only quoted in the papers above (secondary): Mizutani 1970 (via Aiello 2024), Kano 1983 (via Duffy 1993), Makrides et al. 1978 and Baumann 1959 (via Weres 1980), Holzhey 1999 and Graetsch et al. 1985 (via Götze 2020), Murata et al. 1977 (via Duffy 1993), Krauskopf 1967 (via Petránek 2004), Pilipenko 1934 and Kuzmin 1947 (via Moxon and Palyanova 2020), Graetsch et al. 1994 and Jurkowska et al. 2026 (search snippets only), Duclaux 1929, Ovchinnikov et al. 1955, Yusupov 1982 and Gilg et al. 2014 (via Kigai 2019), Fallick et al. 1985, Harris 1989 and Saunders 1990 (via Heaney 1993), Graetsch 1985 (via Holzhey 2001).
+- [Williams1985a] Williams L.A., Parks G.A., Crerar D.A. (1985) Silica diagenesis I: solubility controls. *J. Sediment. Petrol.* 55, 301-311. doi:10.1306/212F86AC-2B24-11D7-8648000102C1865D [full]
+- Sources only quoted in the papers above (secondary): Mizutani 1970 (via Aiello 2024), Kano 1983 (via Duffy 1993), Makrides et al. 1978 and Baumann 1959 (via Weres 1980), Holzhey 1999 and Graetsch et al. 1985 (via Götze 2020), Murata et al. 1977 (via Duffy 1993), Krauskopf 1967 (via Petránek 2004), Pilipenko 1934 and Kuzmin 1947 (via Moxon and Palyanova 2020), Graetsch et al. 1994 and Jurkowska et al. 2026 (search snippets only), Duclaux 1929, Ovchinnikov et al. 1955, Yusupov 1982 and Gilg et al. 2014 (via Kigai 2019), Fallick et al. 1985, Harris 1989 and Saunders 1990 (via Heaney 1993), Graetsch 1985 (via Holzhey 2001), Oehler 1973 (via Oehler 1976), Stöber 1966 and Stein and Kirkpatrick 1976 (via Williams et al. 1985), Moxon 1996 and Hesse 1988 (via Moxon et al. 2013).
