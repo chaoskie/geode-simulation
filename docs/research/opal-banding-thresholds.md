@@ -31,6 +31,7 @@ Evidence strength is graded **strong** (several independent lines agree, or text
 6. **Correction:** the "about 0.1 MPa osmotic pressure" criterion for onyx bands in `formation.md` and on #59 is from Kigai 2019, not from Landmesser. The full text (p.873) takes the number from ultrafiltration of sols through collodion tubes (Duclaux 1929, secondary). It is an analogy, not a measurement on agate (section 2.3).
 7. **Follow-up reading (section 6)** confirms the direction of both proposals: dilute monomeric fluid gives quartz, partly polymerised fluid gives chalcedony, colloidal fluid gives opal, and onyx bands come from a quiescent, concentrated fluid (Heaney 1993). In sinter, low oversaturation gives dense silica on surfaces and higher oversaturation gives colloid spheres (Herdianita et al. 2000). Horizontal and wall-lining agate in Thuringian lithophysae formed in the same 68 to 128 °C range (Holzhey 2001, isotopes), so temperature does not separate the two band types there either.
 8. **Second batch (section 7)** changes two inputs. Mg plus alkalinity is a nucleation switch for opal-CT, not a factor of 10: at 150 °C it gives opal-CT lepispheres in 1 day where seawater alone gives none in 6 months (Kastner et al. 1977), so the proposal now treats it as a flag. And the opal-CT window has no fixed lower edge: opal-CT solubility runs from the α-cristobalite curve (well ordered, coarse) up to nearly the amorphous curve (fresh, high surface area), and only Mg-hydroxide nuclei let it nucleate well below opal-A saturation (Williams et al. 1985; Kastner 1977). Moxon et al. 2013 confirm the measured differences between horizontal and wall-lining bands with numbers.
+9. **Third batch (section 8)**: Moxon 2002 measures how agate keeps ageing after it forms. Crystallite size grows with the log of the host-rock age (from about 360 Å at 38 Ma to about 510 Å, then flat after about 400 Ma), density rises about 2 %, and a diffuse amorphous-like XRD signal fades with age. So post-formation ageing is real but slow and logarithmic, which fits tension 2 of section 1.4. It does not change either gate; it gives `postFormationAgeing` a measured shape.
 
 ## 1. Opal-A, opal-CT, chalcedony, quartz: what decides
 
@@ -183,7 +184,7 @@ Other controls on the rates:
 **Two tensions, both flagged:**
 
 1. Above about 90 °C these parameters make opal-CT to quartz faster than opal-A to opal-CT (97 against 67 kJ/mol), so opal-CT is a short-lived transient. That comes from combining a sediment fit with a 300 to 500 °C lab extrapolation. Weak.
-2. Opal-CT preserved for 55 to 200 Myr in agates (El Picado at 130 to 145 °C fluid inclusions, Sidi Rahal) and moganite preserved for up to about 400 Myr (Moxon and Rios 2004, full, p.269) mean that ageing in a sealed agate after the fluid leaves is far slower than the Ernst and Calvert extrapolation predicts at 25 °C (9e7 yr to quartz). Either the post-formation temperature was very low, or the cavity was dry, or the extrapolation is wrong at low temperature. For a sim run (1e3 to 1e6 yr at the formation temperature) this matters less than for "what does the geode look like 100 Myr later". Contested.
+2. Opal-CT preserved for 55 to 200 Myr in agates (El Picado at 130 to 145 °C fluid inclusions, Sidi Rahal) and moganite preserved for up to about 400 Myr (Moxon and Rios 2004, full, p.269) mean that ageing in a sealed agate after the fluid leaves is far slower than the Ernst and Calvert extrapolation predicts at 25 °C (9e7 yr to quartz). Either the post-formation temperature was very low, or the cavity was dry, or the extrapolation is wrong at low temperature. For a sim run (1e3 to 1e6 yr at the formation temperature) this matters less than for "what does the geode look like 100 Myr later". Contested. Moxon 2002 (full) adds the measured shape of that slow ageing in wall-lining agate: mean crystallite size `= 106 log(host age, Ma) + 211` Å (r = 0.795, 11 regions, 38 to 1100 Ma), about 4.5 Å per 10 Ma over the first 400 Ma, then a plateau near 510 Å (pp.1111-1112, 1115, 1117). The chalcedony coarsens but stays chalcedony for at least 1100 Myr (section 8).
 
 ### 1.5 Direct opal-CT deposition
 
@@ -266,6 +267,7 @@ At 150 °C all settling is 5.2 times faster.
 | gel-time activation energy | 89 to 91 kJ/mol (apparent) | MEASURED | Hunt et al. 2013 (full) | moderate |
 | water in band types | horizontal 0.56 to 0.92 wt%, wall 0.65 to 1.42 wt% | MEASURED | Graetsch 1985 via Götze 2020 p.22 (secondary) | moderate |
 | temperature of band types | horizontal 68 and 128 °C, wall 124 °C (Thuringian lithophysae) | MODELLED (isotopes, assumed water) | Holzhey 2001 Table 9 p.176 (full) | weak (three samples) |
+| post-formation ageing of wall-lining agate | crystallite size `106 log(age, Ma) + 211` Å, r = 0.795; about 360 Å at 38 Ma to about 510 Å, flat after about 400 Ma; density 2.576 to 2.621 g/cm³ (quartz 2.648 to 2.652) | MEASURED (host-rock ages taken as agate ages) | Moxon 2002 pp.1111-1113, 1115, 1117 (full) | moderate for the trend; weak for reading an age off one sample |
 | sinter ageing at the surface | opal-A 10 kyr, opal-CT/C 10 to 20 kyr, quartz from 20 kyr, all quartz by 50 kyr; under 50 yr to opal-C with impurities | MEASURED | Herdianita et al. 2000 pp.48, 60 (full) | strong for sinter; not for sealed geodes |
 | cavity overpressure switch | lining above, onyx below about 0.1 MPa | MEASURED in collodion tubes, INFERRED for agate | Duclaux 1929 via Kigai 2019 p.873 (secondary) | weak |
 
@@ -320,7 +322,7 @@ Measured properties that a floor layer may carry (direction only): coarser parti
 - The lower edge of the opal-CT window (opal-CT solubility depends on ordering and size; Williams 1985).
 - The size of the `mgNuclei` speed-up outside the lab, and the flocculation input F (switch measured, size not).
 - `c_gel`, `c_vis` and the sediment porosity.
-- Post-formation ageing at low temperature (tension 2 in section 1.4).
+- Post-formation ageing at low temperature (tension 2 in section 1.4). Moxon 2002 gives the shape (logarithmic crystallite growth, section 8) but no temperature, so a rate per °C stays a proxy.
 
 ### 4.4 Side findings for other issues
 
@@ -333,7 +335,7 @@ Still missing (items 1 to 5 of the earlier list arrived and are read; see sectio
 
 1. Iler 1979, *The Chemistry of Silica* (Wiley), chapters 3 and 4. Gel time against pH and concentration, sol against precipitate. A copy is being looked for.
 2. Holzhey 1999, *Chemie der Erde* 59, 183-205. The particle sizes of the two band types. A copy is being looked for.
-3. Moxon 1996 (cited by Moxon et al. 2013 p.237): the 14-year room-temperature sol experiments with Mg and Fe. Not yet identified exactly.
+3. Moxon 1996, The co-precipitation of Fe³⁺ and SiO2 and its role in agate genesis. *N. Jb. Miner. Mh.* 1996, H. 1, 21-36 (reference identified in Moxon 2002 p.1118). The room-temperature sol experiments with Mg and Fe, and the coarser texture of clear against iron-stained chalcedony (Moxon 2002 p.1111). No DOI found; print journal.
 
 Not found anywhere: a 2013 paper by Lüttich on Uruguay agates (a 2008 *Der Aufschluss* 59(3) article on a new theory of Uruguay agates exists, author not confirmed); Etoh 2002 is about bladed quartz at Hishikari, not about opal. Print only: Landmesser 1984 (*Mitt. Pollichia* 72), Petránek 2006 (*Der Aufschluss* 57), Pabian and Zarins 1994, Götze 2011 (*Achate III*).
 
@@ -394,6 +396,24 @@ Five more papers, all read in full: Kastner et al. 1977, Williams, Parks and Cre
 - Formation temperature: "still not known with certainty" whether below 40 °C or 40 to under 100 °C (p.237); the genesis model speculates below 50 °C (p.244).
 - Horizontal bands are "discrete" deposits "of limited duration", wall lining needs "a continuous and greater input of silica" (p.244, speculation); geopetal banding is less common than wall lining (p.245). Used in section 4.2.
 
+## 8. Third batch (December 2026)
+
+**Moxon 2002** (*Eur. J. Mineral.* 14, 1109-1118), read in full. XRD crystallite size (Scherrer, mean of five quartz reflections, 32 to 52° 2θ), SEM and hydrostatic density on wall-lining agates from 11 regions with host rocks of 38 to 1100 Ma (Table 1, p.1110). Only wall-lining agate; horizontal bands are not studied.
+
+- Crystallite size against host age: `size = 106 log(age, Ma) + 211` Å, r = 0.795 (Fig. 1, p.1111; p.1112). Means from 363 Å (Brazil, 133 Ma) and 367 Å (Mexico, 38 Ma) to 535 Å (East Midland Valley, 412 Ma) and 514 Å (Lake Superior, 1100 Ma) (Table 2, p.1113). MEASURED, with the host-rock age standing in for the agate age; the paper argues they are about the same ("penecontemporaneous", p.1117), an interpretation built on the correlation itself.
+- Rate: about 4.5 Å per 10 Ma over the first 400 Ma, about 50 % growth in total, and no further growth between 412 and 1100 Ma (pp.1115, 1117). Density rises about 2 % with size (`density = 2.03e-4 · size + 2.510` g/cm³, r = 0.866; Fig. 5, Table 3, pp.1113, 1116); the author puts this down to dissolution and recrystallisation in the presence of water, with volume shrinking, not to a change in composition (p.1116).
+- A diffuse XRD signal over 15 to 33° 2θ is stronger in young agates and fades with age (Fig. 2, p.1112). Its cause, residual amorphous silica or strain between crystallites, is left open (pp.1112, 1115).
+- Extrapolating the line to zero age gives an initial deposit of about 211 Å, that is crystalline; the "region of development" curve below it in Fig. 1 is drawn, not measured (p.1115).
+- The band in contact with the wall (about 2 mm) is more crystalline than the rest of the agate in all four agates compared (pp.1111, 1117). White, red, pale blue and iron-oxide bands from the same agate show no difference in crystallinity, but clear chalcedony is coarser than iron-stained chalcedony (Moxon 1996, secondary, p.1111).
+- SEM: globulites of about 0.2 µm in young agates to units of up to 1 µm in the oldest; a plate-edge structure in white bands appears once the mean size passes about 400 Å (Figs 3, 4, p.1113).
+- Secondary values quoted: isotope formation temperatures of 50 to 120 °C (Fallick et al. 1985, Harris 1989, p.1109); opal-A to opal-CT in marine sediments begins after about 5 to 10 Ma and reaches quartz after about 40 Ma at 500 m depth (Hesse 1988, p.1114); molecular water 0.1 to 0.8 % with no trend in age (Fallick et al. 1987, p.1116).
+
+For the sim:
+
+- Ageing after the fluid leaves continues, but on a log-time scale: going from 38 to 400 Ma changes the crystallite size by about 30 to 40 % (line and means respectively). Over a sim run of 1e3 to 1e6 yr this is nothing. If `postFormationAgeing` is ever built, a log law in age is the measured shape; no temperature is given, so its temperature dependence stays a proxy (section 4.3).
+- The scatter is large. The Brazilian mean (363 Å at 133 Ma) lies 73 Å below the line; read backwards it would give about 27 Ma instead of 133 Ma (INFERRED). Ages read off such a calibration carry an error of a factor of several. Moxon et al. 2013 (section 7) date bands with a related calibration on the C(101) size; whether they used this exact line was not checked. This is another reason to treat their 43 to 63 Ma band ages as a relative order only.
+- Supports the regime ladder of section 1.2: the paper quotes high polymeric silicic acid for fibrous chalcedony and dilute monomeric fluid for the central macro quartz (Moxon 1991, Heaney 1993, p.1109).
+
 ## References
 
 Access level in brackets. "Secondary" names the paper it was read in.
@@ -432,6 +452,7 @@ Access level in brackets. "Secondary" names the paper it was read in.
 - [Metin2010] Metin C.O., Lake L.W., Miranda C.R., Nguyen Q.P. (2010) Stability of aqueous silica nanoparticle dispersions under subsurface conditions. NSTI-Nanotech 2010, vol. 3, 627-630 [full]
 - [MoncadaBodnar2012] Moncada D., Bodnar R.J. (2012) Gangue mineral textures and fluid inclusion characteristics of the Santa Margarita vein, Guanajuato. *Cent. Eur. J. Geosci.* 4, 300-309. doi:10.2478/s13533-011-0057-8 [full]
 - [Moxon2013] Moxon T., Petrone C.M., Reed S.J.B. (2013) *Mineral. Mag.* 77, 227-248. doi:10.1180/minmag.2013.077.3.02 [full]
+- [Moxon2002] Moxon T. (2002) Agate: a study of ageing. *Eur. J. Mineral.* 14, 1109-1118. doi:10.1127/0935-1221/2002/0014-1109 [full]
 - [MoxonPalyanova2020] Moxon T., Palyanova G. (2020) Agate genesis: a continuing enigma. *Minerals* 10, 953. doi:10.3390/min10110953 [full]
 - [MoxonRios2004] Moxon T., Rios S. (2004) Moganite and water content as a function of age in agate. *Eur. J. Mineral.* 16, 269-278. doi:10.1127/0935-1221/2004/0016-0269 [full]
 - [Murray1994] Murray R.W. (1994) Chemical criteria to identify the depositional environment of chert. *Sediment. Geol.* 90, 213-232. [full, not used for the gates]
@@ -447,4 +468,4 @@ Access level in brackets. "Secondary" names the paper it was read in.
 - [Weres1980] Weres O., Yee A., Tsao L. (1980) Kinetics of silica polymerization. Lawrence Berkeley Laboratory report LBL-7033, OSTI 5195604 [full, key pages; Table 3.1 on the page image]
 - [Willey1974] Willey J.D. (1974) *Mar. Chem.* 2, 239-250 [abstract]
 - [Williams1985a] Williams L.A., Parks G.A., Crerar D.A. (1985) Silica diagenesis I: solubility controls. *J. Sediment. Petrol.* 55, 301-311. doi:10.1306/212F86AC-2B24-11D7-8648000102C1865D [full]
-- Sources only quoted in the papers above (secondary): Mizutani 1970 (via Aiello 2024), Kano 1983 (via Duffy 1993), Makrides et al. 1978 and Baumann 1959 (via Weres 1980), Holzhey 1999 and Graetsch et al. 1985 (via Götze 2020), Murata et al. 1977 (via Duffy 1993), Krauskopf 1967 (via Petránek 2004), Pilipenko 1934 and Kuzmin 1947 (via Moxon and Palyanova 2020), Graetsch et al. 1994 and Jurkowska et al. 2026 (search snippets only), Duclaux 1929, Ovchinnikov et al. 1955, Yusupov 1982 and Gilg et al. 2014 (via Kigai 2019), Fallick et al. 1985, Harris 1989 and Saunders 1990 (via Heaney 1993), Graetsch 1985 (via Holzhey 2001), Oehler 1973 (via Oehler 1976), Stöber 1966 and Stein and Kirkpatrick 1976 (via Williams et al. 1985), Moxon 1996 and Hesse 1988 (via Moxon et al. 2013).
+- Sources only quoted in the papers above (secondary): Mizutani 1970 (via Aiello 2024), Kano 1983 (via Duffy 1993), Makrides et al. 1978 and Baumann 1959 (via Weres 1980), Holzhey 1999 and Graetsch et al. 1985 (via Götze 2020), Murata et al. 1977 (via Duffy 1993), Krauskopf 1967 (via Petránek 2004), Pilipenko 1934 and Kuzmin 1947 (via Moxon and Palyanova 2020), Graetsch et al. 1994 and Jurkowska et al. 2026 (search snippets only), Duclaux 1929, Ovchinnikov et al. 1955, Yusupov 1982 and Gilg et al. 2014 (via Kigai 2019), Fallick et al. 1985, Harris 1989 and Saunders 1990 (via Heaney 1993), Graetsch 1985 (via Holzhey 2001), Oehler 1973 (via Oehler 1976), Stöber 1966 and Stein and Kirkpatrick 1976 (via Williams et al. 1985), Moxon 1996 and Hesse 1988 (via Moxon et al. 2013 and Moxon 2002), Fallick et al. 1987, Lange et al. 1984 and Moxon 1991 (via Moxon 2002).
