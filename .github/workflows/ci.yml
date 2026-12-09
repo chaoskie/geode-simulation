@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      # The GPU tests (tests/*Gpu.test.ts) skip on a runner without WebGPU; the determinism
+      # hashes (scripts/sim-check.mjs) still need a local GPU run.
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npx vite build

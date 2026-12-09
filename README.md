@@ -32,6 +32,8 @@ npm run build      # typecheck and production build
 
 Headless checks drive system Chrome through Playwright: `scripts/sim-check.mjs` (simulation, determinism hashes, section images), `scripts/render-check.mjs` (renders), `scripts/ui-check.mjs` (interface flows), `scripts/cycles-check.mjs` (web against the Cycles reference). Each script's header lists its options.
 
+CI (`.github/workflows/ci.yml`) runs the typecheck, `npm test` and the build on every pull request and on main. A GitHub runner has no WebGPU, so the GPU tests skip there and the determinism hashes still come from a local `scripts/sim-check.mjs` run.
+
 ## How it works
 
 - **Simulation** (`src/sim`, WGSL compute): a voxel grid with dissolved silica, quartz and amorphous silica solubility (Rimstidt 1997, Gunnarsson and Arnórsson 2000, Fournier and Rowe 1977), the Rimstidt and Barnes rate law, growth regimes after Sunagawa, crystals as kinetic Wulff polyhedra so the ones pointing inward win (geometric selection), wall sealing for enhydros, depth and pressure (IAPWS-IF97), boiling, carbonate layers. Minerals, crystal shapes, materials and optics are data tables, so a new mineral is a row, not new shader code. See `docs/sim-model.md` and `docs/design.md`.
