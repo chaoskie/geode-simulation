@@ -177,7 +177,7 @@ Result: both minimums are numerical proxies, labelled as such in `src/sim/params
 
 What this means for the simulation (candidates, not code):
 
-1. Keep `opalThreshold` and `gravityThreshold` as labelled proxies. No paper read gives an S_am value for either; all controls found are temperature, cations, pH, particle size or gravity settling.
+1. (Superseded for `gravityThreshold` by issue 52: the flat-band gate of `docs/sim-model.md`, built on `opal-banding-thresholds.md` section 4.2.) Keep `opalThreshold` and `gravityThreshold` as labelled proxies. No paper read gives an S_am value for either; all controls found are temperature, cations, pH, particle size or gravity settling.
 2. Candidate opal type by temperature instead of by S_am: opal-A only in stages below about 45 °C, opal-CT allowed in hot stages (Rondeau2004 maxima of 45 °C and 190 °C, from isotopes with an assumed water δ18O). This inverts the current rule (opal-CT at high S_am, which in the sim means cool) and would need a maintainer decision.
 3. Candidate ageing rule for the colour or texture of old silica (not a precipitation rule): opal-A to opal-CT at about 40 to 50 °C and opal-CT to quartz at about 65 to 80 °C over burial times of millions of years, earlier in pure silica (Behl1999 p. 305). Only relevant for presets with a long burial history.
 4. Gravity banding: the published support is qualitative only (gravity sedimentation of sol particles, Locse2019 p. 34 and Gotze2020 p. 10). Horizontal and wall-lining bands occur in one agate suite at about 80 to 145 °C (Gliozzo2019), so a temperature gate on gravity banding has no support either.

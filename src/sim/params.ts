@@ -19,7 +19,7 @@
 //   druse permeability    -> `druseTransmission`
 //   regime blending       -> `regimeBlend`
 //   supply pulses, band period -> preset stage `pulse` (periodYears, duty, low, jitter) and `oscillator` (fine bands)
-//   gravity layering      -> `gravityLayering`, `gravityThreshold`, `gravityRamp`
+//   gravity layering      -> `gravityLayering`, gated by the stage fluid: S_crit, flocculation, `colloidVisibleGL`, `colloidGelGL` (issue 52)
 //   fluid pH and cations  -> preset stage `fluid` block (src/sim/fluid.ts), plus `solParticleNm`, `nucleationBarrierKT`, `polyvalentCritMM`
 //   cavity size and shape -> preset `cavity` spec
 //   Fe, Al in quartz      -> preset stage tracks, plus `feScale`, `alScale`
@@ -88,8 +88,8 @@ export const PARAMS = [
   { key: 'secondaryConeDeg', label: 'Cone half angle of secondary nuclei around the crystal surface normal', unit: '°', min: 30, max: 90, default: 90, source: 'ArduinRode2025 (randomly oriented sugary quartz), numerical', uncertain: true, scope: 'physical' },
   { key: 'cAxisConeDeg', label: 'c-axis cone half angle around the wall normal', unit: '°', min: 10, max: 90, default: 50, source: 'Kolmogorov1949 (initial orientations are free)', uncertain: true, scope: 'physical' }, // hill climb proposed 18 (cycle 2), kept at 50: a narrow cone pre-orients crystals and hides the geometric selection the survivor targets ask for
   { key: 'gravityLayering', label: 'Gravity layering strength', unit: '0..1', min: 0, max: 1, default: 0.5, source: 'Gotze2020', uncertain: true, scope: 'physical' },
-  { key: 'gravityRamp', label: 'S_am increase over which gravity layering grows to full strength', unit: 'S_am', min: 0.05, max: 6, default: 1.5, source: 'Gotze2020 (guess), numerical', uncertain: true, scope: 'physical' },
-  { key: 'gravityThreshold', label: 'S_am above which gravity layering acts', unit: 'S_am', min: 1.5, max: 6, default: 1.5, source: 'TODO(numerical proxy: no published criterion for sol settling exists, issue 57 and docs/research/formation.md "Opal and gravity banding thresholds")', uncertain: true, scope: 'physical' }, // minimum 1.5 kept (issue 38 round 2): no source gives an S_am number for sol settling, see docs/sim-model.md; hill-climb cycle 1, see hillclimb/log.md (was 3)
+  { key: 'colloidVisibleGL', label: 'Colloid load (silica above amorphous saturation) that gives full floor weight in a stage with fluid', unit: 'g/L', min: 0.05, max: 5, default: 0.5, source: 'PROXY: docs/research/opal-banding-thresholds.md 4.2 (c_vis about 0.5 g/L gives about 25 µm per 5 cm fill, INFERRED; band thickness is mass per episode, not a threshold)', uncertain: true, scope: 'physical' },
+  { key: 'colloidGelGL', label: 'Colloid load above which the sol gels in place instead of settling in a stage with fluid', unit: 'g/L', min: 0.5, max: 30, default: 10, source: 'Iler1979 pp.220, 225, 365; Siahpoosh2011 (3 wt% minimum gel); docs/research/opal-banding-thresholds.md 2.2 and 4.2 (c_gel 1 wt%, range 0.5 to 30 g/L, INFERRED)', uncertain: true, scope: 'physical' },
   { key: 'settleStrength', label: 'Extra deposit on settling sinks (pits and pool surfaces) in a stage with levelBands', unit: 'x', min: 0, max: 20, default: 4, source: 'Gotze2020 (settling, qualitative), docs/research/formation.md (no number in any opened source), numerical', uncertain: true, scope: 'physical' },
   { key: 'settleWallDamp', label: 'Fraction of the layer deposit withheld from slopes, walls and ceilings in a stage with levelBands (they wait for the pool surface)', unit: '0..1', min: 0, max: 0.99, default: 0.8, source: 'Gotze2020 (settling, qualitative), docs/research/formation.md (no number in any opened source), numerical', uncertain: true, scope: 'physical' },
   // fluid chemistry and the sol (issue 52, src/sim/fluid.ts); OBT = docs/research/opal-banding-thresholds.md

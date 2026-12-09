@@ -113,19 +113,20 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     // Rough interface: fibrous layer growth, rate set by the excess over amorphous saturation (Rimstidt and Barnes).
     var r = min(u.mn[ls].vel * max(cc - ceqA, 0.0) / REF_DRIVE, 0.5);
     let sAm = cc / ceqA;
-    // water-level bands (issue 52): settled sol collects in the lowest point of its surroundings, so a floor cell with no fluid cell
-    // below-and-beside it (a pit, or the flat top of a pool of earlier deposit) takes extra deposit. Pools fill flat from the
-    // bottom and each pulse leaves a layer with a horizontal top; slopes keep wall-parallel growth. Not tied to gravityLayering:
-    // the sol settles whenever it deposits (the layer rate is zero below saturation).
-    // The rest of the layer cells of such a stage deposit only a fraction (1 - settleWall) of their rate: slopes, walls and ceilings
-    // wait until the pool surface reaches them, so the deposit of a pulse is a flat level that rises in each connected lobe.
+    // Flat-band gate (issue 52, docs/sim-model.md "Flat-band gate"): u.settleW is computed per step on the CPU from the supplied fluid
+    // (fluid.ts flatBandWeight): a sol above S_crit(T, pH), flocculated (F), dilute enough to settle, weighted by its colloid mass. It is
+    // exactly 0 for a stage without a fluid block, which leaves the rules below as identities.
+    let settleW = u.settleW;
+    // water-level bands: settled sol collects in the lowest point of its surroundings, so a floor cell with no fluid cell below-and-beside
+    // it (a pit, or the flat top of a pool of earlier deposit) takes extra deposit, and the other layer cells of such a stage withhold a
+    // fraction of theirs (slopes, walls and ceilings wait until the pool surface reaches them). Both scale with the gate weight, so in a
+    // pulse above S_crit each lobe fills flat from the bottom, and between pulses (S_am below S_crit) the walls grow parallel as before.
     if (u.levelBands != 0u) {
-      if (floorSolid && isSink(p)) { r *= 1.0 + u.settle; } else { r *= 1.0 - u.settleWall; }
+      if (floorSolid && isSink(p)) { r *= 1.0 + u.settle * settleW; } else { r *= 1.0 - u.settleWall * settleW; }
     }
     if (u.gravity > 0.0) {
-      // gravity layering scales with the S_am excess over gravThr (full strength gravRamp above it): sol particles settle
-      // when the silica concentration is high (Gotze2020), so a weakly supersaturated fluid layers hardly at all
-      let g = u.gravity * clamp((sAm - u.gravThr) / u.gravRamp, 0.0, 1.0);
+      // gravity layering: the older orientation rule, more deposit on floors and less under ceilings, with the same gate weight
+      let g = u.gravity * settleW;
       if (floorSolid) { r *= 1.0 + 2.0 * g; }
       else if (ceilSolid) { r *= 1.0 - 0.8 * g; }
     }

@@ -11,6 +11,12 @@ import { flat, ramp, stage, track, type Preset } from './types';
 // stage III), the only pH in the sources, used for every stage as an analogue. Salinity per stage from presets.md section 1 (fluid
 // inclusions; wt% NaCl eq. converted with naFromNaclWtPct). No source gives Ca, Mg, Fe3+ or Al of the fluid, so they are left out (0).
 const PH = { pts: [[0, 7.5], [1, 7.5]] as [number, number][], src: 'ArduinRode2025 (groundwater today pH 7.2 to 8.0, presets.md section 1), analogue', uncertain: true };
+// silica of the chalcedony stage: a steady ramp from 250 to 210 ppm with three short spikes of SPIKE ppm (see the stage)
+const SPIKE = 620;
+const steady = (f: number) => 250 + (210 - 250) * f;
+const SPIKES: [number, number][] = [[0, 250]];
+for (const [a, b] of [[0.03, 0.036], [0.055, 0.061], [0.08, 0.086]]) SPIKES.push([a, steady(a)], [a + 0.001, SPIKE], [b, SPIKE], [b + 0.001, steady(b + 0.001)]);
+SPIKES.push([1, 210]);
 const na = (wt: number, src: string, uncertain = true) => ({ pts: [[0, naFromNaclWtPct(wt)], [1, naFromNaclWtPct(wt)]] as [number, number][], src, uncertain });
 
 const DUR = 'presets.md section 1 (relative duration, sim choice)';
@@ -22,8 +28,7 @@ export const paranaAmethyst: Preset = {
   provisional: false,
   end: 'drain',
   // a permeable amethyst druse keeps feeding its tips (numerical, see docs/sim-model.md, druse permeability)
-  // gravityRamp 1: onyx floor bands of presets.md section 1 are weak at S_am 1.7 to 1.9 and grow with the excess (Gotze2020)
-  params: { druseTransmission: 0.2, gravityRamp: 1, secondarySqz: 3 },
+  params: { druseTransmission: 0.2, secondarySqz: 3 },
   cavity: {
     boxCm: 14,
     nodule: { radiiCm: [6.4, 6.0, 6.0], bumpAmp: 0.05, bumpFreq: 2.5 },
@@ -46,15 +51,24 @@ export const paranaAmethyst: Preset = {
       name: 'chalcedony',
       // tripled from 560_000 so the agate rim reaches 7 to 8 mm instead of 4 (the photos show 10 to 15 mm, hillclimb/log-look.md; the
       // supply limit, not the kinetics, sets the thickness, so it grows slower than the duration, see docs/sim-model.md)
-      durationYears: 1_680_000,
+      durationYears: 1_260_000, // issue 52: was 1_680_000; the flat floor bands of the silica spikes take volume, so the stage is shorter to keep the hollow
       durationSrc: DUR,
       phases: ['chalcedony'],
       temperatureC: ramp(32, 28, 'ArduinRode2025 (chalcedony 15 to 35 °C)'),
-      silicaPpm: ramp(250, 210, 'Rimstidt1997, sim choice'),
+      // Onyx (flat) bands at the base (presets.md section 1; ArduinRode2025): in Brazilian agates a thin wall rind of 1 to 3 mm comes
+      // first, then the horizontal layers (MoxonPalyanova2020 pp.15-16). The steady supply (250 to 210 ppm, S_am about 1.8 at 30 °C) stays
+      // under the sol threshold S_crit (2.9 at pH 7.5), so it grows wall bands only. Flat bands need a short overshoot above S_crit
+      // (docs/research/opal-banding-thresholds.md 4.2: at least about 450 ppm at 30 °C, which a fluid cooled from amorphous saturation
+      // at 150 °C provides). SPIKE is that fluid: amorphous saturation at 150 °C, 620 mg/kg (FR1977, OBT 1.1 table, MODELLED). Three
+      // short spikes early in the stage, each a discrete deposit of limited duration (Moxon2013 p.244); their timing and length are sim
+      // choices. ArduinRode2025: repeated pulses of highly supersaturated fluid.
+      silicaPpm: track('Rimstidt1997, sim choice (steady); FR1977 via docs/research/opal-banding-thresholds.md 1.1 and 4.2 (spikes), timing sim choice',
+        ...SPIKES),
       fePpm: flat(20, 'sim choice'),
       redox: flat(0.25, 'Gilg2014 (stage I reducing)'),
       pigment: flat(0.2, 'Cartwright2026'),
       // stage I has no inclusions to measure (Gilg2014); the early calcite of stage I holds up to 1.6 wt% NaCl eq. (Uruguay, ArduinRode2025)
+      levelBands: true, // the settled sol of the spikes fills the floor flat (issue 52, docs/sim-model.md "Flat-band gate")
       fluid: { pH: PH, naMM: na(1.6, 'ArduinRode2025 (stage I early calcite, up to 1.6 wt% NaCl eq., presets.md section 1)') },
       // a few broad packets of unequal length and strength (Golobradovo2026: successive fluid pulses; ArduinRode2025: broad blue-grey
       // and white bands, 10 to 15 mm on the photos), with the fine self-organised oscillation on top

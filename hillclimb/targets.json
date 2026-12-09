@@ -70,9 +70,12 @@
       { "metric": "agateShare", "range": [0.5, 1.0], "weight": 1, "source": "photo:ref-26, photo:ref-30 (estimated: agate fills most of the core, quartz only a small centre); presets.md section 4 visual signature", "photo": true },
       { "metric": "opalCm", "range": [0.05, 0.5], "weight": 0.5, "source": "Staples1965 (colloform opal at the rim, thin); one grid cell is 1.5 mm" },
       { "metric": "stageShare.0", "range": [0.02, 0.3], "weight": 0.5, "source": "Staples1965 (opal first, then chalcedony, then quartz: the opal rim is deposited and is thin)" },
-      { "metric": "stageShare.1", "range": [0.3, 0.95], "weight": 0.5, "source": "Staples1965 (banded chalcedony is the bulk of the infill); photo:ref-26", "photo": true },
-      { "metric": "stageShare.2", "range": [0.01, 0.15], "weight": 0.5, "source": "photo:ref-26 (estimated: a white chalcedony band, a tenth of the lobe radius at most, between the blue-grey bands and the drusy centre)", "photo": true },
-      { "metric": "stageShare.3", "range": [0.1, 0.45], "weight": 0.5, "source": "Staples1965 (euhedral quartz in any remaining void); photo:ref-26 (estimated: the drusy quartz centre about a third of the radius)", "photo": true }
+      { "metric": "stageShare.1", "range": [0.05, 0.6], "weight": 0.5, "source": "Holzhey2001 Fig. 17 p.170 (wall-layered agate between the skin and the horizontal agate); photo:ref-26 (wall-parallel bands along the star outline); the range is a sim choice (issue 52)", "photo": true },
+      { "metric": "stageShare.2", "range": [0.05, 0.8], "weight": 0.5, "source": "Holzhey2001 Fig. 17 p.170 (horizontally layered agate after the wall-layered agate); photo:ref-30 (thick flat water-level bands); the range is a sim choice (issue 52)", "photo": true },
+      { "metric": "stageShare.3", "range": [0.01, 0.15], "weight": 0.5, "source": "photo:ref-26 (estimated: a white chalcedony band, a tenth of the lobe radius at most, between the blue-grey bands and the drusy centre)", "photo": true },
+      { "metric": "stageShare.4", "range": [0.1, 0.45], "weight": 0.5, "source": "Staples1965 (euhedral quartz in any remaining void), Holzhey2001 Fig. 17 p.170 (macroquartz last); photo:ref-26 (estimated: the drusy quartz centre about a third of the radius)", "photo": true },
+      { "metric": "floorBias.1", "range": [-0.3, 0.3], "weight": 0.5, "source": "Holzhey2001 Fig. 17 p.170, photo:ref-26 (the wall-layered agate follows the walls: as much deposit under ceilings as on floors); floorBias in docs/sim-model.md, the range is a sim choice (issue 52)" },
+      { "metric": "floorBias.2", "range": [0.4, 1], "weight": 0.5, "source": "Walger1954 via docs/research/opal-banding-thresholds.md 2.1 (horizontal bands are level with the palaeo-horizontal), photo:ref-30; floorBias in docs/sim-model.md, the range is a sim choice (issue 52)" }
     ],
     "keokuk": [
       { "metric": "agateCm", "range": [0.15, 0.5], "weight": 1, "source": "presets.md section 5 visual signature (chalcedony rind 2-5 mm, sim choice); Warren2016 (length-slow chalcedony replaces the margin first)" },

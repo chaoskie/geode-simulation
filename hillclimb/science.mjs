@@ -116,6 +116,7 @@ export function derive(r) {
     crackFraction: r.star ? r.star.crackFraction : 0,
   };
   pr.stageShare.forEach((v, i) => { d[`stageShare.${i}`] = v; });
+  (r.floorBias ?? []).forEach((v, i) => { d[`floorBias.${i}`] = v; });
   return d;
 }
 

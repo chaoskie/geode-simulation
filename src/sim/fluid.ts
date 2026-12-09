@@ -151,6 +151,25 @@ export interface FluidState {
   flocculation: number;
   /** The input that sets F (the largest ratio), or 'none'. */
   flocBy: 'none' | 'na' | 'ca' | 'mg' | 'fe3' | 'al';
+  /** Silica of the supplied fluid above amorphous saturation, ppm (mg/L): the silica available for colloids, c_col. */
+  colloidPpm: number;
+  /**
+   * Weight of the flat-band gate (issue 52), 0..1: F * clamp(c_col / c_vis, 0, 1) when the supplied fluid is above S_crit (a sol forms)
+   * and c_col is below the gel limit, else 0 (see flatBandWeight).
+   */
+  settleWeight: number;
+}
+
+/**
+ * The flat-band gate of docs/research/opal-banding-thresholds.md 4.2 (the maintainer's choice on issue 52): settled, flocculated sol
+ * needs particles in the bulk fluid (S_am > S_crit), a flocculated sol (F) and a sol dilute enough to sediment instead of gelling
+ * (c_col < c_gel). The weight grows with the colloid mass, `F * clamp(c_col / c_vis, 0, 1)`. S_am and c_col are those of the supplied
+ * fluid (pulses included): sol nucleation is an event in the bulk fluid when the supply overshoots S_crit (OBT 1.2, regime 3), not at a
+ * wall cell whose fluid the growing lining has just depleted. g/L and ppm are taken as equal (fluid density 1).
+ */
+export function flatBandWeight(sAm: number, sCrit: number, F: number, colloidPpm: number, params: Pick<ParamValues, 'colloidVisibleGL' | 'colloidGelGL'>): number {
+  if (!(F > 0) || !(sAm > sCrit) || !(colloidPpm < params.colloidGelGL * 1000)) return 0;
+  return F * Math.min(1, Math.max(0, colloidPpm / (params.colloidVisibleGL * 1000)));
 }
 
 /**
@@ -183,7 +202,7 @@ export function fluidStateAt(
   frac: number,
   tC: number,
   cPpm: number,
-  params: Pick<ParamValues, 'solParticleNm' | 'polyvalentCritMM' | 'nucleationBarrierKT'>,
+  params: Pick<ParamValues, 'solParticleNm' | 'polyvalentCritMM' | 'nucleationBarrierKT' | 'colloidVisibleGL' | 'colloidGelGL'>,
   evalTrack: (tr: Track, f: number) => number,
 ): FluidState {
   const v = (k: FluidKey) => {
@@ -191,8 +210,11 @@ export function fluidStateAt(
     return tr ? evalTrack(tr, frac) : FLUID_INPUTS.find((d) => d.key === k)!.default;
   };
   const s = { pH: v('pH'), naMM: v('naMM'), caMM: v('caMM'), mgMM: v('mgMM'), fe3MM: v('fe3MM'), alMM: v('alMM') };
-  const { F, by } = flocculation(s, tC, cPpm - amorphousSilicaSolubilityPpm(tC), params);
-  return { ...s, sCrit: solNucleationThreshold(tC, s.pH, params.nucleationBarrierKT), flocculation: F, flocBy: by };
+  const cAm = amorphousSilicaSolubilityPpm(tC);
+  const colloidPpm = Math.max(0, cPpm - cAm);
+  const { F, by } = flocculation(s, tC, colloidPpm, params);
+  const sCrit = solNucleationThreshold(tC, s.pH, params.nucleationBarrierKT);
+  return { ...s, sCrit, flocculation: F, flocBy: by, colloidPpm, settleWeight: flatBandWeight(cPpm / cAm, sCrit, F, colloidPpm, params) };
 }
 
 /** Problems with a stage's fluid block (missing source, value outside the schema range). */

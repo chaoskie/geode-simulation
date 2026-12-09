@@ -273,6 +273,35 @@ export interface RadialProfile {
   stageShare: number[];
 }
 
+/**
+ * Floor bias of the layer deposit of each stage (issue 52): over every layer cell laid down in the stage, the cells that sit on an older
+ * solid cell directly below them (down) against those that hang under an older solid cell directly above them (up); host rock counts as
+ * older. (down - up) / (down + up): near 0 for wall-parallel lining in a cavity with as much floor as ceiling, near 1 for flat floor bands
+ * (a pool that fills from the bottom has older deposit below every cell and nothing above). null for a stage with no layer cell touching
+ * an older cell above or below.
+ */
+function floorBias(s: Snapshot, stageEnds: number[]): (number | null)[] {
+  const { n, cell, born } = s;
+  const down = stageEnds.map(() => 0), up = stageEnds.map(() => 0);
+  const older = (j: number, b: number) => {
+    const m = cell[j] & 0xff;
+    if (isRockMat(m)) return true;
+    if (isVoidMat(m) || isOutsideMat(m)) return false;
+    return born[j] >= 0 && born[j] < b;
+  };
+  for (let z = 0; z < n; z++) for (let y = 1; y < n - 1; y++) for (let x = 0; x < n; x++) {
+    const i = x + n * (y + n * z);
+    if (!isLayerMat(cell[i] & 0xff)) continue;
+    const b = born[i];
+    if (!(b >= 0)) continue;
+    let k = 0;
+    while (k < stageEnds.length - 1 && b > stageEnds[k]) k++;
+    if (older(i - n, b)) down[k]++;
+    if (older(i + n, b)) up[k]++;
+  }
+  return down.map((d, k) => (d + up[k] > 0 ? (d - up[k]) / (d + up[k]) : null));
+}
+
 function radialProfile(s: Snapshot, cellCm: number, stageEnds: number[], rays = 384): RadialProfile {
   const { n } = s;
   const keys = ['celadonite', 'chalcedony', 'opal', 'lining', 'agate', 'quartz', 'calcite', 'crystal', 'void', 'water', 'gas'] as const;
@@ -438,6 +467,8 @@ export interface CheckResult {
   shellsFine: Shell[];
   profile: RadialProfile;
   stageLog: string[];
+  /** Floor bias of each stage's layer deposit (see floorBias), null where the stage laid no layer. */
+  floorBias: (number | null)[];
   /** FNV-1a hash of the final cell and born buffers, for determinism checks. */
   hash: string;
   images: Record<string, string>;
@@ -515,7 +546,7 @@ async function main() {
     const result: CheckResult = {
       crystalStats: await crystalStats(sim, snap),
       preset: presetId, n, seed, metrics, star: starMetrics(snap.cell, n, snap.centre), runMs, steps: sim.totalSteps, msPerStep: runMs / sim.totalSteps,
-      shells: shellCrystalCounts(snap, sim.cellCm, 1), shellsFine: shellCrystalCounts(snap, sim.cellCm, 0.25), profile: radialProfile(snap, sim.cellCm, stageEnds), stageLog, hash: fnv(snap), images,
+      shells: shellCrystalCounts(snap, sim.cellCm, 1), shellsFine: shellCrystalCounts(snap, sim.cellCm, 0.25), profile: radialProfile(snap, sim.cellCm, stageEnds), floorBias: floorBias(snap, stageEnds), stageLog, hash: fnv(snap), images,
     };
     say(`star: coreLobes ${result.star.coreLobes.toFixed(2)} (cuts x/y/z ${result.star.lobesPerCut.join('/')}), crackFraction ${result.star.crackFraction.toFixed(4)}`);
     say(JSON.stringify({ ...result, images: Object.keys(images) }, null, 1));

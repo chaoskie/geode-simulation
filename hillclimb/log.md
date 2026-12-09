@@ -724,3 +724,27 @@ Hashes (seed 1, n = 128): septarian 96143c5f -> 7ed99082; parana cbf2dc6d, moroc
 New stage inputs (`Stage.fluid`: pH, Na, Ca, Mg, Fe3+, Al, in mmol/L) and their derived quantities, the sol threshold `S_crit(T, pH)` and the flocculation F (`src/sim/fluid.ts`, docs/sim-model.md "Fluid chemistry"). Three new `uncertain` parameters: `solParticleNm`, `nucleationBarrierKT`, `polyvalentCritMM` (labelled proxy). Parana and thunderegg get fluid blocks; nothing reads F in the kernels yet.
 
 Hashes (seed 1, n = 128), all unchanged: parana cbf2dc6d, moroccan b609edd2, quartz 321505ee, enhydro c615a30d, thunderegg 2a3f7794, septarian 7ed99082, keokuk a437ab47, celestine 1f9aceac, septarian-check 44f1bd2d.
+
+### Flat-band gate (issue 52, second step, 2026-12-09)
+
+`gravityThreshold` and `gravityRamp` are gone. The floor weight is now the flat-band gate (docs/sim-model.md "Flat-band gate"): `w = F * clamp(c_col / c_vis, 0, 1)` while the supplied fluid is above `S_crit(T, pH)` and below the gel limit, else 0. It scales both gravity layering and the level-band rule. New `uncertain` parameters: `colloidVisibleGL` (labelled proxy) and `colloidGelGL`. New check metric `floorBias` per stage. Thunderegg and Paraná are retuned (stages in docs/sim-model.md). The look metric was not run: the reference photos (ref-26, ref-30, ref-01) are not on the machine that did this round. Judged on the section images and the science targets only.
+
+Science (`floorBias` added to the targets of the thunderegg; stage shares re-indexed, see `targets.json`), seed 1 / 2 / 3 / 4:
+
+| | before | after |
+|---|---|---|
+| thunderegg score | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 (seeds 5 to 8: 0 / 0.0095 / 0 / 0; seed 6 is the known coreLobes 3.33) |
+| thunderegg agateShare | 0.665 / 0.726 / 0.663 / 0.645 | 0.539 / 0.548 / 0.547 / 0.539 |
+| thunderegg quartz share (last stage) | 0.335 / 0.275 / 0.337 / 0.355 | 0.397 / 0.405 / 0.303 / 0.401 |
+| thunderegg voidShare | 0 / 0 / 0 / 0 | 0 / 0 / 0.085 / 0 |
+| thunderegg floor bias, wall stage | (no wall stage) | 0.075 / 0.052 / 0.032 / 0.046 |
+| thunderegg floor bias, flat stage | 0.49 / 0.50 / 0.48 / 0.49 (old banded stage, rule always on) | 0.435 / 0.429 / 0.424 / 0.427 |
+| parana score | 0.0011 / 0 / 0.0005 / 0.0010 | 0 / 0 / 0 / 0 |
+| parana voidFraction | 0.1975 / 0.2019 / 0.1989 / 0.1977 | 0.222 / 0.217 / 0.223 / 0.220 |
+| parana agateCm | 0.793 on all | 0.738 on all |
+| parana agateShare | 0.149 / 0.150 / 0.148 / 0.148 | 0.136 / 0.136 / 0.137 / 0.136 |
+| parana voidShare | 0.580 / 0.586 / 0.581 / 0.577 | 0.603 / 0.595 / 0.609 / 0.604 |
+| parana survivorRatio | 0.239 / 0.262 / 0.250 / 0.250 | 0.311 / 0.329 / 0.320 / 0.308 |
+| parana sizeSpread | 2.69 / 2.60 / 2.83 / 2.81 | 2.81 / 2.93 / 3.02 / 3.02 |
+
+Hashes (seed 1, n = 128): thunderegg 2a3f7794 -> 58046c79, parana cbf2dc6d -> e450d58f; moroccan b609edd2, quartz 321505ee, enhydro c615a30d, septarian 7ed99082, keokuk a437ab47, celestine 1f9aceac, septarian-check 44f1bd2d unchanged. Repeated runs give the same hashes.

@@ -106,7 +106,13 @@ describe('affectedPresets (scoping of global parameters)', () => {
 
   it('leaves out a preset that overrides the parameter itself', () => {
     expect(scope('secondarySqz')).not.toContain('parana-amethyst');
-    expect(scope('gravityRamp')).not.toContain('parana-amethyst');
+    expect(scope('druseTransmission')).not.toContain('parana-amethyst');
+  });
+
+  it('scopes the fluid and flat-band gate parameters to presets with a fluid stage (read from the parameter label)', () => {
+    const withFluid = ids.filter((p) => PRESETS[p].stages.some((s) => s.fluid));
+    expect(withFluid).toEqual(['parana-amethyst', 'thunderegg']);
+    for (const key of ['solParticleNm', 'nucleationBarrierKT', 'polyvalentCritMM', 'colloidVisibleGL', 'colloidGelGL']) expect(scope(key)).toEqual(withFluid);
   });
 
   it('keeps every preset for a parameter no mineral or stage option reads', () => {
