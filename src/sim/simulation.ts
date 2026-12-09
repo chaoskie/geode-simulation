@@ -33,7 +33,7 @@ import supplyWgsl from './gpu/supply.wgsl?raw';
  * WGSL struct and CPU packing are both generated from this list. What belongs to one mineral (solubility, rate, drive, nucleation) is
  * in its slot; what is left here is stage-wide: time, the fluid, the layer regime, the wall and the shape parameters.
  */
-const UNIFORM_FIELDS: [string, 'u32' | 'f32'][] = [
+export const UNIFORM_FIELDS: [string, 'u32' | 'f32'][] = [
   ['n', 'u32'], ['step', 'u32'], ['seed', 'u32'], ['stage', 'u32'],
   ['time', 'f32'], ['dt', 'f32'], ['tempC', 'f32'], ['cin', 'f32'],
   ['depletion', 'f32'], ['samThr', 'f32'], ['mnLayer', 'u32'], ['aniso', 'f32'],
