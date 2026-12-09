@@ -84,7 +84,7 @@ export const thunderegg: Preset = {
     }),
     stage({
       // wall-layered agate (Holzhey2001: after the skin, before the horizontal agate). Steady supply keeps S_am (1.58 at 1000 ppm) under
-      // S_crit (1.74 at 152 °C, pH 7): no sol forms, so the bands follow the walls (docs/research/opal-banding-thresholds.md 4.2)
+      // S_crit (1.77 at 152 °C, pH 7): no sol forms, so the bands follow the walls (docs/research/opal-banding-thresholds.md 4.2)
       name: 'banded chalcedony',
       durationYears: 3_000,
       durationSrc: DUR,
@@ -101,7 +101,7 @@ export const thunderegg: Preset = {
     }),
     stage({
       // horizontal (water-level) agate, after the wall-layered agate (Holzhey2001 Fig. 17 p.170) and cooler (68 and 128 °C, Table 9 p.176,
-      // MODELLED). Short silica pulses at the cap rise above S_crit (S_am 2.11 against 1.99 at 118 °C, pH 7) and make a burst of sol that
+      // MODELLED). Short silica pulses at the cap rise above S_crit (S_am 2.11 against 2.03 at 118 °C, pH 7) and make a burst of sol that
       // flocculates and settles: one flat band per pulse; between pulses S_am is under S_crit and a thin wall band grows. Discrete,
       // short supply for horizontal bands: Moxon2013 p.244 (their speculation). The pulse numbers are sim choices.
       name: 'water-level chalcedony',

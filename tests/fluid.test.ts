@@ -13,18 +13,26 @@ describe('sol nucleation threshold S_crit(T, pH)', () => {
   it('reproduces the OBT 1.2 table (Weres 1980 crossover at 25 kT)', () => {
     const table: [number, number, number][] = [[20, 3.8, 4.7], [50, 2.95, 3.55], [75, 2.5, 2.95], [100, 2.15, 2.55], [150, 1.75, 2.05], [200, 1.5, 1.75]];
     for (const [t, ph7, ph6] of table) {
-      expect(solNucleationThreshold(t, 7)).toBeCloseTo(ph7, 1);
-      expect(solNucleationThreshold(t, 6)).toBeCloseTo(ph6, 1);
+      expect(solNucleationThreshold(t, 7, 25)).toBeCloseTo(ph7, 1);
+      expect(solNucleationThreshold(t, 6, 25)).toBeCloseTo(ph6, 1);
+    }
+    // the default 23.5 kT raises S_crit by about 3 % (issue 52 decision)
+    for (const [t, v] of [[30, 3.62], [50, 3.05], [100, 2.22], [150, 1.78]] as [number, number][]) {
+      expect(solNucleationThreshold(t, 7)).toBeCloseTo(v, 2);
+      expect(solNucleationThreshold(t, 7, defaultParams().nucleationBarrierKT)).toBe(solNucleationThreshold(t, 7));
     }
   });
   it('separates the Weres Table 3.1 runs: homogeneous above, heterogeneous below', () => {
     // [T, S, pH, homogeneous]
     const runs: [number, number, number, boolean][] = [[50, 3.3, 7.21, true], [50, 2.75, 7.19, false], [75, 2.65, 7.0, true], [75, 1.9, 6.71, false], [100, 2.32, 6.89, true], [100, 2.04, 7.02, false]];
-    // At the 25 kT of OBT 1.2 the 50 °C heterogeneous run (S 2.75, pH 7.19) comes out at 23.9 kT, just above S_crit 2.69: the printed fit
-    // misplaces it by 2 % in S. The homogeneous runs sit at 16.8 to 23.1 kT and the heterogeneous ones at 23.9 to 60.5, so a crossover at 23.5 kT separates all six; both 23.5 and 25 lie inside the 22 to 30 kT the research gives.
-    const at25 = runs.filter(([t, s, ph, hom]) => (s > solNucleationThreshold(t, ph)) === hom);
+    // At 25 kT (the first value of OBT 1.2) the 50 °C heterogeneous run (S 2.75, pH 7.19) comes out at 23.9 kT, just above S_crit 2.69:
+    // it is misplaced by 2 % in S. The homogeneous runs sit at 16.8 to 23.1 kT and the heterogeneous ones at 23.9 to 60.5, so the default
+    // 23.5 kT separates all six (issue 52 decision); the gap is only 0.8 kT, so the parameter stays uncertain.
+    const at25 = runs.filter(([t, s, ph, hom]) => (s > solNucleationThreshold(t, ph, 25)) === hom);
     expect(at25).toHaveLength(5);
-    for (const [t, s, ph, hom] of runs) expect(s > solNucleationThreshold(t, ph, 23.5)).toBe(hom);
+    for (const [t, s, ph, hom] of runs) expect(s > solNucleationThreshold(t, ph)).toBe(hom);
+    for (const [t, s, ph, hom] of runs) expect(s > solNucleationThreshold(t, ph, 23.2)).toBe(hom);
+    for (const [t, s, ph, hom] of runs) expect(s > solNucleationThreshold(t, ph, 23.8)).toBe(hom);
   });
   it('falls with a lower barrier and clamps pH to the fitted range', () => {
     expect(solNucleationThreshold(75, 7, 22)).toBeGreaterThan(solNucleationThreshold(75, 7, 30));
@@ -112,7 +120,7 @@ describe('fluid inputs on stages', () => {
       expect(d.source.length).toBeGreaterThan(0);
     }
     const s = fluidStateAt(undefined, 0.5, 50, 0, defaultParams(), evalTrack);
-    expect(s.sCrit).toBeCloseTo(2.95, 1);
+    expect(s.sCrit).toBeCloseTo(3.05, 2);
   });
 });
 

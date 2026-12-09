@@ -748,3 +748,13 @@ Science (`floorBias` added to the targets of the thunderegg; stage shares re-ind
 | parana sizeSpread | 2.69 / 2.60 / 2.83 / 2.81 | 2.81 / 2.93 / 3.02 / 3.02 |
 
 Hashes (seed 1, n = 128): thunderegg 2a3f7794 -> 58046c79, parana cbf2dc6d -> e450d58f; moroccan b609edd2, quartz 321505ee, enhydro c615a30d, septarian 7ed99082, keokuk a437ab47, celestine 1f9aceac, septarian-check 44f1bd2d unchanged. Repeated runs give the same hashes.
+
+### Sol threshold barrier 25 -> 23.5 kT (issue 52 decision, 2026-12-09)
+
+`nucleationBarrierKT` default 25 -> 23.5. Only a value between the homogeneous (16.8 to 23.1 kT) and the heterogeneous (23.9 to 60.5 kT) Weres Table 3.1 runs separates all six, and 25 misplaced the 50 °C heterogeneous run. S_crit rises by about 3 %. The flat-band gate's bulk reading is recorded as a decision in docs/sim-model.md.
+
+Re-check of the pulses: the thunderegg water-level pulses (S_am 2.11 at 118 °C) still clear S_crit (2.03, was 1.99), with a margin of 4 %. The gate is open for 41 % of that stage (was 42 %). The wall and white stages stay shut (S_crit 1.77 and 2.03). The Paraná spikes (S_am about 4.7) clear S_crit 3.0 by far, and the steady supply (1.8) stays under it.
+
+Thunderegg, seeds 1 to 8: score 0 / 0 / 0 / 0 / 0 / 0.0095 / 0 / 0.0021. Seed 6 is the known coreLobes 3.33. On seed 8, floorBias.2 is 0.383 against 0.4. floorBias.2 is 0.383 to 0.415 (was 0.405 to 0.435) and floorBias.1 is -0.03 to 0.08.
+
+Hashes (seed 1, n = 128): thunderegg 58046c79 -> 3e0475d4; parana e450d58f unchanged (the spikes are steps far above S_crit), all others unchanged (moroccan b609edd2, quartz 321505ee, enhydro c615a30d, septarian 7ed99082, keokuk a437ab47, celestine 1f9aceac, septarian-check 44f1bd2d).

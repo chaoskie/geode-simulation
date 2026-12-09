@@ -89,10 +89,12 @@ export function interfacialEnergy(tC: number, pH: number): number {
 
 /**
  * Supersaturation S_am above which amorphous silica nucleates in the bulk fluid (a sol forms): the S at which the classical nucleation
- * barrier 16 pi gamma^3 / (3 rho^2 (kT)^3 (ln S)^2) equals `barrierKT` (25 by default, fitted to Weres 1980 Table 3.1). OBT 1.2:
- * 2.95 at 50 °C, 2.5 at 75 °C, 2.15 at 100 °C (pH 7). MEASURED crossover 50 to 100 °C, extrapolated outside (weak above 100 °C).
+ * barrier 16 pi gamma^3 / (3 rho^2 (kT)^3 (ln S)^2) equals `barrierKT` (23.5 by default: the six Weres 1980 Table 3.1 runs sit at 16.8 to
+ * 23.1 kT (homogeneous) and 23.9 to 60.5 kT (heterogeneous), and only a value in that gap separates them all; the 25 of OBT 1.2 misplaces
+ * the 50 °C heterogeneous run). At 23.5 kT, pH 7: 3.05 at 50 °C, 2.22 at 100 °C, 1.78 at 150 °C (at 25 kT 2.95, 2.16, 1.75).
+ * MEASURED crossover 50 to 100 °C, extrapolated outside (weak above 100 °C).
  */
-export function solNucleationThreshold(tC: number, pH: number, barrierKT = 25): number {
+export function solNucleationThreshold(tC: number, pH: number, barrierKT = 23.5): number {
   const g = interfacialEnergy(tC, pH);
   const kT = K_ERG * (tC + 273.15);
   return Math.exp(Math.sqrt((16 * Math.PI * g ** 3) / (3 * RHO_SIO2 ** 2 * kT ** 3 * barrierKT)));
