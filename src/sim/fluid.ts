@@ -202,11 +202,11 @@ export function flocculation(
 
 /**
  * Proxy for the first dissociation of silicic acid, H4SiO4 = H3SiO4- + H+ (INFERRED, labelled proxy: the docs quote no pKa1 and no
- * PHREEQC constant, only the resulting factors). The anchors are solved from the factors of OBT section 1.1 (p.70, MODELLED from
+ * PHREEQC constant, only the resulting factors). The anchors are solved from the factors of OBT section 1.1 ("pH, salt, pressure" bullet, MODELLED from
  * PHREEQC constants): the solubility at pH 9 relative to neutral pH is 1.15 at 25 C and 1.8 to 2.4 above 100 C. With
  * R = (1 + 10^(9 - pKa)) / (1 + 10^(7 - pKa)) this gives pKa1 9.819 at 25 C, 9.089 at 100 C (R = 1.8) and 8.843 at 250 C (R = 2.4,
  * the end of the validity range of `amorphousSilicaSolubilityPpm`). Linear in T between the anchors, held outside. Which end of the
- * 1.8 to 2.4 range belongs to which temperature is not stated in OBT. 1.8 at 100 C is supported by OBT p.70 ("a pH drop from 9 to 7
+ * 1.8 to 2.4 range belongs to which temperature is not stated in OBT. 1.8 at 100 C is supported by the same OBT bullet ("a pH drop from 9 to 7
  * at 100 C raises S_am by 1.8"); 2.4 at 250 C is this code's own assignment of the upper end of the range, not a source value.
  */
 export function silicicAcidPKa1(tC: number): number {

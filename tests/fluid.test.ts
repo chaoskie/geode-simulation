@@ -164,7 +164,7 @@ describe('flat-band gate (OBT 4.2)', () => {
 });
 
 describe('pH dependence of the amorphous solubility in the gate state (silicic acid dissociation)', () => {
-  it('factor: exactly 1 at pH 7, 1.15 at pH 9 and 25 C, 1.8 at 100 C, within 1.8 to 2.4 above 100 C (OBT 1.1, p.70)', () => {
+  it('factor: exactly 1 at pH 7, 1.15 at pH 9 and 25 C, 1.8 at 100 C, within 1.8 to 2.4 above 100 C (OBT 1.1, pH bullet)', () => {
     for (const t of [25, 50, 100, 118, 200]) expect(silicaPhFactor(t, 7)).toBe(1);
     expect(silicaPhFactor(25, 9)).toBeCloseTo(1.15, 6);
     expect(silicaPhFactor(100, 9)).toBeCloseTo(1.8, 6);
