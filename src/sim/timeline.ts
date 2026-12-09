@@ -2,7 +2,7 @@
 // evaluates it once per step and uploads the values as uniforms and into the timeline texture.
 
 import { amorphousSilicaSolubilityPpm, quartzSolubilityAtPressurePpm } from './chemistry';
-import { fluidStateAt, type FluidState } from './fluid';
+import { fluidStateAt, type FluidChemistry, type FluidState } from './fluid';
 import { TIMELINE_SAMPLES } from './layout';
 import type { ParamValues } from './params';
 import { WATER_MAX_C, WATER_MIN_C, boilingPointC, saturationPressureBar, steamFraction } from './water';
@@ -203,8 +203,22 @@ export function compositionAt(preset: Preset, params: ParamValues, tYears: numbe
     steamFraction: steam,
     boiling,
     pulseWeight,
-    fluid: fluidStateAt(s.fluid, f, tempC, silica, params, evalTrack),
+    fluid: fluidStateAt(steam > 0 ? concentrateFluid(s.fluid, 1 / (1 - steam)) : s.fluid, f, tempC, silica, params, evalTrack),
   };
+}
+
+/**
+ * The liquid left after flashing carries all non-volatile solutes, like the silica above: the cation tracks are concentrated by
+ * `k = 1 / (1 - steam)`. pH is left as given (its change on degassing is not modelled).
+ */
+function concentrateFluid(fluid: FluidChemistry | undefined, k: number): FluidChemistry | undefined {
+  if (!fluid) return fluid;
+  const out: FluidChemistry = { ...fluid };
+  for (const key of ['naMM', 'caMM', 'mgMM', 'fe3MM', 'alMM'] as const) {
+    const tr = fluid[key];
+    if (tr) out[key] = { ...tr, pts: tr.pts.map(([x, v]) => [x, v * k] as [number, number]) };
+  }
+  return out;
 }
 
 /**

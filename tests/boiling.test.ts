@@ -119,3 +119,22 @@ describe('existing presets do not change', () => {
     }
   });
 });
+
+describe('boiling concentrates the fluid cations like the silica (review of issue 52)', () => {
+  const p = defaultParams();
+  const withFluid = (boiling?: Boiling): Preset => {
+    const pr = hot(boiling);
+    return { ...pr, stages: [{ ...pr.stages[0], fluid: { pH: flat(7, 'test'), naMM: flat(100, 'test'), caMM: flat(2, 'test') } }] };
+  };
+  it('scales Na and Ca by 1 / (1 - steam) and leaves pH as given', () => {
+    const still = compositionAt(withFluid(), p, 500);
+    const boil = compositionAt(withFluid({ src: 'test' }), p, 500);
+    expect(boil.steamFraction).toBeGreaterThan(0.05);
+    const k = 1 / (1 - boil.steamFraction);
+    expect(still.fluid.naMM).toBe(100);
+    expect(boil.fluid.naMM).toBeCloseTo(100 * k, 9);
+    expect(boil.fluid.caMM).toBeCloseTo(2 * k, 9);
+    expect(boil.fluid.pH).toBe(7);
+    expect(validatePreset(withFluid({ src: 'test' }))).toEqual([]);
+  });
+});

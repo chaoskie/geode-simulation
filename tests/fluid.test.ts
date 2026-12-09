@@ -111,6 +111,9 @@ describe('fluid inputs on stages', () => {
     const base = getPreset('thunderegg');
     const pr: Preset = { ...base, stages: [{ ...base.stages[0], fluid: { pH: flat(7, 'x'), alMM: flat(50, 'x') } }, ...base.stages.slice(1)] };
     expect(validatePreset(pr).join()).toMatch(/fluid.alMM: 50 outside/);
+    // pH is required in a fluid block, also when only cations are given
+    expect(validateFluid({} as never, 'w').join()).toMatch(/fluid.pH: required/);
+    expect(validateFluid({ naMM: flat(10, 'x') } as never, 'w').join()).toMatch(/fluid.pH: required/);
     for (const id of ['parana-amethyst', 'thunderegg']) expect(validatePreset(getPreset(id))).toEqual([]);
   });
   it('every input has a schema row and the defaults are inside the range', () => {
@@ -132,6 +135,19 @@ describe('flat-band gate (OBT 4.2)', () => {
     expect(flatBandWeight(3.0, 2.1, 1, p.colloidGelGL * 1000 + 1, p)).toBe(0); // gels in place
     expect(flatBandWeight(3.0, 2.1, 1, 0.25 * p.colloidVisibleGL * 1000, p)).toBeCloseTo(0.25, 9);
     expect(flatBandWeight(3.0, 2.1, 0.5, 10 * p.colloidVisibleGL * 1000, p)).toBeCloseTo(0.5, 9);
+  });
+  it('is shut on each boundary and on invalid numbers', () => {
+    expect(flatBandWeight(2.1, 2.1, 1, 300, p)).toBe(0); // S_am exactly at S_crit
+    expect(flatBandWeight(3.0, 2.1, 1, p.colloidGelGL * 1000, p)).toBe(0); // exactly at the gel limit
+    expect(flatBandWeight(3.0, 2.1, 1, 0, p)).toBe(0); // no colloid
+    for (const bad of [NaN, -Infinity]) {
+      expect(flatBandWeight(bad, 2.1, 1, 300, p)).toBe(0);
+      expect(flatBandWeight(3.0, 2.1, bad, 300, p)).toBe(0);
+      expect(flatBandWeight(3.0, 2.1, 1, bad, p)).toBe(0);
+    }
+    expect(flatBandWeight(3.0, 2.1, 1, Infinity, p)).toBe(0); // above any gel limit
+    // the weight never leaves 0..1, also for an F above 1
+    expect(flatBandWeight(3.0, 2.1, Infinity, 10 * p.colloidVisibleGL * 1000, p)).toBe(1);
   });
   it('replaces gravityThreshold and gravityRamp: the kernel reads one per-step weight', () => {
     const keys = PARAMS.map((d) => d.key as string);
