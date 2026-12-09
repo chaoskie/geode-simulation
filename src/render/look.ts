@@ -213,8 +213,10 @@ export const LOOKS: Record<string, Look> = {
     smokyGain: 1.0,
     bandClear: [0.6, 0.66, 0.78],
     bandMilky: [0.95, 0.93, 0.9],
-    agateDepthCm: 0.25,
-    agateGain: 0.7,
+    // 1 cm: the milky bands of this agate pass light that deep, and the two-flux march needs that depth to colour the pale bands with
+    // the red ones under them as Cycles does (Cycles distance 0.085 to 0.066, issue 29); the gain keeps the photo's darker agate
+    agateDepthCm: 1.0,
+    agateGain: 0.6,
     exposure: 1.0,
     warmth: 0,
     saturation: 1.12,

@@ -604,3 +604,49 @@ Verdict: small. Parana (milk 0.15 in quartz, 0.4 in calcite) improves 2.7 %, the
 ### Current Cycles baseline (v4, quartz milk in the builder, 2026-12-07)
 
 The default Cycles frames in `hillclimb/runs/blender/` (local) are now the v4 renders with quartz milk scatter; the earlier frames are kept in `blender-v3b/`. Web against Cycles with the masked metric and local colour terms: parana 0.1784, moroccan 0.0774 (export from before the Moroccan geometry round), thunderegg 0.0808. Compare later rounds against these.
+
+## Cycles match 5 (2026-12-09, issues 29 and 14)
+
+Start: today's model (after the cavity events of issue 55). New exports of parana, moroccan and thunderegg (seed 1, `scripts/export-geode.mjs`), Cycles 1280x720, 128 spp, CPU, `--dispersion none` (moroccan 934 s, thunderegg 669 s, parana 1766 s; parana again with 14 threads after the builder change, 2480 s). Scores are `scripts/cycles-check.mjs` (masked, local colour terms); for a look knob that the export stores, the check takes `--set`.
+
+Photo distances: the reference photos were not on the machine of this round. The photo side was rebuilt from the overlay PNGs an earlier `look.mjs` run wrote (the cropped, downscaled photo, everything outside the mask tinted magenta; the mask is recovered from the tint). Check of the surrogate on the renders of an earlier run: 12 of 16 pairs reproduce the stored scores to 0.0001 and one (moroccan saw) to 0.0003; the three ref-01 pairs come out 0.004 to 0.005 lower (about 1.5 %, the mask edge of that photo), an offset that is the same for every render, so differences between renders hold. Celestine (ref-14) had no overlay and is not scored. Baseline: parana 0.2990, moroccan 0.2552, quartz 0.2056, thunderegg 0.2782, keokuk 0.1988, septarian 0.2819.
+
+### Reference side
+
+| change | parana | moroccan | thunderegg |
+|---|---|---|---|
+| v4 builder, today's exports (baseline) | 0.1742 | 0.0849 | 0.0840 |
+| `-webtm` presented with the look's `warmth` (the web applies it, `web_tonemap.py` did not; parana and moroccan have 0) | 0.1742 | 0.0849 | 0.0803 |
+| builder quartz absorption from the web's crystal iron model (`quartz_cell_fe`), parana re-rendered (v5) | 0.1258 | 0.0849 (no quartz colour) | 0.0803 (no quartz colour) |
+
+Cause of the builder change. With the web's colour model in the shader (`crystalSigma`: front Fe at the surface, nucleation Fe deep inside, sectors) the cut windows of the cavity rim were grey and violet at the edges; Cycles drew them solid violet. A web variant that coloured every crystal by its front Fe everywhere (no depth grading) scored 0.1331 against the v4 frame (-24 %) but the parana photos +14 % (they show colourless bases under violet tips). So the gap was the builder's iron model (timeline Fe at the cell's born time, at least the nucleation Fe, no sectors), not light transport; the builder now evaluates the web model per cell. Mean quartz absorption of parana in the builder 0.36 / 1.31 / 0.25 per cm before, 0.12 / 0.42 / 0.09 after.
+
+### Renderer side, against v5
+
+| step | change | Cycles parana / moroccan / thunderegg | photos parana / moroccan / quartz / thunderegg / keokuk / septarian | verdict |
+|---|---|---|---|---|
+| base | head | 0.1258 / 0.0849 / 0.0803 | 0.2990 / 0.2552 / 0.2056 / 0.2782 / 0.1988 / 0.2819 | |
+| 1 | facet reflection and glints by `visFar`, floor 0 | 0.1092 / 0.0858 / 0.0804 | 0.3143 / 0.2603 / 0.2038 / 0.2782 / 0.2051 / 0.2817 | rejected: parana photos +5.1 %, keokuk +3.2 % |
+| 1e | only the studio reflection by `visFar` | 0.1220 / - / - | | the glints are the large part |
+| 1g | only the glints by `visFar`, floor 0 | 0.1125 / - / - | 0.3096 / 0.2621 / 0.2053 / 0.2782 / 0.2030 / 0.2819 | rejected: parana photos +3.5 % |
+| 1g 0.25 / 0.15 | glint floor 0.25 / 0.15 | 0.1224 / 0.1201 | parana 0.3005 / 0.3020 | |
+| **1g 0.1** | **glint floor 0.1** | **0.1188 / 0.0854 / 0.0803** | **0.3037 / 0.2576 / 0.2059 / 0.2782 / 0.2000 / 0.2819** | **kept** |
+| 2 | facet edge rim without the 0.3 floor on `ao` | 0.1250 | | not kept: no gain against v5 |
+| 3 | rim off entirely | 0.1649 against v4 (-5 %) | parana 0.3083 (+3.1 %) | rejected |
+| 4 | moroccan `agateDepthCm` 0.25 to 1.0 (gain 0.7) | moroccan 0.0584 | moroccan 0.2620 (+2.7 %) | |
+| 4b | the same with `agateGain` 0.6 | moroccan 0.0652 | moroccan 0.2608 | |
+| **4c** | **4b with 1g 0.1** | **moroccan 0.0662** | **moroccan 0.2619 (+2.6 %)** | **kept** |
+| 5 | milky body scaled by the chord of the crystal (two-stream slab, the builder's mapping), or by the solid depth behind the surface | 0.1259 / 0.0855 / 0.0868 | | rejected: no gain, thunderegg worse |
+| 6 | quartz cells of the cut-face layer march with the builder's milk scatter instead of `ss` 4 | - / 0.0845 / 0.0841 | | no effect |
+| 7 | parana `sparkle` 3 to 2 (with 1g 0.1) | 0.1173 | parana 0.3045 | not kept: 1 % for one more knob |
+| 8 | thunderegg `crystalMilk` 0.3 to 0.2 / 0.15 / 0.1 | thunderegg 0.0794 / 0.0817 / 0.0832 | | not kept: the thunderegg score follows the Cycles grain (texture 0.30) |
+
+Moroccan `agateDepthCm`: the march of a cut face composed two-flux layers only 2.5 mm deep, so a pale band saw nothing of the red bands under it; Cycles shows the pale bands pink (a* 20 against 4 in the web) and the red bands lighter (L* 49 against 43). At 1 cm the pale bands take the colour of the red ones below them, as `blender-reference.md` item 5 predicted. `agateGain` 0.6 keeps the darker agate of ref-31.
+
+Result: Cycles parana 0.1742 to 0.1188 (-32 %; -28 % from the reference, -5.6 % from the shader), moroccan 0.0849 to 0.0662 (-22 %), thunderegg 0.0840 to 0.0803 (-4 %, presentation only). Photos: parana +1.6 %, moroccan +2.6 %, quartz +0.1 %, keokuk +0.6 %, thunderegg and septarian unchanged. Simulation hashes of all eight presets identical to main.
+
+Still open, by eye: the web druse is a mosaic of lit grey facets and windows where Cycles shows a hazy dark violet with a few lit facets; the parana photos want the bright facets (they are lit into the bowl), so the studio reflection keeps its floor. The Cycles frames are grainy CPU renders without a denoiser, which holds the texture and sparkle terms up (thunderegg texture 0.30); an official Blender build with OptiX and its denoiser would make cleaner references and turn 30 minute renders into minutes.
+
+### Current Cycles baseline (v5, 2026-12-09)
+
+`hillclimb/runs/blender/` (local): moroccan and thunderegg from today's exports with the v4 builder (no quartz colour in either, so v5 builds them the same), parana with the v5 builder; all `-webtm` frames with `warmth`. The v4-builder parana frame is kept in `blender-v5a/`. Compare later rounds against parana 0.1188, moroccan 0.0662 (pass `--set agateDepthCm:1,agateGain:0.6` with the current exports, which store the old look), thunderegg 0.0803.

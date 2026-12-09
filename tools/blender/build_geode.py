@@ -351,6 +351,43 @@ def crystal_planes(ex, i):
     return Nw, d + Nw @ seed_c
 
 
+def quartz_cell_fe(ex, q, cid, core):
+    """Iron share (0..1 of 125 ppm) times sector and tip strength at the quartz cells q, the web's crystalSigma model
+    (sceneShader.ts, issue 28): the crystal's iron record (word 14: front Fe at the surface, nucleation Fe deep inside,
+    blended by the depth below the crystal surface), the facet family that bounds the point (r 1.5, m 1, z 0.45) and 0.8 to
+    1.25 from the base to the tip along +c. Crystals without a record (word 14 = 0) keep their nucleation Fe everywhere.
+    Before this the builder took the timeline Fe at each cell's born time (at least the nucleation Fe) with no sectors, which
+    coloured the colourless bases of the amethyst points that the web leaves milky (issue 29)."""
+    rec = ex.cru[cid, 14].astype(np.int64)
+    has = rec != 0
+    front = np.where(has, ((rec & 0xFFFF) - 1) / 65534.0, core)
+    N, fam = quartz_faces()
+    fam = np.where(np.arange(len(fam)) == len(fam) - 1, 3, fam)  # the base face (sector strength 1, support m)
+    sizes = ex.crf[cid, 8:11].astype(np.float64)
+    supp = np.where(fam[None] == 1, sizes[:, 1:2], np.where(fam[None] == 2, sizes[:, 2:3], sizes[:, 0:1]))
+    ijk = np.argwhere(q)  # same order as boolean indexing with q
+    pg = ijk.astype(np.float64) + 0.5
+    qa = ex.crf[cid, 4:8].astype(np.float64)
+    x, y, z, w = qa[:, 0], qa[:, 1], qa[:, 2], qa[:, 3]
+    # rows of R^T (R = quat_matrix): local = R^T (p - seed)
+    R = np.stack([
+        np.stack([1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], -1),
+        np.stack([2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], -1),
+        np.stack([2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)], -1),
+    ], 1)
+    d = pg - ex.crf[cid, 0:3].astype(np.float64)
+    loc = np.einsum('kji,kj->ki', R, d)
+    g = loc @ N.T - supp
+    best = np.argmax(g, 1)
+    depth = np.maximum(-g.max(1), 0.0)
+    age = smoothstep(0.0, 0.8 * np.maximum(sizes[:, 0], 0.5), depth)
+    tip = np.clip(loc[:, 2] / (1.6 * np.maximum(sizes[:, 2], 0.5)), 0.0, 1.0)
+    f = fam[best]
+    sector = np.where(f == 1, 1.5, np.where(f == 2, 0.45, 1.0)) * (0.8 + 0.45 * tip)
+    fe = front + (core - front) * age
+    return fe, sector
+
+
 def calcite_crystal_ids(ex):
     """Ids of calcite crystals (kind 1 or 2) that own calcite cells and have a valid polyhedron."""
     c = ex.mat == 6
@@ -416,16 +453,14 @@ class Fields:
         fe = (chem & 255) / 255.0
         al = ((chem >> 8) & 255) / 255.0
         dose = (chem >> 24) / 255.0
-        bq = ex.born[q]
-        fe_t = np.clip(self.timeline_at(bq)[0][:, 2] / 125.0, 0, 1)
-        fe = np.where(bq >= 0, np.maximum(fe, fe_t), fe)
+        fe, sector = quartz_cell_fe(ex, q, cid, fe)
         # colour centres ramp in with iron as in the web's amethystFe (smoothstep from amethystFeLo to amethystFeHi);
         # exports made before the knobs existed get the web defaults
         lo = float(L.get('amethystFeLo', 0.07))
         hi = max(float(L.get('amethystFeHi', 0.17)), lo + 1e-4)
         t = np.clip((fe - lo) / (hi - lo), 0.0, 1.0)
         fe = fe * t * t * (3.0 - 2.0 * t)
-        sig = (np.array(L['amethystSigma'])[None] * (fe * dose * L['amethystGain'])[:, None]
+        sig = (np.array(L['amethystSigma'])[None] * (fe * sector * dose * L['amethystGain'])[:, None]
                + np.array(L['smokySigma'])[None] * (al * dose * L['smokyGain'])[:, None])
         qs = np.zeros((n, n, n, 3), np.float32)
         qs[q] = sig
@@ -1151,7 +1186,7 @@ def render_to(path, w, h, samples, dispersion):
     import web_tonemap
     look = sc.get('geode_look', {})
     rgb = out.reshape(h, w, 4)[..., :3].astype(float)
-    web_tonemap.save_png(web_tonemap.present(rgb, look.get('exposure', 1.0), look.get('saturation', 1.12)), base + '-webtm.png')
+    web_tonemap.save_png(web_tonemap.present(rgb, look.get('exposure', 1.0), look.get('saturation', 1.12), warmth=look.get('warmth', 0.0)), base + '-webtm.png')
     for im in ims + [merged]:
         bpy.data.images.remove(im)
     return sec
