@@ -106,9 +106,16 @@ parana); those facets are switched to a transparent BSDF where the body field ex
 exactly where the smoothed wall is, and their absorption is switched off there too.
 
 - Glass BSDF, roughness 0.015, n_o per channel 1.5421 / 1.5460 / 1.5525 (650, 550, 450 nm, Ghosh 1999).
-- Beer-Lambert absorption from the same formula as the web `crystalSigma`, evaluated per cell: crystal chemistry word
-  (Fe, Al, dose) and the timeline iron at that cell's `born`, so a crystal is zoned along its length. The web uses one
-  value per hit; Cycles integrates the zoning along the actual path. Iron passes through the same colour-centre ramp as the web (`amethystFe`, smoothstep from `amethystFeLo` to `amethystFeHi`); renders made before this was added had no ramp, so their Parana amethyst is too violet against the web.
+- Beer-Lambert absorption from the same model as the web `crystalSigma`, evaluated at each quartz cell centre
+  (`quartz_cell_fe`): the crystal's iron record (crystals word 14: the front Fe at the surface grading to the nucleation Fe
+  with depth below the crystal surface), the sector strength of the facet family that bounds the point (r 1.5, m 1,
+  z 0.45) and 0.8 to 1.25 from the base to the tip, Al and dose from the chemistry word, then the colour-centre ramp
+  (`amethystFe`, smoothstep from `amethystFeLo` to `amethystFeHi`). The web evaluates it per hit; Cycles integrates it
+  along the actual path. Until 2026-12-09 the builder used the timeline iron at each cell's `born` (at least the
+  nucleation Fe) with no sectors and no depth grading: it coloured the bases of the amethyst points violet that the web,
+  following the crystal record of issue 28, leaves colourless and milky, and that colour model gap alone was a third of
+  the parana distance (0.174 against 0.126 on the same web frame; `hillclimb/log-look.md` "Cycles match 5"). Renders
+  made before the ramp was added (issue 29) have no ramp either.
 - **Dispersion.** Blender 5.2.2 has no dispersion input on the Glass or Principled BSDF (checked: Glass has Color,
   Roughness, IOR, Normal, Weight, Thin Film; Principled has no Dispersion socket). Two ways are implemented. The
   default `channels` renders three passes with one IOR each and keeps the red channel of the 1.5421 pass, the green
@@ -129,6 +136,8 @@ exactly where the smoothed wall is, and their absorption is switched off there t
   web lights its diffuse surfaces with a separate `irradiance()` approximation of the same studio; Cycles integrates
   the environment itself.
 - AgX view transform, look None, exposure 0. The web's extra saturation (1.12) and vignette (0.35) are not applied.
+  The `-webtm` frame applies the web presentation: exposure, white balance (`warmth`, since 2026-12-09; before that the
+  thunderegg, keokuk and septarian frames were presented without it), saturation, vignette and the web's AgX.
 - Cycles settings: adaptive sampling (threshold 0.006), bounces max 2048, volume 1024 (agate needs hundreds of
   scattering events per path), transmission 32, glossy 16, diffuse 4, transparent 64, caustics on, indirect clamp 20.
   Volumes use the Blender 5 default (unbiased).

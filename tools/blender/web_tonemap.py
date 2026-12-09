@@ -4,7 +4,7 @@
 #
 #   blender -b --factory-startup -P tools/blender/web_tonemap.py -- in.exr out.png [--manifest export/manifest.json]
 #                                                                  [--no-vignette] [--no-saturation]
-# Exposure and saturation come from the manifest's look (defaults 1 and 1.12), the vignette strength is the renderer's 0.35.
+# Exposure, saturation and warmth come from the manifest's look (defaults 1, 1.12 and 0), the vignette strength is the renderer's 0.35.
 import argparse
 import json
 import sys
@@ -41,13 +41,14 @@ def srgb(c):
     return np.where(c <= 0.0031308, 12.92 * c, 1.055 * np.power(c, 1 / 2.4) - 0.055)
 
 
-def present(rgb, exposure=1.0, saturation=1.12, vignette=0.35):
-    """rgb (h, w, 3) scene linear (row order does not matter, the vignette is symmetric) -> display sRGB 0..1."""
+def present(rgb, exposure=1.0, saturation=1.12, vignette=0.35, warmth=0.0):
+    """rgb (h, w, 3) scene linear (row order does not matter, the vignette is symmetric) -> display sRGB 0..1.
+    warmth is the look's white balance (PRESENT_WGSL: red times 1 + w, green 1 + 0.3 w, blue 1 - w, before the saturation)."""
     h, w = rgb.shape[:2]
     v = (np.arange(h) + 0.5) / h - 0.5
     u = (np.arange(w) + 0.5) / w - 0.5
     vig = 1 - vignette * (u[None, :] ** 2 + v[:, None] ** 2) * 1.6
-    lin = rgb * exposure * vig[..., None]
+    lin = rgb * exposure * vig[..., None] * np.array([1 + warmth, 1 + 0.3 * warmth, 1 - warmth])
     luma = lin @ np.array([0.2126, 0.7152, 0.0722])
     lin = np.maximum(luma[..., None] + (lin - luma[..., None]) * saturation, 0)
     return srgb(agx(lin))
@@ -83,7 +84,7 @@ def main():
     im.pixels.foreach_get(px)
     rgb = px.reshape(h, w, 4)[..., :3].astype(float)
     sat = 1.0 if a.no_saturation else look.get('saturation', 1.12)
-    out = present(rgb, look.get('exposure', 1.0), sat, 0.0 if a.no_vignette else 0.35)
+    out = present(rgb, look.get('exposure', 1.0), sat, 0.0 if a.no_vignette else 0.35, look.get('warmth', 0.0))
     save_png(out, a.out)
     print('wrote', a.out)
 

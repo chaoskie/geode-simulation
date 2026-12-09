@@ -1063,7 +1063,11 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   // rhombohedral terminations (not the prism sides) mirror the softboxes in a wider, brighter lobe
   let term = smoothstep(0.25, 0.6, abs(dot(nH, quatRotate(crQuat(id), vec3f(0.0, 0.0, 1.0)))));
   let tglint = term * max(pow(max(dot(rw, keyW()), 0.0), 48.0) * 12.0, pow(max(dot(rw, rimW()), 0.0), 48.0) * 8.0) * U.misc2.x;
-  var col = (envW(rw, 0.03) * vR + vec3f(glint + mg + tglint) * vR) * Fg;
+  // a glint mirrors a softbox, so it flashes only where the mirror direction leaves the cavity: long range visibility (visFar, to
+  // the opening) with a small floor for the light the other crystals pass on. With the short visDir and its 0.35 floor every
+  // facet in the back of a half geode glittered, 1.4 % bright pixels in the cavity against 0.3 % in Cycles (issue 29 item 3).
+  let vG = mix(visFar(h.p + nH * 0.6, refl), 1.0, 0.1);
+  var col = (envW(rw, 0.03) * vR + vec3f(glint + mg + tglint) * vG) * Fg;
   // edges of a point: light leaves through the bevel between two facets, so a thin bright rim outlines every facet
   let px = h.t * 2.0 * U.proj.y / U.proj.w;
   let rim = 1.0 - smoothstep(0.0, max(0.18, 1.4 * px), crystalEdgeDist(h.p, id, kind));
