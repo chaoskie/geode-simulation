@@ -92,6 +92,22 @@ TARGETS.septarian = [
 TARGETS.celestine = [
   ['face', FACE, 'ref-14.png', [0.03, 0.24, 0.95, 0.82], 1],
 ];
+// Openly licensed replacement photos (Wikimedia Commons; authors, licences and URLs in SOURCES.md next to the photos, local only):
+// `--photo-set web --photos <dir>` scores against these instead of the ref-NN photos. Scores are not comparable with the ref-NN set.
+const TARGETS_WEB = {
+  thunderegg: [
+    ['face', FACE, 'web-thunderegg-star-01.png', null, 0.5],
+    ['face', FACE, 'web-thunderegg-star-02.png', null, 0.5],
+    ['saw', FACE, 'web-thunderegg-flat-01.png', null, 1],
+    ['saw', FACE, 'web-thunderegg-flat-02.png', null, 0.5],
+    ['saw', FACE, 'web-thunderegg-flat-03.png', null, 1],
+    ['saw', FACE, 'web-thunderegg-flat-04.png', null, 1],
+  ],
+  'parana-amethyst': [
+    ['face', FACE, 'web-parana-01.png', [0.05, 0.1, 1.0, 1.0], 1],
+  ],
+};
+if (opt('photo-set', 'ref') === 'web') { for (const k of Object.keys(TARGETS)) delete TARGETS[k]; Object.assign(TARGETS, TARGETS_WEB); }
 const presets = opt('preset', Object.keys(TARGETS).join(',')).split(',');
 
 async function up(url) { try { return (await fetch(url)).ok; } catch { return false; } }

@@ -57,8 +57,8 @@ export const paranaAmethyst: Preset = {
       temperatureC: ramp(32, 28, 'ArduinRode2025 (chalcedony 15 to 35 °C)'),
       // Onyx (flat) bands at the base (presets.md section 1; ArduinRode2025): in Brazilian agates a thin wall rind of 1 to 3 mm comes
       // first, then the horizontal layers (MoxonPalyanova2020 pp.15-16). The steady supply (250 to 210 ppm, S_am about 1.8 at 30 °C) stays
-      // under the sol threshold S_crit (2.9 at pH 7.5), so it grows wall bands only. Flat bands need a short overshoot above S_crit
-      // (docs/research/opal-banding-thresholds.md 4.2: at least about 450 ppm at 30 °C, which a fluid cooled from amorphous saturation
+      // under the sol threshold S_crit (3.0 at pH 7.5), so it grows wall bands only. Flat bands need a short overshoot above S_crit
+      // (at least about 405 ppm at 30 °C and pH 7.5 with S_crit at 23.5 kT; docs/research/opal-banding-thresholds.md 4.2 gives about 450 ppm at pH 7, which a fluid cooled from amorphous saturation
       // at 150 °C provides). SPIKE is that fluid: amorphous saturation at 150 °C, 620 mg/kg (FR1977, OBT 1.1 table, MODELLED). Three
       // short spikes early in the stage, each a discrete deposit of limited duration (Moxon2013 p.244); their timing and length are sim
       // choices. ArduinRode2025: repeated pulses of highly supersaturated fluid.

@@ -748,3 +748,34 @@ Science (`floorBias` added to the targets of the thunderegg; stage shares re-ind
 | parana sizeSpread | 2.69 / 2.60 / 2.83 / 2.81 | 2.81 / 2.93 / 3.02 / 3.02 |
 
 Hashes (seed 1, n = 128): thunderegg 2a3f7794 -> 58046c79, parana cbf2dc6d -> e450d58f; moroccan b609edd2, quartz 321505ee, enhydro c615a30d, septarian 7ed99082, keokuk a437ab47, celestine 1f9aceac, septarian-check 44f1bd2d unchanged. Repeated runs give the same hashes.
+
+### Sol threshold barrier 25 -> 23.5 kT (issue 52 decision, 2026-12-09)
+
+`nucleationBarrierKT` default 25 -> 23.5. Only a value between the homogeneous (16.8 to 23.1 kT) and the heterogeneous (23.9 to 60.5 kT) Weres Table 3.1 runs separates all six, and 25 misplaced the 50 °C heterogeneous run. S_crit rises by about 3 %. The flat-band gate's bulk reading is recorded as a decision in docs/sim-model.md.
+
+Re-check of the pulses: the thunderegg water-level pulses (S_am 2.11 at 118 °C) still clear S_crit (2.03, was 1.99), with a margin of 4 %. The gate is open for 41 % of that stage (was 42 %). The wall and white stages stay shut (S_crit 1.77 and 2.03). The Paraná spikes (S_am about 4.7) clear S_crit 3.0 by far, and the steady supply (1.8) stays under it.
+
+Thunderegg, seeds 1 to 8: score 0 / 0 / 0 / 0 / 0 / 0.0095 / 0 / 0.0021. Seed 6 is the known coreLobes 3.33. On seed 8, floorBias.2 is 0.383 against 0.4. floorBias.2 is 0.383 to 0.415 (was 0.405 to 0.435) and floorBias.1 is -0.03 to 0.08.
+
+Hashes (seed 1, n = 128): thunderegg 58046c79 -> 3e0475d4; parana e450d58f unchanged (the spikes are steps far above S_crit), all others unchanged (moroccan b609edd2, quartz 321505ee, enhydro c615a30d, septarian 7ed99082, keokuk a437ab47, celestine 1f9aceac, septarian-check 44f1bd2d).
+
+### Thunderegg: thinner wall stage, scored on openly licensed photos (issue 52, 2026-12-09)
+
+New photo set: openly licensed Wikimedia Commons photos replace ref-01, ref-26 and ref-30 for scoring (`look.mjs --photo-set web`, masks `hillclimb/masks/web-*.json`). Four masks are flood fills; flat-04, star-02 and the Paraná photo are drawn by hand (the backdrop leaked). The photos are local only. The flat-banded eggs show horizontal bands over about 50 to 80 % of the core under a thin wall rind, so the wall stage is 1 kyr (was 3), the flat stage 8.1 kyr (was 6.5), and the off level between pulses 0.52 (was 0.6), which leaves a very thin wall band between flat bands. New metric `stageVolume` (deposit per stage as a share of the cavity) and two targets on it.
+
+Look, `--photo-set web` (DIST; lower is better):
+
+| state | thunderegg | parana |
+|---|---|---|
+| before the gate (8d7a1b8) | 0.3518 | 0.2054 |
+| main (gate, #68) | 0.3491 | 0.2122 |
+| barrier 23.5 kT (#74, first commit) | 0.3495 | 0.2122 |
+| this round | 0.3508 | 0.2122 |
+
+The look metric hardly moves with the band geometry. It is dominated by colour terms (color 0.49 to 0.68, palette 0.36 to 0.48 on the thunderegg photos; the band term is 0.09 to 0.29), so it cannot judge the flat against wall share. That share is measured directly instead.
+
+Deposit share of the cavity, seeds 1 to 4, wall / flat stage: before 0.395 / 0.329 (seed 1), now 0.152 to 0.155 / 0.568 to 0.580. Central vertical section: 0.10 to 0.12 / 0.54 to 0.58.
+
+Science, seeds 1 to 8: 0 / 0 / 0.0008 / 0 / 0.0011 / 0.0100 / 0 / 0.0021. Seed 6 is the known coreLobes 3.33. On seeds 3, 5, 6 and 8, floorBias.2 is 0.382 to 0.396 against 0.4. That range is a sim choice and was left as it is.
+
+Hashes (seed 1, n = 128): thunderegg 3e0475d4 -> 09728327; all others unchanged (parana e450d58f, moroccan b609edd2, quartz 321505ee, enhydro c615a30d, septarian 7ed99082, keokuk a437ab47, celestine 1f9aceac, septarian-check 44f1bd2d).

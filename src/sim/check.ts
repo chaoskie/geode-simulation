@@ -280,6 +280,30 @@ export interface RadialProfile {
  * (a pool that fills from the bottom has older deposit below every cell and nothing above). null for a stage with no layer cell touching
  * an older cell above or below.
  */
+/**
+ * Deposit of each stage as a share of the cavity (every non-rock, non-outside cell): the whole volume, and the central vertical section
+ * through the cavity centre (the XY plane, the saw view). Lets the share of floor bands against wall bands be read off directly.
+ */
+function stageVolume(s: Snapshot, stageEnds: number[]): { volume: number[]; section: number[] } {
+  const { n, cell, born } = s;
+  const vol = stageEnds.map(() => 0), sec = stageEnds.map(() => 0);
+  let cav = 0, cavSec = 0;
+  const zc = Math.min(n - 1, Math.max(0, Math.round(s.centre[2] - 0.5)));
+  for (let z = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = x + n * (y + n * z);
+    const m = cell[i] & 0xff;
+    if (isRockMat(m) || isOutsideMat(m)) continue;
+    cav++;
+    if (z === zc) cavSec++;
+    if (isVoidMat(m) || !(born[i] >= 0)) continue;
+    let k = 0;
+    while (k < stageEnds.length - 1 && born[i] > stageEnds[k]) k++;
+    vol[k]++;
+    if (z === zc) sec[k]++;
+  }
+  return { volume: vol.map((v) => v / Math.max(1, cav)), section: sec.map((v) => v / Math.max(1, cavSec)) };
+}
+
 function floorBias(s: Snapshot, stageEnds: number[]): (number | null)[] {
   const { n, cell, born } = s;
   const down = stageEnds.map(() => 0), up = stageEnds.map(() => 0);
@@ -469,6 +493,8 @@ export interface CheckResult {
   stageLog: string[];
   /** Floor bias of each stage's layer deposit (see floorBias), null where the stage laid no layer. */
   floorBias: (number | null)[];
+  /** Deposit of each stage as a share of the cavity volume, and of the central vertical section (see stageVolume). */
+  stageVolume: { volume: number[]; section: number[] };
   /** FNV-1a hash of the final cell and born buffers, for determinism checks. */
   hash: string;
   images: Record<string, string>;
@@ -546,7 +572,7 @@ async function main() {
     const result: CheckResult = {
       crystalStats: await crystalStats(sim, snap),
       preset: presetId, n, seed, metrics, star: starMetrics(snap.cell, n, snap.centre), runMs, steps: sim.totalSteps, msPerStep: runMs / sim.totalSteps,
-      shells: shellCrystalCounts(snap, sim.cellCm, 1), shellsFine: shellCrystalCounts(snap, sim.cellCm, 0.25), profile: radialProfile(snap, sim.cellCm, stageEnds), floorBias: floorBias(snap, stageEnds), stageLog, hash: fnv(snap), images,
+      shells: shellCrystalCounts(snap, sim.cellCm, 1), shellsFine: shellCrystalCounts(snap, sim.cellCm, 0.25), profile: radialProfile(snap, sim.cellCm, stageEnds), floorBias: floorBias(snap, stageEnds), stageVolume: stageVolume(snap, stageEnds), stageLog, hash: fnv(snap), images,
     };
     say(`star: coreLobes ${result.star.coreLobes.toFixed(2)} (cuts x/y/z ${result.star.lobesPerCut.join('/')}), crackFraction ${result.star.crackFraction.toFixed(4)}`);
     say(JSON.stringify({ ...result, images: Object.keys(images) }, null, 1));
