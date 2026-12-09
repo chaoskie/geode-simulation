@@ -1,5 +1,6 @@
 // Thunderegg (rhyolite lithophysa, Oregon and Saxony type): a star-shaped crack cavity on a dodecahedral partition in a rhyolite
-// nodule, filled in three stages: opal rim, banded chalcedony with water-level bands, quartz in the void that is left.
+// nodule, filled in the order of Holzhey 2001 (Thuringian lithophysae, Fig. 17 p.170; docs/research/opal-banding-thresholds.md 2.1):
+// opal skin, wall-lining banded chalcedony, horizontal (water-level) chalcedony, a white band, quartz in the void that is left.
 // Values follow docs/research/presets.md section 4 (Staples1965, Gotze2023). "sim choice" = no source gives a number.
 //
 // The spherulite growth and the opening of the cavity (stages 1 and 2 of the section 4 table, above the glass transition)
@@ -21,6 +22,16 @@ const FLUID: FluidChemistry = {
   naMM: { pts: [[0, naFromNaclWtPct(0.2)], [1, naFromNaclWtPct(0.2)]], src: 'PROXY: SC1994 parent water 0.2 wt% NaCl eq. (veins-vugs.md section 6, pp.361, 393), analogue for the low salinity of presets.md section 4', uncertain: true },
 };
 
+// The horizontal-band fluid also carries Al, a labelled proxy: no fluid Al is measured. The direction is sourced: horizontal bands hold
+// 150 to 590 ppm Al against 28 to 213 ppm in the wall-lining bands of the same agates (Moxon2013 Table 3 p.233), and phyllosilicates sit
+// inside the horizontally layered agate of the Thuringian lithophysae (Holzhey2001 Fig. 23 p.173); Al3+ is one of the polyvalent
+// coagulants (Petranek2004, Iler1979 p.379). The amount is AL_MM against polyvalentCritMM (1 mM), so it sets F directly.
+const AL_MM = 1;
+const FLAT_FLUID: FluidChemistry = {
+  ...FLUID,
+  alMM: { pts: [[0, AL_MM], [1, AL_MM]], src: 'PROXY: no fluid Al measured; direction from Moxon2013 Table 3 p.233 (Al-rich horizontal bands) and Holzhey2001 p.173, amount a sim choice (docs/sim-model.md "Flat-band gate")', uncertain: true },
+};
+
 const DUR = 'presets.md section 4 (relative duration, sim choice)';
 
 export const thunderegg: Preset = {
@@ -31,9 +42,8 @@ export const thunderegg: Preset = {
   end: 'drain',
   params: {
     yearsPerStep: 20, // the hot rate (see the header) needs the smallest step, the range minimum
-    // gravity layering: strong, and it must act at S_am of about 1.6 (the silica cap of 1000 ppm at 150 °C): threshold at the range
-    // minimum, a narrow ramp. Water-level bands need the sol to settle (Gotze2020, sim choice)
-    gravityLayering: 0.9, gravityThreshold: 1.5, gravityRamp: 0.1,
+    // gravity layering: strong where the flat-band gate opens (issue 52: a sol above S_crit, flocculated, dilute; Gotze2020, sim choice)
+    gravityLayering: 0.9,
     // opal-CT needs S_am above this; at 120 °C and 1000 ppm S_am is 2.08, so the threshold sits at the range minimum
     opalThreshold: 2,
     // supply: the hot rate outruns the wall recharge, so silica supply limits the fill; the range maximum is used (sim choice)
@@ -73,15 +83,16 @@ export const thunderegg: Preset = {
       fluid: FLUID,
     }),
     stage({
+      // wall-layered agate (Holzhey2001: after the skin, before the horizontal agate). Steady supply keeps S_am (1.58 at 1000 ppm) under
+      // S_crit (1.74 at 152 °C, pH 7): no sol forms, so the bands follow the walls (docs/research/opal-banding-thresholds.md 4.2)
       name: 'banded chalcedony',
-      durationYears: 30_000, // was 21_850, 19_650, 36_000, 33_000 (robust seeds round: 33 kyr closed the quartz centre on seed 5, hillclimb/log.md)
+      durationYears: 3_000,
       durationSrc: DUR,
       phases: ['chalcedony'],
-      levelBands: true, // issue 52: settled silica fills the lobe floors flat (docs/sim-model.md, "Water-level bands")
-      temperatureC: flat(152, 'Gotze2023 (about 150-190 °C), Gotze2016 (snippet); low end so that S_am stays above the gravity threshold'),
+      temperatureC: flat(152, 'Gotze2023 (about 150-190 °C), Gotze2016 (snippet); Holzhey2001 Table 9 p.176 (wall-layered agate 124 °C); low end of Gotze2023'),
       silicaPpm: flat(1000, 'sim choice (cap)'),
       fePpm: flat(40, 'Staples1965 (Fe gives moss, red and yellow)'),
-      mnPpm: track('Staples1965 (Fe and Mn oxides in the first layers), photo:ref-26 (the dark band is 2 to 3 mm thick, in ref-26 a few percent of the lobe radius), sim choice amount', [0, 50], [0.14, 50], [0.22, 0], [1, 0]),
+      mnPpm: track('Staples1965 (Fe and Mn oxides in the first layers), photo:ref-26 (the dark band is 2 to 3 mm thick, in ref-26 a few percent of the lobe radius), sim choice amount', [0, 50], [0.3, 50], [0.45, 0], [1, 0]),
       pigment: flat(0.1, 'Staples1965 (little Fe: ref-26 bands are blue-grey and white, ochre only in traces)'),
       redox: flat(0.5, 'sim choice'),
       fluid: FLUID,
@@ -89,12 +100,30 @@ export const thunderegg: Preset = {
       oscillator: { ratePerKyr: 0.8, threshold: 0.95, reset: 0.7, jitter: 0.25, src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator), sim choice rate' },
     }),
     stage({
-      name: 'white chalcedony',
-      durationYears: 2_600, // was 1_500: the white band is nearly the same on every seed, the banded stage is not, so more white takes the excess that left seed 6 a quartz centre of over 0.45
+      // horizontal (water-level) agate, after the wall-layered agate (Holzhey2001 Fig. 17 p.170) and cooler (68 and 128 °C, Table 9 p.176,
+      // MODELLED). Short silica pulses at the cap rise above S_crit (S_am 2.11 against 1.99 at 118 °C, pH 7) and make a burst of sol that
+      // flocculates and settles: one flat band per pulse; between pulses S_am is under S_crit and a thin wall band grows. Discrete,
+      // short supply for horizontal bands: Moxon2013 p.244 (their speculation). The pulse numbers are sim choices.
+      name: 'water-level chalcedony',
+      durationYears: 6_500,
       durationSrc: DUR,
       phases: ['chalcedony'],
-      temperatureC: flat(152, 'as the banded chalcedony stage'),
-      silicaPpm: flat(1000, 'sim choice (cap)'),
+      levelBands: true, // issue 52: the settled sol fills the lobe floors flat (docs/sim-model.md, "Water-level bands")
+      temperatureC: flat(118, 'Holzhey2001 Table 9 p.176 (horizontally layered agate 68 and 128 °C, MODELLED); the opal rim temperature, sim choice inside that range'),
+      silicaPpm: flat(1000, 'sim choice (cap); the pulse peak above S_crit, docs/research/opal-banding-thresholds.md 4.2'),
+      fePpm: flat(30, 'Staples1965 (Fe traces), sim choice'),
+      pigment: flat(0.25, 'photo:ref-30 (clear grey agate with horizontal bands), sim choice'),
+      redox: flat(0.5, 'sim choice'),
+      fluid: FLAT_FLUID,
+      pulse: { periodYears: 1_200, duty: 0.5, low: 0.6, edge: 0.15, jitter: 0.4, ampJitter: 0.3, pigmentOnPulse: true, src: 'Moxon2013 p.244 (horizontal bands: discrete deposits of limited duration), sim choice' },
+    }),
+    stage({
+      name: 'white chalcedony',
+      durationYears: 2_600,
+      durationSrc: DUR,
+      phases: ['chalcedony'],
+      temperatureC: flat(118, 'as the water-level chalcedony stage'),
+      silicaPpm: flat(800, 'photo:ref-26 (a white wall band before the drusy centre), sim choice: steady and under S_crit, so wall-parallel'),
       fePpm: flat(0, 'photo:ref-26 (a white band with no pigment before the drusy centre), sim choice'),
       pigment: flat(0, 'photo:ref-26 (white band), sim choice'),
       redox: flat(0.5, 'sim choice'),

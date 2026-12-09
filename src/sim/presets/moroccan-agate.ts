@@ -12,9 +12,9 @@ export const moroccanAgate: Preset = {
   provisional: false,
   end: 'auto',
   // opal-CT at 80 °C needs a lower S_am threshold than the default 3 because silica is capped near 1000 ppm (sim choice)
-  // gravity: no source shows horizontal layering in Moroccan agates, so it is weak and only acts well above saturation
-  // (Gotze2020: sol settling needs S_am >> 1); the first science loop found the opal rim twice as thick on the floor
-  params: { sealThicknessCm: 6, opalThreshold: 2.4, gravityLayering: 0.3, gravityThreshold: 2, gravityRamp: 2 },
+  // gravity: no source shows horizontal layering in Moroccan agates. The preset has no fluid block, so the flat-band gate (issue 52,
+  // flocculation F = 0) keeps the floor weight at 0; the strength is kept so that a fluid block alone switches it on
+  params: { sealThicknessCm: 6, opalThreshold: 2.4, gravityLayering: 0.3 },
   cavity: {
     boxCm: 14,
     nodule: { radiiCm: [6.4, 5.0, 6.4], bumpAmp: 0.07, bumpFreq: 2 },

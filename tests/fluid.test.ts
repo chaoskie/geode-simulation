@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FLUID_INPUTS, caCritMM, flocculation, fluidStateAt, mgCritMM, naCritN, naFromNaclWtPct, solNucleationThreshold, validateFluid,
+  FLUID_INPUTS, caCritMM, flatBandWeight, flocculation, fluidStateAt, mgCritMM, naCritN, naFromNaclWtPct, solNucleationThreshold, validateFluid,
 } from '../src/sim/fluid';
 import { defaultParams, resolveParams } from '../src/sim/params';
+import growthWgsl from '../src/sim/gpu/growth.wgsl?raw';
+import { PARAMS } from '../src/sim/params';
 import { flat, getPreset, validatePreset, type Preset } from '../src/sim/presets';
 import { compositionAt, evalTrack, stageStarts } from '../src/sim/timeline';
 
@@ -111,5 +113,43 @@ describe('fluid inputs on stages', () => {
     }
     const s = fluidStateAt(undefined, 0.5, 50, 0, defaultParams(), evalTrack);
     expect(s.sCrit).toBeCloseTo(2.95, 1);
+  });
+});
+
+describe('flat-band gate (OBT 4.2)', () => {
+  const p = defaultParams();
+  it('needs a sol above S_crit, flocculation and a dilute sol, and grows with the colloid mass to c_vis', () => {
+    expect(flatBandWeight(2.0, 2.1, 1, 300, p)).toBe(0); // no particles
+    expect(flatBandWeight(3.0, 2.1, 0, 300, p)).toBe(0); // not flocculated
+    expect(flatBandWeight(3.0, 2.1, 1, p.colloidGelGL * 1000 + 1, p)).toBe(0); // gels in place
+    expect(flatBandWeight(3.0, 2.1, 1, 0.25 * p.colloidVisibleGL * 1000, p)).toBeCloseTo(0.25, 9);
+    expect(flatBandWeight(3.0, 2.1, 0.5, 10 * p.colloidVisibleGL * 1000, p)).toBeCloseTo(0.5, 9);
+  });
+  it('replaces gravityThreshold and gravityRamp: the kernel reads one per-step weight', () => {
+    const keys = PARAMS.map((d) => d.key as string);
+    expect(keys).not.toContain('gravityThreshold');
+    expect(keys).not.toContain('gravityRamp');
+    expect(growthWgsl).toContain('let settleW = u.settleW;');
+    expect(growthWgsl).not.toContain('gravThr');
+    expect(growthWgsl).toContain('1.0 + u.settle * settleW');
+  });
+  it('Parana: the steady chalcedony supply keeps the gate shut, the silica spikes open it', () => {
+    const pr = getPreset('parana-amethyst');
+    const params = resolveParams(pr.params);
+    const si = pr.stages.findIndex((s) => s.name === 'chalcedony');
+    const t0 = stageStarts(pr)[si], dur = pr.stages[si].durationYears;
+    const at = (f: number) => compositionAt(pr, params, t0 + f * dur).fluid.settleWeight;
+    expect(at(0.01)).toBe(0);
+    expect(at(0.5)).toBe(0);
+    expect(at(0.033)).toBeGreaterThan(0.5);
+    expect(at(0.058)).toBeGreaterThan(0.5);
+  });
+  it('a preset without a fluid block never opens the gate', () => {
+    for (const id of ['moroccan-agate', 'quartz-geode', 'enhydro-agate', 'keokuk', 'celestine', 'septarian']) {
+      const pr = getPreset(id);
+      const params = resolveParams(pr.params);
+      const total = pr.stages.reduce((a, s) => a + s.durationYears, 0);
+      for (let k = 0; k < 200; k++) expect(compositionAt(pr, params, ((k + 0.5) / 200) * total).fluid.settleWeight).toBe(0);
+    }
   });
 });
