@@ -9,7 +9,17 @@
 // step the parameter range allows (20 yr) and its stages last decades to centuries, not millennia. The durations are
 // therefore short on a geological clock: they only set how far each stage fills at that rate (sim choices).
 
+import { naFromNaclWtPct, type FluidChemistry } from '../fluid';
 import { flat, ramp, stage, track, type Preset } from './types';
+
+// Fluid chemistry (issue 52, src/sim/fluid.ts): presets.md section 4 has no salinity or pH data ("late-magmatic/meteoric mixing suggests
+// low salinity", uncertain). Both values are labelled proxies. pH 7: the default of the sol threshold, inside the pH 5.7 to 7.3 that
+// Weres1980 measured. Na: 0.2 wt% NaCl eq., the parent water of a boiling geothermal system of mixed magmatic and meteoric origin
+// (SC1994, docs/research/veins-vugs.md section 6), an analogue for "low salinity".
+const FLUID: FluidChemistry = {
+  pH: { pts: [[0, 7], [1, 7]], src: 'PROXY: no pH data (presets.md section 4); default of the sol threshold, docs/research/opal-banding-thresholds.md 4.1', uncertain: true },
+  naMM: { pts: [[0, naFromNaclWtPct(0.2)], [1, naFromNaclWtPct(0.2)]], src: 'PROXY: SC1994 parent water 0.2 wt% NaCl eq. (veins-vugs.md section 6, pp.361, 393), analogue for the low salinity of presets.md section 4', uncertain: true },
+};
 
 const DUR = 'presets.md section 4 (relative duration, sim choice)';
 
@@ -60,6 +70,7 @@ export const thunderegg: Preset = {
       mnPpm: flat(50, 'Staples1965 (Fe and Mn oxides darken the wall layer), photo:ref-26 (near black band along the wall), sim choice amount'),
       pigment: flat(0.15, 'Staples1965 (Fe oxyhydroxide traces)'),
       redox: flat(0.6, 'sim choice'),
+      fluid: FLUID,
     }),
     stage({
       name: 'banded chalcedony',
@@ -73,6 +84,7 @@ export const thunderegg: Preset = {
       mnPpm: track('Staples1965 (Fe and Mn oxides in the first layers), photo:ref-26 (the dark band is 2 to 3 mm thick, in ref-26 a few percent of the lobe radius), sim choice amount', [0, 50], [0.14, 50], [0.22, 0], [1, 0]),
       pigment: flat(0.1, 'Staples1965 (little Fe: ref-26 bands are blue-grey and white, ochre only in traces)'),
       redox: flat(0.5, 'sim choice'),
+      fluid: FLUID,
       pulse: { periodYears: 4_000, duty: 0.5, low: 0.05, edge: 0.15, jitter: 0.5, ampJitter: 0.4, pigmentOnPulse: true, src: 'Staples1965 (Liesegang rings and bands), sim choice' },
       oscillator: { ratePerKyr: 0.8, threshold: 0.95, reset: 0.7, jitter: 0.25, src: 'Wang1990, Heaney1995 (threshold-relaxation oscillator), sim choice rate' },
     }),
@@ -86,6 +98,7 @@ export const thunderegg: Preset = {
       fePpm: flat(0, 'photo:ref-26 (a white band with no pigment before the drusy centre), sim choice'),
       pigment: flat(0, 'photo:ref-26 (white band), sim choice'),
       redox: flat(0.5, 'sim choice'),
+      fluid: FLUID,
     }),
     stage({
       name: 'quartz centre',
@@ -95,6 +108,7 @@ export const thunderegg: Preset = {
       temperatureC: ramp(145, 130, 'Gotze2023 (150 °C or lower), sim choice'),
       silicaPpm: flat(380, 'sim choice (above quartz, below amorphous solubility)'),
       redox: flat(0.5, 'sim choice'),
+      fluid: FLUID,
     }),
   ],
 };

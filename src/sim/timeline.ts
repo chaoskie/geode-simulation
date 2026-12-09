@@ -2,6 +2,7 @@
 // evaluates it once per step and uploads the values as uniforms and into the timeline texture.
 
 import { amorphousSilicaSolubilityPpm, quartzSolubilityAtPressurePpm } from './chemistry';
+import { fluidStateAt, type FluidState } from './fluid';
 import { TIMELINE_SAMPLES } from './layout';
 import type { ParamValues } from './params';
 import { WATER_MAX_C, WATER_MIN_C, boilingPointC, saturationPressureBar, steamFraction } from './water';
@@ -36,6 +37,8 @@ export interface Composition {
   boiling: number;
   /** Silica multiplier from the pulse pattern, 0..1 (1 when there is no pulse). */
   pulseWeight: number;
+  /** pH, cations, the sol threshold S_crit and the flocculation F (src/sim/fluid.ts; defaults when the stage has no `fluid` block). */
+  fluid: FluidState;
 }
 
 export function evalTrack(tr: Track, f: number): number {
@@ -200,6 +203,7 @@ export function compositionAt(preset: Preset, params: ParamValues, tYears: numbe
     steamFraction: steam,
     boiling,
     pulseWeight,
+    fluid: fluidStateAt(s.fluid, f, tempC, silica, params, evalTrack),
   };
 }
 

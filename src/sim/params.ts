@@ -20,6 +20,7 @@
 //   regime blending       -> `regimeBlend`
 //   supply pulses, band period -> preset stage `pulse` (periodYears, duty, low, jitter) and `oscillator` (fine bands)
 //   gravity layering      -> `gravityLayering`, `gravityThreshold`, `gravityRamp`
+//   fluid pH and cations  -> preset stage `fluid` block (src/sim/fluid.ts), plus `solParticleNm`, `nucleationBarrierKT`, `polyvalentCritMM`
 //   cavity size and shape -> preset `cavity` spec
 //   Fe, Al in quartz      -> preset stage tracks, plus `feScale`, `alScale`
 //   irradiation dose      -> `irradiationDose` (stored per crystal for the renderer)
@@ -91,6 +92,10 @@ export const PARAMS = [
   { key: 'gravityThreshold', label: 'S_am above which gravity layering acts', unit: 'S_am', min: 1.5, max: 6, default: 1.5, source: 'TODO(numerical proxy: no published criterion for sol settling exists, issue 57 and docs/research/formation.md "Opal and gravity banding thresholds")', uncertain: true, scope: 'physical' }, // minimum 1.5 kept (issue 38 round 2): no source gives an S_am number for sol settling, see docs/sim-model.md; hill-climb cycle 1, see hillclimb/log.md (was 3)
   { key: 'settleStrength', label: 'Extra deposit on settling sinks (pits and pool surfaces) in a stage with levelBands', unit: 'x', min: 0, max: 20, default: 4, source: 'Gotze2020 (settling, qualitative), docs/research/formation.md (no number in any opened source), numerical', uncertain: true, scope: 'physical' },
   { key: 'settleWallDamp', label: 'Fraction of the layer deposit withheld from slopes, walls and ceilings in a stage with levelBands (they wait for the pool surface)', unit: '0..1', min: 0, max: 0.99, default: 0.8, source: 'Gotze2020 (settling, qualitative), docs/research/formation.md (no number in any opened source), numerical', uncertain: true, scope: 'physical' },
+  // fluid chemistry and the sol (issue 52, src/sim/fluid.ts); OBT = docs/research/opal-banding-thresholds.md
+  { key: 'solParticleNm', label: 'Sol particle diameter for the Ca and Mg flocculation limits in a stage with fluid', unit: 'nm', min: 5, max: 24, default: 8, source: 'Tobler2009, Tobler2013 (primary particles about 8 nm, MEASURED, OBT 2.2 and 3); range = the 5 to 24 nm of Iler1979 Fig. 4.17b; particles grow larger when hot (Iler1979 p.175)', uncertain: true, scope: 'physical' },
+  { key: 'nucleationBarrierKT', label: 'Nucleation barrier at the sol threshold S_crit in a stage with fluid', unit: 'kT', min: 22, max: 30, default: 25, source: 'Weres1980 Table 3.1, eq. 2.17.1 (crossover fitted to the homogeneous and heterogeneous runs, INFERRED, OBT 1.2 and 3)', uncertain: true, scope: 'physical' },
+  { key: 'polyvalentCritMM', label: 'Critical Fe3+ and Al3+ concentration for flocculating the sol in a stage with fluid', unit: 'mmol/L', min: 0.1, max: 10, default: 1, source: 'PROXY: Iler1979 p.379 (polyvalent metals coagulate silica at very low concentration; the one number is Cu at 1e-3 M at pH 5.2), MoxonPalyanova2020 p.11 (Fe3+ at 0.18 to 0.72 mM had no visible effect), OBT 2.1, 4.2', uncertain: true, scope: 'physical' },
   { key: 'sealThicknessCm', label: 'Lining thickness at which wall permeability halves', unit: 'cm', min: 0.2, max: 20, default: 1.236, source: 'Enhydro-WP (no quantitative criterion)', uncertain: true, scope: 'physical' }, // hill-climb cycle 4, see hillclimb/log.md (was 4)
   { key: 'druseTransmission', label: 'Fraction of the wall permeability that reaches fluid through a crystal druse', unit: '0..1', min: 0, max: 1, default: 0.05, source: 'Cartwright2026 (supply limit), numerical', uncertain: true, scope: 'numerical' },
   { key: 'sealExponent', label: 'Permeability decline exponent', unit: '-', min: 1, max: 4, default: 2, source: 'numerical', uncertain: true, scope: 'numerical' },

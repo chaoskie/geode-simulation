@@ -9,7 +9,9 @@ import {
   isOutsideMat, isRockMat, isVoidMat, isWaterMat, unpackFeRecord,
 } from './layout';
 import { getPreset, type Preset } from './presets';
-import { compositionAt } from './timeline';
+import { amorphousSilicaSolubilityPpm } from './chemistry';
+import type { ParamValues } from './params';
+import { compositionAt, stageStarts } from './timeline';
 import { readBuffer, Simulation, type SimMetrics } from './simulation';
 import { starMetrics, type StarMetrics } from './starMetrics';
 
@@ -50,6 +52,34 @@ interface Snapshot {
   preset: Preset;
   bandAt: (born: number) => RGB;
   feAt: (born: number) => number;
+}
+
+/**
+ * Fluid chemistry of a stage for the stage log (issue 52): pH, the range of the flocculation F and what sets it, the inflow S_am against
+ * the sol threshold S_crit, and the share of the stage in which the inflow is above S_crit. Sampled from the timeline at 400 points, so it
+ * describes the supply, not the fluid of each cell. Empty for a stage that neither has a fluid block nor grows a silica layer.
+ */
+function fluidSummary(preset: Preset, params: ParamValues, si: number): string {
+  const s = preset.stages[si];
+  const layer = s.phases.some((ph) => ph === 'chalcedony' || ph === 'opal' || ph === 'celadonite');
+  if (!s.fluid && !layer) return '';
+  const t0 = stageStarts(preset)[si];
+  let fMin = Infinity, fMax = -Infinity, sMax = 0, crit = Infinity, above = 0, pH = 0;
+  const by = new Set<string>();
+  const N = 400;
+  for (let k = 0; k < N; k++) {
+    const c = compositionAt(preset, params, t0 + ((k + 0.5) / N) * s.durationYears);
+    const sAm = c.silicaPpm / amorphousSilicaSolubilityPpm(c.tempC);
+    fMin = Math.min(fMin, c.fluid.flocculation);
+    fMax = Math.max(fMax, c.fluid.flocculation);
+    if (c.fluid.flocBy !== 'none') by.add(c.fluid.flocBy);
+    sMax = Math.max(sMax, sAm);
+    crit = Math.min(crit, c.fluid.sCrit);
+    if (sAm > c.fluid.sCrit) above++;
+    pH += c.fluid.pH / N;
+  }
+  const f = fMin === fMax ? fMin.toFixed(2) : `${fMin.toFixed(2)}..${fMax.toFixed(2)}`;
+  return `; fluid pH ${pH.toFixed(1)}, F ${f}${by.size ? ` (${[...by].join(', ')})` : ''}, inflow S_am max ${sMax.toFixed(2)} vs S_crit ${crit.toFixed(2)}, above S_crit ${((above / N) * 100).toFixed(0)} %`;
 }
 
 async function snapshot(sim: Simulation): Promise<Snapshot> {
@@ -466,7 +496,7 @@ async function main() {
       }
       if (!sim.done) {
         const m = await sim.metrics();
-        stageLog.push(`end of stage ${si} (${preset.stages[si].name}) at ${(sim.time / 1e3).toFixed(0)} kyr: fill ${(m.fillFraction * 100).toFixed(1)} %, rim ${m.rimThicknessCm.toFixed(2)} cm, crystals ${m.crystalsNucleated}/${m.crystalsSurviving}, perm ${m.meanWallPermeability.toFixed(2)}`);
+        stageLog.push(`end of stage ${si} (${preset.stages[si].name}) at ${(sim.time / 1e3).toFixed(0)} kyr: fill ${(m.fillFraction * 100).toFixed(1)} %, rim ${m.rimThicknessCm.toFixed(2)} cm, crystals ${m.crystalsNucleated}/${m.crystalsSurviving}, perm ${m.meanWallPermeability.toFixed(2)}${fluidSummary(preset, sim.params, si)}`);
       }
     }
     while (!sim.done) sim.step(chunk);
