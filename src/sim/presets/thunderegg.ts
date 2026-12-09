@@ -86,7 +86,7 @@ export const thunderegg: Preset = {
       // wall-layered agate (Holzhey2001: after the skin, before the horizontal agate). Steady supply keeps S_am (1.58 at 1000 ppm) under
       // S_crit (1.77 at 152 °C, pH 7): no sol forms, so the bands follow the walls (docs/research/opal-banding-thresholds.md 4.2)
       name: 'banded chalcedony',
-      durationYears: 3_000,
+      durationYears: 1_000,
       durationSrc: DUR,
       phases: ['chalcedony'],
       temperatureC: flat(152, 'Gotze2023 (about 150-190 °C), Gotze2016 (snippet); Holzhey2001 Table 9 p.176 (wall-layered agate 124 °C); low end of Gotze2023'),
@@ -105,7 +105,7 @@ export const thunderegg: Preset = {
       // flocculates and settles: one flat band per pulse; between pulses S_am is under S_crit and a thin wall band grows. Discrete,
       // short supply for horizontal bands: Moxon2013 p.244 (their speculation). The pulse numbers are sim choices.
       name: 'water-level chalcedony',
-      durationYears: 6_500,
+      durationYears: 8_100,
       durationSrc: DUR,
       phases: ['chalcedony'],
       levelBands: true, // issue 52: the settled sol fills the lobe floors flat (docs/sim-model.md, "Water-level bands")
@@ -115,7 +115,7 @@ export const thunderegg: Preset = {
       pigment: flat(0.25, 'photo:ref-30 (clear grey agate with horizontal bands), sim choice'),
       redox: flat(0.5, 'sim choice'),
       fluid: FLAT_FLUID,
-      pulse: { periodYears: 1_200, duty: 0.5, low: 0.6, edge: 0.15, jitter: 0.4, ampJitter: 0.3, pigmentOnPulse: true, src: 'Moxon2013 p.244 (horizontal bands: discrete deposits of limited duration), sim choice' },
+      pulse: { periodYears: 1_200, duty: 0.5, low: 0.52, edge: 0.15, jitter: 0.4, ampJitter: 0.3, pigmentOnPulse: true, src: 'Moxon2013 p.244 (horizontal bands: discrete deposits of limited duration), sim choice' },
     }),
     stage({
       name: 'white chalcedony',

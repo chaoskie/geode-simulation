@@ -335,10 +335,12 @@ Thunderegg, retuned to the Holzhey 2001 filling order (Fig. 17 p.170: skin, wall
 | stage | T (°C) | silica (ppm) | years | fluid, gate |
 |---|---|---|---|---|
 | opal rim | 118 | 1000 | 300 | Na proxy, F 0.21; S_am 2.11 > S_crit 2.03, so a weak floor weight on the rim |
-| banded chalcedony (wall) | 152 | 1000, pulses 4000 yr (low 0.05), oscillator | 3 000 | S_am 1.58 < S_crit 1.77: shut. Wall bands; Mn wall band in the first 30 to 45 % |
-| water-level chalcedony | 118 (Holzhey2001: horizontal agate 68 and 128 °C) | 1000, pulses 1200 yr, duty 0.5, low 0.6 | 6 500 | Al 1 mM (labelled proxy, F 1): open on the pulses (S_am 2.11), shut between them (S_am 1.27, a thin wall band), `levelBands` |
+| banded chalcedony (wall) | 152 | 1000, pulses 4000 yr (low 0.05), oscillator | 1 000 | S_am 1.58 < S_crit 1.77: shut. Wall bands; Mn wall band in the first 30 to 45 % |
+| water-level chalcedony | 118 (Holzhey2001: horizontal agate 68 and 128 °C) | 1000, pulses 1200 yr, duty 0.5, low 0.52 | 8 100 | Al 1 mM (labelled proxy, F 1): open on the pulses (S_am 2.11), shut between them (S_am 1.1, a very thin wall band), `levelBands` |
 | white chalcedony | 118 | 800 (steady, under S_crit) | 2 600 | shut |
 | quartz centre | 145 to 130 | 380 | 4 500 | unchanged |
+
+Share of floor against wall bands (photo round, issue 52). The openly licensed flat-banded thundereggs (look set `web`, see `hillclimb/README.md`) show horizontal bands that fill about 50 to 80 % of the core under a wall rind of a few mm, as in MoxonPalyanova2020 (horizontal layers 30 to 70 % of the agate after a 1 to 3 mm rind). The first gate version had a 3 kyr wall stage that filled most of each lobe before the flat stage began. Now the wall stage is 1 kyr and the flat stage 8.1 kyr. Deposit per stage as a share of the cavity volume (`stageVolume`, seeds 1 to 4): opal 0.12 to 0.13, wall 0.15, flat 0.57 to 0.58, white 0.06, quartz 0.07 to 0.08 (before: wall 0.40, flat 0.33). In the central vertical section the flat stage covers 0.54 to 0.58 of the cavity and the wall stage 0.10 to 0.12. Wall bands still line the whole core.
 
 The Al of the water-level stage is a labelled proxy. No fluid Al is measured. The direction is sourced: Moxon2013 Table 3 measured more Al in horizontal bands than in wall bands, and Holzhey2001 found phyllosilicates inside the horizontal agate. The amount (1 mM against `polyvalentCritMM` 1 mM) is a sim choice that makes the sol fully flocculated. With the Na proxy alone (F 0.27), the flat bands were too faint to see.
 

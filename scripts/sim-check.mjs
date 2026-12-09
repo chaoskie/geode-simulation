@@ -64,6 +64,7 @@ try {
     const pr = r.profile;
     console.log(`   radial profile (median of ${pr.rays} rays, wall ${pr.wallCm.toFixed(2)} cm): ` + Object.entries(pr.cm).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${v.toFixed(2)} cm (${(pr.share[k] * 100).toFixed(0)} %)`).join(', '));
     console.log('   per stage cm: ' + pr.stageCm.map((v) => v.toFixed(2)).join(' / '));
+    if (r.stageVolume) console.log('   stage deposit as share of the cavity, volume: ' + r.stageVolume.volume.map((v) => v.toFixed(3)).join(' / ') + '; central vertical section: ' + r.stageVolume.section.map((v) => v.toFixed(3)).join(' / '));
     if (r.floorBias) console.log('   floor bias per stage (layer cells on older solid below vs under older solid above, -1..1): ' + r.floorBias.map((v) => (v == null ? '-' : v.toFixed(2))).join(' / '));
     for (const [name, url] of Object.entries(r.images)) {
       const file = join(opts.out, `${id}${opts.tag}-${name}.png`);

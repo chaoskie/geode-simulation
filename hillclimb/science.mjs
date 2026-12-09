@@ -117,6 +117,7 @@ export function derive(r) {
   };
   pr.stageShare.forEach((v, i) => { d[`stageShare.${i}`] = v; });
   (r.floorBias ?? []).forEach((v, i) => { d[`floorBias.${i}`] = v; });
+  (r.stageVolume?.volume ?? []).forEach((v, i) => { d[`stageVolume.${i}`] = v; });
   return d;
 }
 
