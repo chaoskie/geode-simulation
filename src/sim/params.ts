@@ -46,6 +46,8 @@ export interface ParamDef {
   uncertain: boolean;
   scope: ParamScope;
   integer?: boolean;
+  /** The value must be a multiple of this (gridN: 8, the workgroup size). Implies integer. */
+  multipleOf?: number;
 }
 
 export const PARAMS = [
@@ -107,7 +109,7 @@ export const PARAMS = [
   { key: 'diffusionAlpha', label: 'Diffusion number per iteration', unit: '-', min: 0.02, max: 0.166, default: 0.16, source: 'numerical', uncertain: false, scope: 'numerical' },
   { key: 'diffusionIters', label: 'Diffusion iterations per step', unit: '-', min: 1, max: 64, default: 12, source: 'numerical', uncertain: false, scope: 'numerical', integer: true },
   { key: 'yearsPerStep', label: 'Simulated years per step', unit: 'yr', min: 20, max: 20000, default: 1000, source: 'numerical', uncertain: false, scope: 'numerical' },
-  { key: 'gridN', label: 'Grid cells per axis', unit: 'cells', min: 96, max: 192, default: 128, source: 'numerical', uncertain: false, scope: 'numerical', integer: true },
+  { key: 'gridN', label: 'Grid cells per axis', unit: 'cells', min: 96, max: 192, default: 128, source: 'numerical', uncertain: false, scope: 'numerical', integer: true, multipleOf: 8 },
   { key: 'irradiationDose', label: 'Irradiation dose (relative)', unit: '0..1', min: 0, max: 1, default: 0.5, source: 'Sawakuchi2005 (uncertain)', uncertain: true, scope: 'physical' },
   { key: 'feScale', label: 'Fe in quartz scale', unit: 'x', min: 0, max: 3, default: 1, source: 'RPC2013 (uncertain)', uncertain: true, scope: 'physical' },
   { key: 'alScale', label: 'Al in quartz scale', unit: 'x', min: 0, max: 3, default: 1, source: 'Rezaee (uncertain)', uncertain: true, scope: 'physical' },
@@ -118,6 +120,22 @@ export const PARAMS = [
 export type ParamKey = (typeof PARAMS)[number]['key'];
 export type ParamValues = Record<ParamKey, number>;
 export type ParamOverrides = Partial<ParamValues>;
+
+/**
+ * A value moved onto the schema's grid: clamped to [min, max], rounded to an integer for integer parameters and to the nearest multiple
+ * of `multipleOf` that lies inside the range. UIs call it so that a slider or a typed number can never produce a value that
+ * resolveParams rejects.
+ */
+export function snapParam(d: ParamDef, value: number): number {
+  let v = Math.min(d.max, Math.max(d.min, value));
+  if (d.multipleOf) {
+    const m = d.multipleOf;
+    v = Math.round(v / m) * m;
+    if (v > d.max) v -= m;
+    if (v < d.min) v += m;
+  } else if (d.integer) v = Math.round(v);
+  return v;
+}
 
 const BY_KEY = new Map<string, ParamDef>(PARAMS.map((p) => [p.key, p]));
 
@@ -149,7 +167,7 @@ export function resolveParams(...layers: (ParamOverrides | undefined)[]): ParamV
       out[key] = v;
     }
   }
-  if (out.gridN % 8 !== 0) throw new RangeError('gridN must be a multiple of 8');
+  for (const d of PARAMS as readonly ParamDef[]) if (d.multipleOf && out[d.key] % d.multipleOf !== 0) throw new RangeError(`${d.key} must be a multiple of ${d.multipleOf}`);
   return out as ParamValues;
 }
 

@@ -4,7 +4,7 @@
 // and the cavity size are not schema parameters: they edit a copy of the preset (the supply pulse period of each
 // pulsed stage, and the cavity radii). Every change except the display ones applies by growing the geode again.
 
-import { PARAMS, paramDef, resolveParams, type ParamDef, type ParamKey, type ParamOverrides, type ParamValues } from '../sim/params';
+import { PARAMS, paramDef, resolveParams, snapParam, type ParamDef, type ParamKey, type ParamOverrides, type ParamValues } from '../sim/params';
 import { flat, type Preset, type Stage } from '../sim/presets/types';
 import { compositionAt, stageStarts } from '../sim/timeline';
 
@@ -84,8 +84,7 @@ export const valueOf = (preset: Preset, t: Tweaks, key: ParamKey): number => t.p
 /** Sets a parameter, clamped to its schema range; a value equal to the baseline removes the override. */
 export function setParam(preset: Preset, t: Tweaks, key: ParamKey, value: number): Tweaks {
   const d = paramDef(key);
-  let v = Math.min(d.max, Math.max(d.min, value));
-  if (d.integer) v = Math.round(v);
+  const v = snapParam(d, value);
   const params = { ...t.params };
   if (Math.abs(v - baselineValue(preset, key)) < 1e-12) delete params[key];
   else params[key] = v;
@@ -143,7 +142,7 @@ export function overridesFor(t: Tweaks): ParamOverrides {
   for (const [k, v] of Object.entries(t.params)) {
     if (v === undefined) continue;
     const d = paramDef(k);
-    out[k as ParamKey] = Math.min(d.max, Math.max(d.min, d.integer ? Math.round(v) : v));
+    out[k as ParamKey] = snapParam(d, v);
   }
   return out;
 }
