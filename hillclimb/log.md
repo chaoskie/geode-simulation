@@ -718,3 +718,9 @@ Hashes (seed 1, n = 128): thunderegg 5607adf9 -> 2a3f7794; parana cbf2dc6d, moro
 Science, `--eval --seeds 1,2,3,4 --state baseline`, septarian: score 0 on all four seeds. crackFraction 0.234 to 0.246, fringeCm 0.43 to 0.47, calciteFraction 0.228 to 0.257, voidShare 0.054 to 0.29 (all inside their ranges). Sections (local, `hillclimb/runs/sim/septarianev-*`, `septarianev2-t6`): closed body at 4 % and 5 % of the run, open network with the fringe starting at 6 %.
 
 Hashes (seed 1, n = 128): septarian 96143c5f -> 7ed99082; parana cbf2dc6d, moroccan b609edd2, quartz 321505ee, enhydro c615a30d, thunderegg 2a3f7794, keokuk a437ab47, celestine 1f9aceac, septarian-check 44f1bd2d unchanged.
+
+### Fluid salinity and pH (issue 52, first step, 2026-12-09)
+
+New stage inputs (`Stage.fluid`: pH, Na, Ca, Mg, Fe3+, Al, in mmol/L) and their derived quantities, the sol threshold `S_crit(T, pH)` and the flocculation F (`src/sim/fluid.ts`, docs/sim-model.md "Fluid chemistry"). Three new `uncertain` parameters: `solParticleNm`, `nucleationBarrierKT`, `polyvalentCritMM` (labelled proxy). Parana and thunderegg get fluid blocks; nothing reads F in the kernels yet.
+
+Hashes (seed 1, n = 128), all unchanged: parana cbf2dc6d, moroccan b609edd2, quartz 321505ee, enhydro c615a30d, thunderegg 2a3f7794, septarian 7ed99082, keokuk a437ab47, celestine 1f9aceac, septarian-check 44f1bd2d.

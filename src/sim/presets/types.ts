@@ -2,6 +2,7 @@
 // (resolving in docs/research/formation.md or docs/research/presets.md) or the marker TODO(presets.md).
 
 import type { CavitySpec, CrackSpec } from '../cavity';
+import { validateFluid, type FluidChemistry } from '../fluid';
 import type { ParamOverrides } from '../params';
 
 export type { CrackSpec } from '../cavity';
@@ -152,6 +153,11 @@ export interface Stage {
    * horizontal top (strength: `settleStrength`; other layer cells are damped by `settleWallDamp`). Source: docs/research/formation.md, "Horizontal layering".
    */
   levelBands?: boolean;
+  /**
+   * Fluid chemistry beyond silica: pH and the cations that flocculate a silica sol (src/sim/fluid.ts, issue 52). Without it the stage has
+   * pH 7 and no flocculating cations (flocculation F = 0).
+   */
+  fluid?: FluidChemistry;
   /** Fine self-organised oscillation on top of the pulses (see Oscillator). */
   oscillator?: Oscillator;
   /** Cavity event of this stage (see Rupture). */
@@ -235,6 +241,7 @@ export function validatePreset(p: Preset): string[] {
       if (!s.boiling.src) bad.push(`${where}: boiling has no source`);
       if (!(s.boiling.calciteGain === undefined || s.boiling.calciteGain >= 0)) bad.push(`${where}: boiling calciteGain must be >= 0`);
     }
+    if (s.fluid) bad.push(...validateFluid(s.fluid, where));
     if (s.pulse) {
       const q = s.pulse;
       if (!(q.periodYears > 0) || !(q.duty > 0 && q.duty < 1) || !(q.low >= 0 && q.low <= 1)) bad.push(`${where}: invalid pulse`);

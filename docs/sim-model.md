@@ -137,7 +137,7 @@ The default stays at n = 128 (cell 1.1 mm). Measured on the headless GPU (the wh
 - A crystal's chemistry word is packed at birth (Fe, Al, Mn bytes scaled to 125, 3400 and 100 ppm, dose byte). Since issue 28 the crystal also carries an iron record (word 14, `layout.ts`): `crystal.wgsl` updates a growth front Fe and a growth mean Fe each step the crystal grows (the Fe of the fluid then, weighted by the radial growth added), so the renderer can colour a crystal by its own history. The old content of word 14, the mean frontier driving force, was read by nothing. Fe is not a second solute: it only follows the timeline. The dose byte is the run's `irradiationDose` (one value per run). Heat treatment is not simulated: `heatTreatmentC` is a display parameter read by the renderer after growth (`research/heat-treatment.md`).
 - The fine oscillation of agate bands is lumped (0-D, see "Fine banding"): no spatial pattern formation, no fibre twisting, no moganite.
 - Secondary nucleation is a per-cell rule, so the number of nuclei depends on the grid: at n = 192 the quartz geode runs away with the densities calibrated at n = 128.
-- Moganite, infiltration channels, salinity and pH are not modelled.
+- Moganite and infiltration channels are not modelled. Salinity, pH and the flocculating cations are stage inputs (see "Fluid chemistry"), but they do not change any solubility: they only decide whether a silica sol forms and flocculates.
 - The bubble of an enhydro comes from thermal contraction only (presets.md: about 1 percent at 50 C), as a flat-topped gas region at the top of the water.
 
 ## Metrics for hill climbing
@@ -293,6 +293,24 @@ Water-level bands (ref-30, issue 52, `levelBands`): see "Water-level bands" belo
 Band period: bands thinner than one cell (1.6 mm at n = 128) vanish, so the pulse period (4000 yr) gives bands about 2 cells wide. Water-level bands: see above, the model cannot give them.
 
 Science targets (`hillclimb/targets.json`): `coreLobes` [3.5, 6], `voidShare` [0, 0.15], `agateShare` [0.5, 1], `opalCm` [0.05, 0.5] and the share of each stage (`stageShare.0`, `.1`, `.2`, a proxy for the order opal, chalcedony, quartz). Seeds 1 to 4 score 0 (lobes 3.7 to 4.3, void 0 to 0.055, agate share 0.56 to 0.57, quartz share 0.37 to 0.42 in [0.1, 0.45]). The targets are unchanged from round 1.
+
+## Fluid chemistry: pH, cations, S_crit and flocculation (issue 52, `fluid.ts`)
+
+Sources: `docs/research/opal-banding-thresholds.md` (OBT) sections 1.2, 2.2, 3, 4.2 and 9. A stage may carry a `fluid` block of tracks: `pH` (required in the block), and in mmol per litre of fluid `naMM`, `caMM`, `mgMM`, `fe3MM` (dissolved ferric iron, separate from the `fePpm` colour track) and `alMM`. Each track has a source key and an optional `uncertain` flag for an analogue or a labelled proxy. The schema (`FLUID_INPUTS`) gives unit, range and the default of a stage without the input (pH 7, no cations); `validatePreset` rejects values outside it. `naFromNaclWtPct` converts the wt% NaCl eq. of fluid inclusion papers (density 1 kg/L; 1 wt% is 171 mM, Metin's 0.17 M). T and the fluid are uniform over the grid, so everything is evaluated on the CPU per step (`Composition.fluid`).
+
+Derived per step:
+
+- **Sol threshold** `S_crit(T, pH)`: the supersaturation S_am at which the classical nucleation barrier `16 pi gamma^3 / (3 rho^2 (kT)^3 (ln S)^2)` equals `nucleationBarrierKT` (default 25, range 22 to 30), with `gamma = 63.68 - 0.049 T - 0.017 * 10^(0.84 (pH - 7)) * T` erg/cm^2 (T in K, pH clamped to 5.5 to 7.3). Weres 1980 Table 3.1 runs, fit INFERRED in OBT 1.2: 2.95 at 50 °C, 2.5 at 75 °C, 2.15 at 100 °C (pH 7); weak above 100 °C and outside pH 5.7 to 7.3. Check (`tests/fluid.test.ts`): at 25 kT five of the six Table 3.1 runs fall on the right side; the 50 °C heterogeneous run (S 2.75, pH 7.19) sits at 23.9 kT, 2 % in S above S_crit. A crossover at 23.5 kT separates all six. OBT 1.2 says the formula separates every run; with the formula as printed it does not quite. The default stays 25 (the research value) and the parameter is `uncertain`, so the climb may move it.
+- **Flocculation** `F = clamp(max(Na / N_crit, Ca / Ca_crit, Mg / Mg_crit, Fe3 / P, Al / P), 0, 1)`, the formula of OBT 4.2 extended by Mg, Fe and Al:
+  - `N_crit = 0.26 - 0.005 C - 0.0012 (T - 40)` normal (Iler 1979 p.378, MEASURED), C the inflow silica above amorphous saturation in g per 100 ml; floored at 0.02 N, where the law would reach zero near 250 °C (guard).
+  - `log10 Ca_crit` linear in pH through the pH 8 value for the particle diameter (Iler Fig. 4.17b: 100, 35, 25 mM for 5, 13, 24 nm, log-log interpolation, diameter clamped to 5 to 24 nm) and 1.5 mM at pH 9.5 (the middle of "about 1 to 2 mM"). Held at 1.5 mM above pH 9.5 (no data), extended below pH 8 (INFERRED; a few hundred mM at pH 7, so Ca does not flocculate a neutral fluid). The diameter is `solParticleNm` (default 8 nm, Tobler 2009 and 2013 primary particles).
+  - `Mg_crit = Ca_crit * 1.3 / 2.3`: Iler has no Mg; Metin 2010 measured MgCl2 1.3 mM against CaCl2 2.3 mM on the same 25 nm sol (INFERRED transfer of the ratio).
+  - Fe3+ and Al3+: one labelled proxy, `polyvalentCritMM` (default 1 mM, range 0.1 to 10). Iler p.379 gives no law, only that polyvalent metals act at very low concentration near the pH where their hydroxide precipitates, with one number (Cu at 1e-3 M at pH 5.2); Moxon and Palyanova 2020 saw no effect of 0.18 to 0.72 mM Fe3+ in 16 months. The pH window of the hydroxide is not modelled.
+  - Taking the maximum and not a sum follows the maintainer's formula: the ions are not combined.
+
+A stage without a `fluid` block has F = 0. The stage log of `sim-check` prints per stage the mean pH, the range of F and the input that sets it, the largest inflow S_am against the smallest S_crit, and the share of the stage with the inflow above S_crit (sampled from the timeline: the supply, not each cell).
+
+Presets with a fluid block: `parana-amethyst` (pH 7.5 from today's groundwater, ArduinRode2025, an analogue; Na 1.6 wt% NaCl eq. in the chalcedony stage from the stage I early calcite, 5.3 in the quartz stage and 3.4 in the calcite stage, Gilg2014; F = 1 in all three) and `thunderegg` (no fluid data in presets.md section 4: pH 7 and Na 0.2 wt% NaCl eq. are labelled proxies, the latter the parent water of SC1994; F = 0.21 to 0.27). F does not act on the growth yet, so no preset output changes.
 
 ## Water-level bands (issue 52, `levelBands`, `settleStrength`)
 

@@ -4,7 +4,14 @@
 // Size: the cavity is a ~11 cm hand specimen with a thin (under 1 cm) basalt rind, inside the published range (few cm to 6 m, Gilg2003) but far below the
 // 0.4 m default of presets.md, so that quartz points are resolved by a 128 grid (cell about 1.1 mm).
 
+import { naFromNaclWtPct } from '../fluid';
 import { flat, ramp, stage, track, type Preset } from './types';
+
+// Fluid chemistry (issue 52, src/sim/fluid.ts). pH: present-day groundwater in the basalt, 7.2 to 8.0 (ArduinRode2025, presets.md section 1
+// stage III), the only pH in the sources, used for every stage as an analogue. Salinity per stage from presets.md section 1 (fluid
+// inclusions; wt% NaCl eq. converted with naFromNaclWtPct). No source gives Ca, Mg, Fe3+ or Al of the fluid, so they are left out (0).
+const PH = { pts: [[0, 7.5], [1, 7.5]] as [number, number][], src: 'ArduinRode2025 (groundwater today pH 7.2 to 8.0, presets.md section 1), analogue', uncertain: true };
+const na = (wt: number, src: string, uncertain = true) => ({ pts: [[0, naFromNaclWtPct(wt)], [1, naFromNaclWtPct(wt)]] as [number, number][], src, uncertain });
 
 const DUR = 'presets.md section 1 (relative duration, sim choice)';
 
@@ -47,6 +54,8 @@ export const paranaAmethyst: Preset = {
       fePpm: flat(20, 'sim choice'),
       redox: flat(0.25, 'Gilg2014 (stage I reducing)'),
       pigment: flat(0.2, 'Cartwright2026'),
+      // stage I has no inclusions to measure (Gilg2014); the early calcite of stage I holds up to 1.6 wt% NaCl eq. (Uruguay, ArduinRode2025)
+      fluid: { pH: PH, naMM: na(1.6, 'ArduinRode2025 (stage I early calcite, up to 1.6 wt% NaCl eq., presets.md section 1)') },
       // a few broad packets of unequal length and strength (Golobradovo2026: successive fluid pulses; ArduinRode2025: broad blue-grey
       // and white bands, 10 to 15 mm on the photos), with the fine self-organised oscillation on top
       pulse: { periodYears: 420_000, duty: 0.55, low: 0.4, edge: 0.15, jitter: 0.5, ampJitter: 0.4, pigmentOnPulse: true, src: 'Golobradovo2026, sim choice' },
@@ -68,6 +77,7 @@ export const paranaAmethyst: Preset = {
       // visible quartz colourless; the photos are violet nearly to the base (hillclimb/log-look.md), so the switch is at 10 to 22 %.
       fePpm: track('RPC2013, presets.md section 1 (visual signature)', [0, 4], [0.1, 4], [0.22, 32], [1, 34]),
       alPpm: flat(100, 'Rezaee'),
+      fluid: { pH: PH, naMM: na(5.3, 'Gilg2014 (stage II salinity mode 5.3 wt% NaCl eq., abstract; Uruguay up to 3.0, ArduinRode2025)') },
       redox: flat(0.8, 'Gilg2014 (turns oxidising)'),
     }),
     stage({
@@ -80,6 +90,7 @@ export const paranaAmethyst: Preset = {
       calcite: flat(0.25, 'Gilg2014 (late calcite exists; the driving force is a sim choice)'),
       // euhedral calcite on the amethyst: dog-tooth scalenohedra (formation.md: rhombs/scalenohedra on quartz, Gilg2003; sim choice between the two)
       calciteHabit: 'scalenohedron',
+      fluid: { pH: PH, naMM: na(3.4, 'Gilg2014 (stage III salinity mode 3.4 wt% NaCl eq., abstract)') },
       redox: flat(0.8, 'Gilg2014'),
     }),
   ],
