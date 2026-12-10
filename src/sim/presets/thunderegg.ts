@@ -42,14 +42,10 @@ export const thunderegg: Preset = {
   end: 'drain',
   params: {
     yearsPerStep: 20, // the hot rate (see the header) needs the smallest step, the range minimum
-    // gravity layering: strong where the flat-band gate opens (issue 52: a sol above S_crit, flocculated, dilute; Gotze2020, sim choice)
-    gravityLayering: 0.9,
     // opal-CT needs S_am above this; at 120 °C and 1000 ppm S_am is 2.08, so the threshold sits at the range minimum
     opalThreshold: 2,
     // supply: the hot rate outruns the wall recharge, so silica supply limits the fill; the range maximum is used (sim choice)
     rechargePerKyr: 5,
-    // flat bands (issue 52 round 2): slopes and walls withhold 90 % of their deposit, sinks gain 3x (docs/sim-model.md, Water-level bands)
-    settleWallDamp: 0.9, settleStrength: 3,
     sealThicknessCm: 8, // a thick rhyolite shell: the wall stays permeable (sim choice)
   },
   cavity: {

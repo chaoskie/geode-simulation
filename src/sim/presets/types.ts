@@ -149,8 +149,9 @@ export interface Stage {
   boiling?: Boiling;
   pulse?: Pulse;
   /**
-   * Flat water-level bands: settled silica collects in pits and on the flat top of earlier deposit, so each pulse lays a layer with a
-   * horizontal top (strength: `settleStrength`; other layer cells are damped by `settleWallDamp`). Source: docs/research/formation.md, "Horizontal layering".
+   * Flat water-level bands: the sol that the bulk reservoir settles (issue 79, bulkFluid.ts) collects only in sinks, pits and the flat top
+   * of earlier deposit, so each settling episode lays a layer with a horizontal top. Without it the sediment lands on every floor cell.
+   * Source: docs/research/formation.md, "Horizontal layering".
    */
   levelBands?: boolean;
   /**

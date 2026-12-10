@@ -13,7 +13,7 @@ export const keokuk: Preset = {
   end: 'drain',
   // cAxisConeDeg 30: the rind is length-slow chalcedony (quartzine, c-axis along the fibre, normal to the wall; Folk1971, Chowns1974),
   // so quartz on it inherits a c-axis near the wall normal. No gravity layering: no onyx in the sources (presets.md section 5).
-  params: { cAxisConeDeg: 30, gravityLayering: 0, secondarySqz: 3.4, secondaryNucleation: 0.3, druseTransmission: 0.1 },
+  params: { cAxisConeDeg: 30, secondarySqz: 3.4, secondaryNucleation: 0.3, druseTransmission: 0.1 },
   cavity: {
     // a 5 to 12 sphere union (Warren2016: coalesced, chicken-wire anhydrite nodule outline; Chowns1974) whose farthest lobe tip is at
     // 7 cm; the hollow is the same union shrunk to 5.9 cm, so the rind keeps the lobes (ref-13 exterior, ref-16 section)

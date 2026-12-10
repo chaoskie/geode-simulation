@@ -3,6 +3,7 @@ import growthWgsl from '../src/sim/gpu/growth.wgsl?raw';
 import { amorphousSilicaSolubilityPpm } from '../src/sim/chemistry';
 import { resolveParams } from '../src/sim/params';
 import { getPreset, presetDurationYears, validatePreset } from '../src/sim/presets';
+import { compileBulkTimeline } from '../src/sim/bulkFluid';
 import { compositionAt, stageStarts } from '../src/sim/timeline';
 
 describe('thunderegg preset', () => {
@@ -28,44 +29,42 @@ describe('thunderegg preset', () => {
     for (const [, v] of p.stages[2].temperatureC!.pts) { expect(v).toBeGreaterThanOrEqual(68); expect(v).toBeLessThanOrEqual(128); }
     for (const [, v] of p.stages[4].temperatureC!.pts) expect(v).toBeLessThanOrEqual(150);
   });
-  it('the flat-band gate is shut in the wall stage and opens only on the pulses of the water-level stage', () => {
+  it('the reservoir bursts only on the pulses of the water-level stage; the wall and white stages stay under S_crit', () => {
     const params = resolveParams(p.params);
     const starts = stageStarts(p);
     const rim = compositionAt(p, params, starts[0] + 10);
     expect(rim.silicaPpm / amorphousSilicaSolubilityPpm(rim.tempC)).toBeGreaterThan(params.opalThreshold);
+    // share of the stage with the inflow above S_crit (the supply that can make a sol)
     const share = (si: number) => {
-      let open = 0, n = 0;
-      for (let y = 10; y < p.stages[si].durationYears; y += 20, n++) if (compositionAt(p, params, starts[si] + y).fluid.settleWeight > 0) open++;
-      return open / n;
+      let above = 0, n = 0;
+      for (let y = 10; y < p.stages[si].durationYears; y += 20, n++) {
+        const c = compositionAt(p, params, starts[si] + y);
+        if (c.silicaPpm / amorphousSilicaSolubilityPpm(c.tempC) > c.fluid.sCrit) above++;
+      }
+      return above / n;
     };
     // steady supply under S_crit: wall bands only
     expect(share(1)).toBe(0);
     expect(share(3)).toBe(0);
-    // pulsed supply above S_crit: open on part of the stage, closed between pulses
+    // pulsed supply above S_crit: on part of the stage, below between pulses
     expect(share(2)).toBeGreaterThan(0.2);
     expect(share(2)).toBeLessThan(0.8);
     const mid = compositionAt(p, params, starts[2] + 100);
     expect(mid.fluid.flocBy).toBe('al');
-    expect(mid.fluid.settleWeight).toBeGreaterThan(0.9);
-    expect(params.gravityLayering).toBeGreaterThanOrEqual(0.8);
+    expect(mid.fluid.flocculation).toBeGreaterThan(0.9);
+    const tl = compileBulkTimeline(p, params);
+    const per = (si: number) => tl.between(starts[si], starts[si] + p.stages[si].durationYears).sediment / p.stages[si].durationYears;
+    expect(per(1)).toBeLessThan(1e-6 * per(2));
+    expect(per(3)).toBeLessThan(1e-3 * per(2));
   });
   it('only the water-level stage opts in to level bands, and the kernel has the sink rule', () => {
     expect(p.stages.map((s) => !!s.levelBands)).toEqual([false, false, true, false, false]);
     for (const id of ['moroccan-agate', 'quartz-geode', 'enhydro-agate', 'septarian-check']) {
       expect(getPreset(id).stages.some((s) => s.levelBands)).toBe(false);
     }
-    expect(resolveParams().settleStrength).toBeGreaterThan(0);
-    expect(() => resolveParams({ settleStrength: 21 })).toThrow(RangeError);
     const wgsl = growthWgsl;
     expect(wgsl).toContain('fn isSink');
     expect(wgsl).toContain('u.levelBands != 0u');
   });
-  it('settleWallDamp withholds deposit from non-sink cells only in a levelBands stage', () => {
-    expect(resolveParams().settleWallDamp).toBeGreaterThan(0);
-    expect(resolveParams(p.params).settleWallDamp).toBeGreaterThanOrEqual(0.8);
-    expect(() => resolveParams({ settleWallDamp: 1 })).toThrow(RangeError);
-    expect(growthWgsl).toContain('1.0 - u.settleWall');
-    // the damping sits inside the levelBands branch, so every other preset is untouched
-    expect(growthWgsl.indexOf("if (u.levelBands != 0u) {")).toBeLessThan(growthWgsl.indexOf("1.0 - u.settleWall"));
-  });
+
 });

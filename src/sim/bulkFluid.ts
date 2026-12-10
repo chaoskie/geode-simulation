@@ -61,17 +61,6 @@ export interface BulkInterval {
   inflow: number;
 }
 
-/** Settings of the reservoir that are not yet in the parameter schema (issue 79, PR 1). */
-export interface BulkSettings {
-  /** Exchange rate q of the cavity fluid with the inflow, per 1000 yr. LABELLED PROXY, no source. */
-  exchangePerKyr: number;
-  /** Settling time tau_s of a fully flocculated sol, years. LABELLED PROXY: OBT 2.2, Metin 2010 sediment within 41 days (MEASURED, lab). */
-  settleYears: number;
-}
-
-/** Defaults: q is a placeholder until the retune (issue 79, PR 3); tau_s is Metin 2010's slowest sediment, 41 days. */
-export const DEFAULT_BULK: BulkSettings = { exchangePerKyr: 100, settleYears: 41 / 365.25 };
-
 /** Constant forcing over one piece of time. */
 export interface BulkForcing {
   t0: number;
@@ -357,7 +346,7 @@ function trackBreaks(stage: Preset['stages'][number]): number[] {
  * coarser than a quarter of the shortest pulse edge, a sixteenth of the shortest oscillator cycle, or 1/400 of the stage. The grid does
  * not depend on `yearsPerStep`, so the numerical step does not change the reservoir.
  */
-export function bulkForcing(preset: Preset, params: ParamValues, bulk: BulkSettings = DEFAULT_BULK): BulkForcing[] {
+export function bulkForcing(preset: Preset, params: ParamValues): BulkForcing[] {
   const ts: number[] = [];
   let st = 0;
   for (const s of preset.stages) {
@@ -381,7 +370,7 @@ export function bulkForcing(preset: Preset, params: ParamValues, bulk: BulkSetti
     st += dur;
   }
   const uniq = ts.filter((t, i) => i === 0 || t > ts[i - 1]);
-  const q = bulk.exchangePerKyr / 1000;
+  const q = params.bulkExchangePerKyr / 1000;
   const out: BulkForcing[] = [];
   for (let i = 0; i + 1 < uniq.length; i++) {
     const t0 = uniq[i], t1 = uniq[i + 1];
@@ -392,19 +381,19 @@ export function bulkForcing(preset: Preset, params: ParamValues, bulk: BulkSetti
       ceq: amorphousSilicaSolubilityPpm(c.tempC) * silicaPhFactor(c.tempC, c.fluid.pH),
       sCrit: c.fluid.sCrit,
       q,
-      lambda: c.fluid.flocculation > 0 ? Math.min(1, c.fluid.flocculation) / bulk.settleYears : 0,
+      lambda: c.fluid.flocculation > 0 ? Math.min(1, c.fluid.flocculation) / params.colloidSettleYears : 0,
       cGel: params.colloidGelGL * 1000,
     });
   }
   return out;
 }
 
-/** True when the preset has a fluid block in any stage: only those presets run the reservoir (the others keep their hashes). */
+/** True when the preset has a fluid block in any stage: only those presets run the reservoir (the others keep the inflow as supply). */
 export const usesBulkFluid = (preset: Preset) => preset.stages.some((s) => s.fluid);
 
 /** Compile the reservoir of a preset once per run (issue 79). M(0) is the inflow silica at t = 0. */
-export function compileBulkTimeline(preset: Preset, params: ParamValues, bulk: BulkSettings = DEFAULT_BULK): BulkTimeline {
-  const pieces = bulkForcing(preset, params, bulk);
+export function compileBulkTimeline(preset: Preset, params: ParamValues): BulkTimeline {
+  const pieces = bulkForcing(preset, params);
   return solveBulk(pieces, pieces.length ? pieces[0].cin : 0);
 }
 
