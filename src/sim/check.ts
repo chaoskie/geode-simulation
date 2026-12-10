@@ -82,7 +82,7 @@ function fluidSummary(preset: Preset, params: ParamValues, si: number): string {
   return `; fluid pH ${pH.toFixed(1)}, F ${f}${by.size ? ` (${[...by].join(', ')})` : ''}, inflow S_am max ${sMax.toFixed(2)} vs S_crit ${crit.toFixed(2)}, above S_crit ${((above / N) * 100).toFixed(0)} %`;
 }
 
-async function snapshot(sim: Simulation): Promise<Snapshot> {
+export async function snapshot(sim: Simulation): Promise<Snapshot> {
   const n = sim.grid.n;
   const dev = sim.device;
   const st = sim.state;
@@ -284,7 +284,7 @@ export interface RadialProfile {
  * Deposit of each stage as a share of the cavity (every non-rock, non-outside cell): the whole volume, and the central vertical section
  * through the cavity centre (the XY plane, the saw view). Lets the share of floor bands against wall bands be read off directly.
  */
-function stageVolume(s: Snapshot, stageEnds: number[]): { volume: number[]; section: number[] } {
+export function stageVolume(s: Snapshot, stageEnds: number[]): { volume: number[]; section: number[] } {
   const { n, cell, born } = s;
   const vol = stageEnds.map(() => 0), sec = stageEnds.map(() => 0);
   let cav = 0, cavSec = 0;
@@ -304,7 +304,7 @@ function stageVolume(s: Snapshot, stageEnds: number[]): { volume: number[]; sect
   return { volume: vol.map((v) => v / Math.max(1, cav)), section: sec.map((v) => v / Math.max(1, cavSec)) };
 }
 
-function floorBias(s: Snapshot, stageEnds: number[]): (number | null)[] {
+export function floorBias(s: Snapshot, stageEnds: number[]): (number | null)[] {
   const { n, cell, born } = s;
   const down = stageEnds.map(() => 0), up = stageEnds.map(() => 0);
   const older = (j: number, b: number) => {
@@ -502,7 +502,7 @@ export interface CheckResult {
 }
 
 declare global {
-  interface Window { __simResult?: CheckResult }
+  interface Window { __simResult?: CheckResult; __noSimCheckMain?: boolean }
 }
 
 async function main() {
@@ -584,4 +584,5 @@ async function main() {
   }
 }
 
-main();
+// tests/flatBandCheck.html imports the metric functions above and sets this flag to keep the page run from starting
+if (!window.__noSimCheckMain) main();

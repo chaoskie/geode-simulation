@@ -1,30 +1,22 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { chromium, type Browser } from 'playwright';
-import { createServer, type ViteDevServer } from 'vite';
 import type { EventResult } from './eventCheck';
+import { openGpuPage, type GpuPage } from './gpuPage';
 
 // Cavity events on the real kernels (issue 55): the septarian body starts closed, its cavity opens in one step at the fringe stage, and
-// a second narrow crack network opens later, cutting the lining only when it is told to. Needs a WebGPU adapter: runs headless Chrome
-// like scripts/sim-check.mjs and skips when Chrome or a GPU is not there.
+// a second narrow crack network opens later, cutting the lining only when it is told to. Needs a hardware WebGPU adapter: runs headless
+// Chrome like scripts/sim-check.mjs and skips at once (tests/gpuPage.ts) when there is no adapter or only a software one.
 
-let server: ViteDevServer | undefined;
-let browser: Browser | undefined;
+let ctx: GpuPage | undefined;
 let result: EventResult | undefined;
 let why = '';
 
 beforeAll(async () => {
   try {
-    server = await createServer({ root: decodeURIComponent(new URL('..', import.meta.url).pathname), logLevel: 'error', server: { port: 5240, strictPort: false } });
-    await server.listen();
-    const base = server.resolvedUrls!.local[0].replace(/\/$/, '');
-    browser = await chromium.launch({
-      channel: 'chrome', headless: true,
-      args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist'],
-    });
-    const page = await browser.newPage();
-    await page.goto(`${base}/tests/eventCheck.html`);
-    await page.waitForFunction(() => (window as unknown as { __eventResult?: unknown }).__eventResult !== undefined, null, { timeout: 120_000, polling: 250 });
-    result = await page.evaluate(() => (window as unknown as { __eventResult: EventResult }).__eventResult);
+    ctx = await openGpuPage(5240, '/tests/eventCheck.html');
+    why = ctx.why;
+    if (why) return;
+    await ctx.page.waitForFunction(() => (window as unknown as { __eventResult?: unknown }).__eventResult !== undefined, null, { timeout: 120_000, polling: 250 });
+    result = await ctx.page.evaluate(() => (window as unknown as { __eventResult: EventResult }).__eventResult);
     if (result.error && /WebGPU|adapter/i.test(result.error)) { why = result.error.split('\n')[0]; result = undefined; }
   } catch (e) {
     why = String(e).split('\n')[0];
@@ -32,13 +24,13 @@ beforeAll(async () => {
 }, 180_000);
 
 afterAll(async () => {
-  await browser?.close();
-  await server?.close();
+  await ctx?.browser.close();
+  await ctx?.server.close();
 });
 
 describe('cavity events on the GPU', () => {
   it('open the deferred cavity in one step, and cut the lining only when the event cuts deposits', ({ skip }) => {
-    if (!result) skip(`no WebGPU here: ${why}`);
+    if (!result) skip(`no hardware WebGPU here: ${why}`);
     expect(result!.error, result!.error).toBeUndefined();
     for (const side of [result!.cuts!, result!.keeps!]) {
       expect(side.fluidAtStart).toBe(0);
