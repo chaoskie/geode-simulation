@@ -353,6 +353,23 @@ Paraná: the chalcedony stage keeps its steady 250 to 210 ppm (S_am about 1.8, u
 
 Hash after the pH-dependent solubility (seed 1, n = 128): parana-amethyst e450d58f -> dca17af2 (pH 7.5, the factor changes its spike weights by about 0.2 %); thunderegg 09728327 and the other presets unchanged.
 
+## Bulk colloid inventory (issue 79, `bulkFluid.ts`)
+
+**Status: the solver exists and is tested; the GPU does not read it yet** (the sediment path and the retune follow in later changes of issue 79). Until then the flat-band gate above is what the simulation uses, and no hash changes.
+
+The gate derives the colloid load from the supplied silica at each instant, so settling starts and stops with the inflow pulse. OBT 1.2 describes sol nucleation as a burst that moves silica from the monomer into a colloid pool while the monomer returns toward saturation within hours, and those particles then settle or leave with the fluid whatever the supply does next. `bulkFluid.ts` models that pool as a reduced-order reservoir of the cavity fluid: dissolved silica `M`, suspended colloid `C`, cumulative sediment `D`, and a ledger of inflow `I` and washout `W`.
+
+- `dM/dt = q (C_in - M) - J_n`, `dC/dt = J_n - q C - lambda_s C`, `dD/dt = lambda_s C`. `M + C + D + W - I` is constant (tested).
+- **Burst** `J_n`: when `M / c_eq` exceeds `S_crit` (pH-corrected `c_eq`, see "Fluid chemistry"), `M - c_eq` moves to `C` at once. OBT 1.2 gives hours for the monomer to fall back, so on geological steps the burst is instantaneous (INFERRED). Settling does not need `S_crit` again.
+- **Settling** `lambda_s = F / tau_s` below `c_gel` (`colloidGelGL`), 0 at or above it, where the silica stays in `C` and leaves only with the exchange. Linear in F: INFERRED. `tau_s` is a **labelled proxy**, default 41 days: OBT 2.2 gives Stokes settling of flocs in hours to weeks (INFERRED) and Metin 2010 sediment within days to 41 days (MEASURED, lab).
+- **Exchange** `q`: a **labelled proxy** with no sourced value. `rechargePerKyr` is the relaxation of wall cells toward the inflow, not the turnover of the cavity fluid. The default (100 per kyr) is a placeholder for the retune.
+- **Initial state**: `M = C_in(0)`, `C = D = 0` (INFERRED: the cavity starts full of the first fluid).
+- **Solution**: `compileBulkTimeline(preset, params)` builds the whole trajectory once per run. The forcing (`C_in` with pulses and oscillator, T, pH, `S_crit`, F) is held at its midpoint value over pieces cut at stage starts and on a grid of `yearsPerStep / 8` (numerical). Inside a piece everything is a closed form, split at nucleation and gel crossings. A supply above `S_crit c_eq` gives a periodic sawtooth of bursts with period `ln((C_in - c_eq) / (C_in - S_crit c_eq)) / q`; whole cycles are jumped with a geometric series, so the cost does not grow with `q` (thunderegg about 0.1 s, Paraná about 0.3 s). `at(t)` and `between(t0, t1)` are pure lookups: any query order gives the same result, a step gets `D(t1) - D(t0)` even when settling is faster than the step, and `meanM` is the time average of `M` over the step, not a sample of the sawtooth.
+- Only presets with a fluid block (`usesBulkFluid`: thunderegg and Paraná) will run the reservoir; every other preset keeps the inflow as its supply.
+- **Sediment volume** (`sedimentVolumeFraction`): settled silica in ppm over the bulk density of the layer, `rho_p (1 - phi)`, with `rho_p` 2000 kg/m3 (OBT 2.2, INFERRED) and the porosity a guess (OBT 2.2 uses 0.5, labelled proxy). It reproduces OBT 2.2's mass per episode: one fill of a 5 cm cavity at `S_am` 2 and 25 °C leaves about 6 µm.
+
+Scale (default `tau_s`, sediment over the stage in ppm of the fluid volume): the thunderegg water-level stage settles about 6e4 ppm at `q` 100 per kyr and 5.4e5 at 1000 per kyr, that is 0.06 and 0.54 of the fluid volume at porosity 0.5; its wall stage settles nothing. The Paraná chalcedony stage settles 5.4e5 ppm at 100 per kyr. The retune sets `q` from these and the photos.
+
 ## Water-level bands (issue 52, `levelBands`, `settleStrength`)
 
 Opt-in per stage (`Stage.levelBands`, packed per step as the uniform `levelBands`). Since the flat-band gate (above) both factors below are scaled by the gate weight `w`: the rule acts only while a flocculated sol exists. The history that follows describes the rule before the gate, when it acted on every deposit of the stage. Mechanism: settling of silica sol under gravity into flat layers (Uruguay or gravitational banding); sources and what they say are in `docs/research/formation.md` ("Horizontal layering"). No opened source gives a rate or a geometry, so the rule is a sim choice built on the qualitative mechanism.
