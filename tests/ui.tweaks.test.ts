@@ -109,3 +109,23 @@ describe('dials', () => {
     expect(fromSlider(0.5, r, true)).toBeCloseTo(Math.sqrt(0.005), 9);
   });
 });
+
+describe('every workshop slider position gives a value the simulation accepts', () => {
+  it('snaps gridN to a multiple of 8 (the "gridN must be a multiple of 8" start error)', () => {
+    const keokuk = PRESETS.keokuk;
+    expect(setParam(keokuk, noTweaks(), 'gridN', 133).params.gridN).toBe(136);
+    expect(setParam(keokuk, noTweaks(), 'gridN', 130).params.gridN).toBeUndefined(); // snapped to 128, the default: no override
+    expect(setParam(keokuk, noTweaks(), 'gridN', 191).params.gridN).toBe(192);
+    expect(setParam(keokuk, noTweaks(), 'gridN', 97).params.gridN).toBe(96);
+    expect(resolveParams(keokuk.params, overridesFor({ ...noTweaks(), params: { gridN: 131 } })).gridN).toBe(128);
+  });
+  it('moving every parameter to any slider position on every preset still starts', () => {
+    for (const preset of Object.values(PRESETS)) {
+      for (let k = 0; k <= 40; k++) {
+        let t = noTweaks();
+        for (const def of PARAMS) t = setParam(preset, t, def.key, fromSlider(k / 40, def, false));
+        expect(() => resolveParams(preset.params, overridesFor(t))).not.toThrow();
+      }
+    }
+  });
+});

@@ -1,7 +1,7 @@
 // The workshop drawer: every parameter of the schema, grouped by category, with unit, range, default, a reset and the
 // source key as a small citation. It edits the same Tweaks object as the dials; the controller keeps both in sync.
 
-import type { ParamDef, ParamKey } from '../sim/params';
+import { snapParam, type ParamDef, type ParamKey } from '../sim/params';
 import type { Preset } from '../sim/presets/types';
 import { h } from './dom';
 import { formatValue, plural } from './format';
@@ -50,7 +50,7 @@ export function buildWorkshop(on: WorkshopHandlers): Workshop {
   const paramRow = (def: ParamDef): HTMLElement => {
     const log = isLog(def);
     const range = h('input', { type: 'range', min: 0, max: 1000, step: 1, 'aria-label': def.label });
-    const num = mkNumber(def.min, def.max, def.integer ? 1 : 'any');
+    const num = mkNumber(def.min, def.max, def.multipleOf ?? (def.integer ? 1 : 'any'));
     const badge = h('span', { class: 'badge regrow', text: applyKind(def.key) === 'regrow' ? 'regrow' : '', hidden: true });
     const reset = h('button', { class: 'link', type: 'button', text: 'reset', title: `Back to the default for this locality`, on: { click: () => on.onReset(def.key as ParamKey) } });
     const defaultEl = h('span', { class: 'meta-default' });
@@ -73,8 +73,7 @@ export function buildWorkshop(on: WorkshopHandlers): Workshop {
     );
     range.addEventListener('input', () => {
       let v = fromSlider(Number(range.value) / 1000, def, log);
-      if (def.integer) v = Math.round(v);
-      else v = Number(v.toPrecision(3));
+      v = def.integer || def.multipleOf ? snapParam(def, v) : Number(v.toPrecision(3));
       on.onParam(def.key as ParamKey, v);
     });
     num.addEventListener('change', () => { const v = Number(num.value); if (Number.isFinite(v)) on.onParam(def.key as ParamKey, v); else num.value = ''; });
