@@ -203,6 +203,46 @@ describe('bulk colloid reservoir: presets', () => {
     });
   }
 
+  it('the reservoir does not depend on the numerical step (yearsPerStep)', () => {
+    for (const id of ['thunderegg', 'parana-amethyst']) {
+      const pr = getPreset(id);
+      const T = presetDurationYears(pr);
+      const D = (yearsPerStep: number) => compileBulkTimeline(pr, resolveParams(pr.params, { yearsPerStep })).at(T).D;
+      expect(D(1000)).toBe(D(20));
+      expect(D(20000)).toBe(D(20));
+    }
+  });
+
+  it('thunderegg at the extremes of the sliders (gel 0.5 g/L, fast exchange) compiles and conserves silica', () => {
+    const pr = getPreset('thunderegg');
+    const tl = compileBulkTimeline(pr, resolveParams(pr.params, { colloidGelGL: 0.5 }), { exchangePerKyr: 1e5, settleYears: 0.1 });
+    const T = presetDurationYears(pr);
+    const m0 = tl.at(0).M + tl.at(0).C;
+    for (const t of [0, T / 3, T]) {
+      const s = tl.at(t);
+      expect((s.M + s.C + s.D + s.W - s.I) / m0).toBeCloseTo(1, 6);
+    }
+    expect(tl.at(T).D).toBeGreaterThan(0);
+  });
+
+  it('Paraná: the steady chalcedony supply makes no sol, the silica spikes do', () => {
+    const pr = getPreset('parana-amethyst');
+    const params = resolveParams(pr.params);
+    const si = pr.stages.findIndex((s) => s.name === 'chalcedony');
+    const t0 = stageStarts(pr)[si], dur = pr.stages[si].durationYears;
+    const tl = compileBulkTimeline(pr, params);
+    const forcing = bulkForcing(pr, params);
+    // the inflow is above S_crit at the spikes and below it in the steady part
+    const sAm = (f: number) => {
+      const fc = forcing.find((x) => x.t0 <= t0 + f * dur && t0 + f * dur < x.t1)!;
+      return fc.cin / fc.ceq / fc.sCrit;
+    };
+    expect(sAm(0.033)).toBeGreaterThan(1);
+    expect(sAm(0.5)).toBeLessThan(1);
+    expect(tl.between(t0, t0 + 0.1 * dur).sediment).toBeGreaterThan(0);
+    expect(tl.between(t0 + 0.4 * dur, t0 + 0.6 * dur).sediment).toBe(0);
+  });
+
   it('thunderegg: the water-level stage settles more than the wall stage, where the supply stays under S_crit', () => {
     const pr = getPreset('thunderegg');
     const tl = compileBulkTimeline(pr, resolveParams(pr.params));
