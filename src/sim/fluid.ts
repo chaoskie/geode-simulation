@@ -9,6 +9,8 @@
 //   Mg_crit  not in Iler: Ca_crit times Metin 2010's MgCl2 / CaCl2 ratio 1.3 / 2.3 mM (MEASURED ratio, its use for Mg INFERRED)
 //   Fe, Al   labelled proxy `polyvalentCritMM` (Iler 1979 p.379: polyvalent metals act at very low concentration; the one number is
 //            Cu at 1e-3 M at pH 5.2; Moxon and Palyanova 2020 p.11: 10 to 40 ppm Fe3+ had no visible effect, OBT 2.1)
+//   pKa1     silicic acid dissociation for the pH factor of the amorphous solubility: a labelled proxy fitted to the factors of OBT 1.1
+//            (pH 9: 1.15 at 25 C, 1.8 to 2.4 above 100 C; MODELLED from PHREEQC constants in OBT, the constants themselves are not in the docs)
 
 import { amorphousSilicaSolubilityPpm } from './chemistry';
 import type { ParamValues } from './params';
@@ -201,6 +203,33 @@ export function flocculation(
   return { F: Math.min(1, best), by };
 }
 
+/**
+ * Proxy for the first dissociation of silicic acid, H4SiO4 = H3SiO4- + H+ (INFERRED, labelled proxy: the docs quote no pKa1 and no
+ * PHREEQC constant, only the resulting factors). The anchors are solved from the factors of OBT section 1.1 ("pH, salt, pressure" bullet, MODELLED from
+ * PHREEQC constants): the solubility at pH 9 relative to neutral pH is 1.15 at 25 C and 1.8 to 2.4 above 100 C. With
+ * R = (1 + 10^(9 - pKa)) / (1 + 10^(7 - pKa)) this gives pKa1 9.819 at 25 C, 9.089 at 100 C (R = 1.8) and 8.843 at 250 C (R = 2.4,
+ * the end of the validity range of `amorphousSilicaSolubilityPpm`). Linear in T between the anchors, held outside. Which end of the
+ * 1.8 to 2.4 range belongs to which temperature is not stated in OBT. 1.8 at 100 C is supported by the same OBT bullet ("a pH drop from 9 to 7
+ * at 100 C raises S_am by 1.8"); 2.4 at 250 C is this code's own assignment of the upper end of the range, not a source value.
+ */
+export function silicicAcidPKa1(tC: number): number {
+  const t = Math.min(250, Math.max(25, tC));
+  if (t <= 100) return 9.81888541459401 + ((t - 25) / 75) * (9.089021500795006 - 9.81888541459401);
+  return 9.089021500795006 + ((t - 100) / 150) * (8.843321781988454 - 9.089021500795006);
+}
+
+/**
+ * Solubility of amorphous silica at `pH` relative to its neutral-pH value (the pure-water curve of `amorphousSilicaSolubilityPpm`,
+ * OBT 1.1): total dissolved silica = H4SiO4 * (1 + 10^(pH - pKa1)), divided by the same at pH 7 so that pH 7 is exactly 1 (the
+ * published curves are for neutral pH; OBT: under 15 % between pH 6 and 8, 1.15 at pH 9 and 25 C, 1.8 to 2.4 above 100 C).
+ * Salt and pressure are not applied here (OBT: 5 wt% NaCl lowers it by 6.5 to 15 %, INFERRED).
+ */
+export function silicaPhFactor(tC: number, pH: number): number {
+  if (pH === 7) return 1;
+  const pKa = silicicAcidPKa1(tC);
+  return (1 + 10 ** (pH - pKa)) / (1 + 10 ** (7 - pKa));
+}
+
 /** Fluid state of a stage at stage fraction `frac`, temperature tC and silica cPpm (the inflow; its excess over amorphous saturation is C). */
 export function fluidStateAt(
   fluid: FluidChemistry | undefined,
@@ -215,7 +244,8 @@ export function fluidStateAt(
     return tr ? evalTrack(tr, frac) : FLUID_INPUTS.find((d) => d.key === k)!.default;
   };
   const s = { pH: v('pH'), naMM: v('naMM'), caMM: v('caMM'), mgMM: v('mgMM'), fe3MM: v('fe3MM'), alMM: v('alMM') };
-  const cAm = amorphousSilicaSolubilityPpm(tC);
+  // pH-dependent solubility of the supplied fluid (silicic acid dissociation): an alkaline fluid holds more silica before it is supersaturated
+  const cAm = amorphousSilicaSolubilityPpm(tC) * silicaPhFactor(tC, s.pH);
   const colloidPpm = Math.max(0, cPpm - cAm);
   const { F, by } = flocculation(s, tC, colloidPpm, params);
   const sCrit = solNucleationThreshold(tC, s.pH, params.nucleationBarrierKT);

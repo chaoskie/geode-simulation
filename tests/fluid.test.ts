@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FLUID_INPUTS, caCritMM, flatBandWeight, flocculation, fluidStateAt, mgCritMM, naCritN, naFromNaclWtPct, solNucleationThreshold, validateFluid,
+  FLUID_INPUTS, caCritMM, flatBandWeight, flocculation, fluidStateAt, mgCritMM, naCritN, naFromNaclWtPct, silicaPhFactor, silicicAcidPKa1, solNucleationThreshold, validateFluid,
 } from '../src/sim/fluid';
+import { amorphousSilicaSolubilityPpm } from '../src/sim/chemistry';
 import { defaultParams, resolveParams } from '../src/sim/params';
 import growthWgsl from '../src/sim/gpu/growth.wgsl?raw';
 import { PARAMS } from '../src/sim/params';
@@ -175,5 +176,40 @@ describe('flat-band gate (OBT 4.2)', () => {
       const total = pr.stages.reduce((a, s) => a + s.durationYears, 0);
       for (let k = 0; k < 200; k++) expect(compositionAt(pr, params, ((k + 0.5) / 200) * total).fluid.settleWeight).toBe(0);
     }
+  });
+});
+
+describe('pH dependence of the amorphous solubility in the gate state (silicic acid dissociation)', () => {
+  it('factor: exactly 1 at pH 7, 1.15 at pH 9 and 25 C, 1.8 at 100 C, within 1.8 to 2.4 above 100 C (OBT 1.1, pH bullet)', () => {
+    for (const t of [25, 50, 100, 118, 200]) expect(silicaPhFactor(t, 7)).toBe(1);
+    expect(silicaPhFactor(25, 9)).toBeCloseTo(1.15, 6);
+    expect(silicaPhFactor(100, 9)).toBeCloseTo(1.8, 6);
+    expect(silicaPhFactor(250, 9)).toBeCloseTo(2.4, 6);
+    for (const t of [101, 118, 150, 200, 250]) {
+      expect(silicaPhFactor(t, 9)).toBeGreaterThanOrEqual(1.8);
+      expect(silicaPhFactor(t, 9)).toBeLessThanOrEqual(2.4);
+    }
+    expect(silicaPhFactor(25, 6)).toBeLessThan(1);
+    expect(silicaPhFactor(25, 8)).toBeLessThan(1.05); // under 15 % between pH 6 and 8
+    expect(silicicAcidPKa1(25)).toBeGreaterThan(silicicAcidPKa1(100));
+    expect(silicicAcidPKa1(100)).toBeGreaterThan(silicicAcidPKa1(250));
+  });
+  it('probe: 118 C, pH 9, 1000 ppm silica, 10 mM Ca keeps the gate shut; the same fluid at pH 7 does not change', () => {
+    const p = defaultParams();
+    const st = (pH: number) => fluidStateAt({ pH: flat(pH, 'x'), caMM: flat(10, 'x') }, 0.5, 118, 1000, p, evalTrack);
+    const a = st(9);
+    expect(1000 / (amorphousSilicaSolubilityPpm(118) * silicaPhFactor(118, 9))).toBeLessThan(a.sCrit);
+    expect(a.settleWeight).toBe(0);
+    expect(a.colloidPpm).toBeLessThan(526); // the neutral-pH figure
+    const n = st(7);
+    expect(n.colloidPpm).toBe(Math.max(0, 1000 - amorphousSilicaSolubilityPpm(118)));
+  });
+  it('Parana spikes still open the gate at pH 7.5', () => {
+    const pr = getPreset('parana-amethyst');
+    const params = resolveParams(pr.params);
+    const si = pr.stages.findIndex((s) => s.name === 'chalcedony');
+    const t0 = stageStarts(pr)[si], dur = pr.stages[si].durationYears;
+    expect(compositionAt(pr, params, t0 + 0.033 * dur).fluid.settleWeight).toBeGreaterThan(0.5);
+    expect(compositionAt(pr, params, t0 + 0.5 * dur).fluid.settleWeight).toBe(0);
   });
 });
