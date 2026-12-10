@@ -2,10 +2,11 @@
 
 import type { SimMetrics } from '../sim/simulation';
 import type { Preset } from '../sim/presets/types';
-import type { CutKind } from './model';
+import type { CutKind, Halt } from './model';
 import { formatLength, formatYears, percent, plural } from './format';
 import { pulseCount } from './tweaks';
 import { hostNote } from './presetInfo';
+import { stageIndexAt } from '../sim/timeline';
 
 export type MetricsLike = Pick<
   SimMetrics,
@@ -32,7 +33,8 @@ export function quartzIronPpm(preset: Preset, feScale: number): number {
   return fe * feScale;
 }
 
-export function describeGeode(m: MetricsLike, preset: Preset, cut: CutKind, feScale = 1): Description {
+/** `halt` is the halt record of a geode cut before the end of its timeline (issue 72); the metrics then say endMode 'running'. */
+export function describeGeode(m: MetricsLike, preset: Preset, cut: CutKind, feScale = 1, halt: Halt | null = null): Description {
   const v = m.volumesCm3;
   const cavity = Math.max(1e-9, m.cavityVolumeCm3);
   const share = (name: string) => (v[name] ?? 0) / cavity;
@@ -103,23 +105,31 @@ export function describeGeode(m: MetricsLike, preset: Preset, cut: CutKind, feSc
   }
 
   const water = m.endMode === 'enhydro';
+  const halted = m.endMode === 'running';
   const fill = m.fillFraction;
   zones.push({
     id: 'hollow', title: water ? 'Water pocket' : 'Hollow', swatch: water ? '#6fa6c4' : '#15151a',
-    text: water
+    text: halted
+      ? `${percent(fill, 0)} of the original cavity has filled so far. Growth is paused, so the rest is still full of fluid. A real geode cut now would spill it; the view leaves it out so the deposits show.`
+      : water
       ? `The wall sealed before the hollow filled, so ${percent(m.enhydroWaterFraction, 0)} of what is left is trapped water with a bubble of vapour. This is an enhydro. Cutting it open lets the water out.`
       : fill > 0.97 ? 'The cavity is solid: growth filled it completely.'
       : `${percent(fill, 0)} of the original cavity filled. The rest is empty: the fluid drained away when the supply stopped${m.sealed ? ' after the wall had sealed' : ''}. This is not an enhydro.`,
   });
 
+  const stageName = preset.stages[halt?.stage ?? stageIndexAt(preset, m.time)]?.name ?? '';
+  const where = halt?.stageEnd ? `at the end of the stage "${stageName}"` : `in the stage "${stageName}"`;
   zones.push({
     id: 'time', title: 'Time', swatch: '#c8c3ba',
-    text: `The simulation covers ${formatYears(m.totalYears)}. Real durations are uncertain by orders of magnitude, so read this as a relative timeline.`,
+    text: halted
+      ? `Growth stopped at ${formatYears(m.time)} of ${formatYears(m.totalYears)}, ${where}. Resume to let it grow on from here. Real durations are uncertain by orders of magnitude, so read this as a relative timeline.`
+      : `The simulation covers ${formatYears(m.totalYears)}. Real durations are uncertain by orders of magnitude, so read this as a relative timeline.`,
   });
 
-  const heading = cut === 'saw' ? 'Sawn and polished' : 'Cracked open';
-  const intro = cut === 'saw'
+  const heading = (cut === 'saw' ? 'Sawn and polished' : 'Cracked open') + (halted ? ' while growing' : '');
+  const intro = (cut === 'saw'
     ? 'A saw cut is flat and glossy. You read the geode from the outside in.'
-    : 'A crack follows the weakest path, so the faces are rough and matte. You read the geode from the outside in.';
+    : 'A crack follows the weakest path, so the faces are rough and matte. You read the geode from the outside in.')
+    + (halted ? ' Growth was paused, so this is the geode as far as it got.' : '');
   return { heading, intro, zones };
 }

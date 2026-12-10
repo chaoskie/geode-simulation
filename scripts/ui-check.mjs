@@ -3,7 +3,7 @@
 // (gitignored). Starts vite in this process on port 5230 and stops it afterwards.
 //
 //   node scripts/ui-check.mjs [--sizes 1440x900,390x844] [--preset parana-amethyst] [--only start,growing,workshop,plane,opened]
-//                             [--grow-seconds 6] [--flow regrow,depth,close,plane,tilt,crack,newgeode] [--port 5230]
+//                             [--grow-seconds 6] [--flow pause,regrow,depth,close,plane,tilt,crack,newgeode] [--port 5230]
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -18,7 +18,7 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
 const sizes = opt('sizes', '1440x900,390x844').split(',').map((s) => s.split('x').map(Number));
 const preset = opt('preset', 'parana-amethyst');
-const only = opt('only', 'start,growing,workshop,plane,opened').split(',');
+const only = opt('only', 'start,growing,workshop,plane,opened,paused,paused-opened,paused-mid').split(',');
 const flow = opt('flow', '').split(',').filter(Boolean);
 const growSeconds = Number(opt('grow-seconds', 6));
 const PORT = Number(opt('port', 5230));
@@ -74,6 +74,33 @@ try {
     await shot('workshop');
     await page.getByRole('button', { name: 'Close the workshop' }).click();
 
+    if (flow.includes('pause')) {
+      // issue 72: stop after every stage, cut the halted geode, close it, resume; then Pause halts mid-stage
+      const intro = () => page.locator('.cut-intro').textContent();
+      await page.locator('#stop-after').selectOption('each');
+      await until('grown').catch(async (e) => {
+        console.log('pause: no halt, state', await page.evaluate(() => ({ phase: document.getElementById('ui').dataset.phase, age: document.querySelector('.tl-labels')?.textContent, stop: document.getElementById('stop-after').value, opts: [...document.querySelectorAll('#stop-after option')].map((o) => o.value) })));
+        throw e;
+      });
+      await shot('paused');
+      console.log('pause: at a stage end =', JSON.stringify(await intro()));
+      await page.getByRole('button', { name: 'Saw and polish' }).click();
+      await until('opened', 60_000);
+      await shot('paused-opened');
+      console.log(`[${tag}] paused info:\n` + (await page.locator('.zones').first().evaluate((el) => [...el.querySelectorAll('li')].map((li) => `  ${li.querySelector('h3').textContent}: ${li.querySelector('p').textContent}`).join('\n'))));
+      await page.getByRole('button', { name: 'Close it again' }).click();
+      await until('grown', 20_000);
+      await page.locator('#stop-after').selectOption('end');
+      await page.getByRole('button', { name: 'Resume' }).click();
+      await until('growing', 5_000);
+      await wait(1500);
+      await page.getByRole('button', { name: /^Pause growth/ }).click();
+      await until('grown', 20_000);
+      await shot('paused-mid');
+      console.log('pause: mid-stage =', JSON.stringify(await intro()));
+      await page.getByRole('button', { name: 'Resume' }).click();
+      await until('growing', 5_000);
+    }
     if (flow.includes('regrow')) {
       // a dial change shows "regrow" and applies on click
       await page.locator('#dial-silica').evaluate((el) => { el.value = '900'; el.dispatchEvent(new Event('input', { bubbles: true })); });
