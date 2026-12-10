@@ -9,7 +9,8 @@ import { paramDef } from '../sim/params';
 import type { Preset } from '../sim/presets/types';
 import type { SimMetrics, Simulation } from '../sim/simulation';
 import { stageStarts } from '../sim/timeline';
-import { describeGeode } from './describe';
+import { describeGeode, type Zone } from './describe';
+import { zoneHighlight } from './highlight';
 import { clear } from './dom';
 import type { Engine } from './engine';
 import { buildHud } from './hud';
@@ -65,6 +66,8 @@ export function startUi(engine: Engine, opts: UiOptions) {
   let tilt: Mat3 = IDENTITY;
   let viewSig = '';
   let flying: Promise<void> = Promise.resolve();
+  /** Zone of the info card that is hovered or picked (issue 73); shown on the geode only while the card is. */
+  let highlightZone: Zone['id'] | null = null;
 
   // ----- views -----
   const start = buildStart(presets, model.seed, {
@@ -90,6 +93,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
     onClose: () => { void close(); },
     onNewGeode: () => newGeode(),
     onToggleInfo: () => dispatch({ type: 'toggleInfo' }),
+    onHighlightZone: (id) => { highlightZone = id; render(); },
   });
   const workshop = buildWorkshop({
     onParam: (key, v) => { if (key === 'yearsPerSecond') yps = v; setTweaks(setParam(base, tweaks, key, v)); },
@@ -177,6 +181,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
     const dragMode = dragModeNow();
     hud.dragSurface.classList.toggle('active', canCut(m) && (dragMode === 'plane' || dragMode === 'tilt'));
     renderer.setHeat(valueOf(base, tweaks, 'heatTreatmentC')); // display only: recolours at once, never regrows
+    renderer.setHighlight(m.phase === 'opened' && m.showInfo && highlightZone ? zoneHighlight(highlightZone) : null); // display only
     renderer.requestFrame();
   }
 
