@@ -55,6 +55,12 @@ const INFO: Record<string, Info> = {
     swatch: ['#8a7a52', '#cfccc2', '#8f8d8a'],
     host: ' The outline is knobbly, like a cauliflower, because the nodule grew as joined lumps.',
   },
+  free: {
+    locality: 'No locality: your own conditions',
+    tagline: 'Pick the cavity, the stages and the fluid yourself, then grow.',
+    swatch: ['#5a5650', '#9c8fb8', '#d9cfa8'],
+    host: ' No locality: you set these conditions, and no known natural geode is claimed to match them.',
+  },
   celestine: {
     locality: 'Sakoany, Madagascar',
     tagline: 'Pale blue spears of celestine standing in a white-lined cavity.',
