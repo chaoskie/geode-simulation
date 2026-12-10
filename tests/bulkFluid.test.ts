@@ -87,6 +87,53 @@ describe('bulk colloid reservoir (issue 79): closed forms', () => {
     }
   });
 
+  it('a reservoir exactly at S_crit c_eq bursts at once (no plain exchange above the threshold)', () => {
+    const p = piece({ t0: 0, t1: 10, cin: 1200, ceq: 400, sCrit: 2, q: 1 });
+    const tl = solveBulk([p], 800);
+    expect(tl.at(0).M).toBe(400);
+    expect(tl.at(0).C).toBe(400);
+    for (const t of [0.5, 5, 9.9]) expect(tl.at(t).M).toBeLessThanOrEqual(800 * (1 + 1e-9));
+    const two = solveBulk([piece({ ...p, t1: 1 }), piece({ ...p, t0: 1, t1: 2 })], 800);
+    expect(two.at(0.9).M).toBeLessThanOrEqual(800 * (1 + 1e-9));
+  });
+
+  /** The same forcing cut into pieces shorter than one cycle, so the solver never jumps cycles. */
+  const fine = (o: Partial<BulkForcing>, T: number, dt: number) => {
+    const out: BulkForcing[] = [];
+    for (let k = 0; k * dt < T; k++) out.push(piece({ ...o, t0: k * dt, t1: Math.min(T, (k + 1) * dt) }));
+    return out;
+  };
+  const sameState = (a: BulkState, b: BulkState, digits: number) => {
+    for (const k of ['M', 'C', 'D', 'W', 'I', 'Mi'] as const) expect(a[k] / Math.max(1, Math.abs(b[k]))).toBeCloseTo(b[k] / Math.max(1, Math.abs(b[k])), digits);
+  };
+
+  it('above the gel limit all the time, the jumped cycles use the washout alone and equal stepping them', () => {
+    const o = { q: 2, lambda: 5, cin: 3 * CEQ, cGel: 50 };
+    const jumped = solveBulk([piece({ ...o, t0: 0, t1: 300 })], CEQ);
+    const stepped = solveBulk(fine(o, 300, 0.1), CEQ);
+    expect(jumped.segments).toBeLessThan(10);
+    for (const t of [0.3, 7.77, 123.4, 299.9]) sameState(jumped.at(t), stepped.at(t), 8);
+    expect(jumped.at(300).D).toBe(0);
+  });
+
+  it('when C crosses the gel limit in every cycle, the train settles on its limit cycle and the cost does not grow with time', () => {
+    const o = { q: 2, lambda: 5, cin: 3 * CEQ, cGel: 420 };
+    const jumped = solveBulk([piece({ ...o, t0: 0, t1: 30_000 })], CEQ);
+    expect(jumped.segments).toBeLessThan(500);
+    const stepped = solveBulk(fine(o, 300, 0.1), CEQ);
+    for (const t of [0.3, 7.77, 123.4, 299.9]) sameState(jumped.at(t), stepped.at(t), 6);
+    expect(jumped.at(30_000).D).toBeGreaterThan(0);
+    expect(total(jumped.at(30_000)) / CEQ).toBeCloseTo(1, 6);
+  });
+
+  it('is right-continuous at every burst instant of a cycle train', () => {
+    const q = 2, cin = 3 * CEQ;
+    const tau = Math.log((cin - CEQ) / (cin - 2 * CEQ)) / q;
+    // starting at S_crit c_eq the first burst is at t = 0, so the train starts there and its bursts fall on j * tau
+    const tl = solveBulk([piece({ t0: 0, t1: 300, q, lambda: 1, cin })], 2 * CEQ);
+    for (let j = 0; j * tau < 299; j++) expect(tl.at(j * tau).M).toBeLessThan(1.01 * CEQ);
+  });
+
   it('conserves silica through bursts, cycles, gel and changing forcing', () => {
     const pieces: BulkForcing[] = [
       piece({ t0: 0, t1: 50, q: 0.3, lambda: 2, cin: 3 * CEQ }),

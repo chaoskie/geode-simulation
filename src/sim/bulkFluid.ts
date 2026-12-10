@@ -21,16 +21,18 @@
 //   c_gel     `colloidGelGL` (10 g/L, INFERRED, OBT 2.2 and 4.2).
 //   C(0)      0, D(0) 0, M(0) = C_in(0) (INFERRED initial condition: the cavity starts full of the first fluid).
 //
-// The forcing (C_in, T, pH, S_crit, F) comes from `compositionAt` and is held constant over short pieces. Inside a piece every quantity is
-// a closed form; pieces are split at nucleation and gel crossings. A supply above S_crit c_eq makes a periodic sawtooth of bursts, and
-// whole cycles are jumped with a geometric series, so the cost does not grow with the exchange rate. A ledger of inflow I and washout W
-// checks conservation: M + C + D + W - I is constant.
+// The forcing (C_in, T, pH, S_crit, F) comes from `compositionAt` and is held constant over short pieces (see bulkForcing; the grid does
+// not depend on the simulation step). Inside a piece every quantity is a closed form; pieces are split at nucleation and gel crossings. A
+// supply above S_crit c_eq makes a periodic sawtooth of bursts. When every value of C stays on one side of the gel limit, whole cycles are
+// jumped exactly with a geometric series. When C crosses the gel limit within each cycle, cycles are stepped until the train repeats
+// (relative change under 1e-10) and the rest is jumped as identical cycles. A ledger of inflow I and washout W checks conservation:
+// M + C + D + W - I is constant.
 
 import { amorphousSilicaSolubilityPpm } from './chemistry';
 import { silicaPhFactor } from './fluid';
 import type { ParamValues } from './params';
-import { presetDurationYears, type Preset } from './presets/types';
-import { compositionAt } from './timeline';
+import type { Preset } from './presets/types';
+import { compositionAt, oscillatorPeriodYears } from './timeline';
 
 /** Reservoir state at one time. Concentrations in ppm (mg/L of fluid); D, W, I in ppm of the reservoir volume; Mi in ppm years. */
 export interface BulkState {
@@ -65,12 +67,10 @@ export interface BulkSettings {
   exchangePerKyr: number;
   /** Settling time tau_s of a fully flocculated sol, years. LABELLED PROXY: OBT 2.2, Metin 2010 sediment within 41 days (MEASURED, lab). */
   settleYears: number;
-  /** Forcing pieces per simulation step (numerical). */
-  piecesPerStep: number;
 }
 
 /** Defaults: q is a placeholder until the retune (issue 79, PR 3); tau_s is Metin 2010's slowest sediment, 41 days. */
-export const DEFAULT_BULK: BulkSettings = { exchangePerKyr: 100, settleYears: 41 / 365.25, piecesPerStep: 8 };
+export const DEFAULT_BULK: BulkSettings = { exchangePerKyr: 100, settleYears: 41 / 365.25 };
 
 /** Constant forcing over one piece of time. */
 export interface BulkForcing {
@@ -101,6 +101,7 @@ interface Plain {
   lam: number;
   cin: number;
 }
+/** Cycle train with every value on one side of the gel limit: exact geometric series. */
 interface Cycles {
   kind: 'cycles';
   t0: number;
@@ -115,7 +116,20 @@ interface Cycles {
   /** Colloid added by each burst, (S_crit - 1) c_eq. */
   a: number;
 }
-type Segment = Plain | Cycles;
+/** Cycle train on its limit cycle (C crosses the gel limit within each cycle): identical cycles, each adding `inc`. */
+interface Periodic {
+  kind: 'periodic';
+  t0: number;
+  s: BulkState;
+  inc: BulkState;
+  q: number;
+  lam: number;
+  cin: number;
+  cGel: number;
+  tau: number;
+  n: number;
+}
+type Segment = Plain | Cycles | Periodic;
 
 function advancePlain(s: BulkState, q: number, lam: number, cin: number, dt: number): BulkState {
   if (dt <= 0) return s;
@@ -135,10 +149,10 @@ function advancePlain(s: BulkState, q: number, lam: number, cin: number, dt: num
 /** Post-burst state at the start of cycle j of a cycle train (j = 0 is the segment start). */
 function cycleStart(g: Cycles, j: number): BulkState {
   const k = g.q + g.lam;
-  const r = Math.exp(-k * g.tau);
-  const cStar = g.a / (1 - r);
+  const oneMinusR = -Math.expm1(-k * g.tau);
+  const cStar = g.a / oneMinusR;
   const rj = Math.exp(-k * g.tau * j);
-  const sumC = j * cStar + (g.s.C - cStar) * (j === 0 ? 0 : -Math.expm1(-k * g.tau * j) / (1 - r));
+  const sumC = j * cStar + (g.s.C - cStar) * (j === 0 ? 0 : -Math.expm1(-k * g.tau * j) / oneMinusR);
   const eC = E(k, g.tau);
   const mCycle = g.cin * g.tau + (g.ceq - g.cin) * E(g.q, g.tau);
   return {
@@ -151,14 +165,45 @@ function cycleStart(g: Cycles, j: number): BulkState {
   };
 }
 
-function evalSegment(g: Segment, t: number): BulkState {
-  if (g.kind === 'plain') return advancePlain(g.s, g.q, g.lam, g.cin, t - g.t0);
-  const j = Math.min(g.n - 1, Math.max(0, Math.floor((t - g.t0) / g.tau)));
-  return advancePlain(cycleStart(g, j), g.q, g.lam, g.cin, t - g.t0 - j * g.tau);
+/**
+ * x years into a cycle that starts with `s` (q > 0): first the washout alone while C is at or above the gel limit, then settling.
+ * The same rule as the event loop of solveBulk.
+ */
+function withinCycle(s: BulkState, x: number, q: number, lam: number, cin: number, cGel: number): BulkState {
+  let st = s, rem = x;
+  if (st.C >= cGel) {
+    const tg = Math.log(st.C / cGel) / q;
+    const d = Math.min(rem, tg);
+    st = advancePlain(st, q, 0, cin, d);
+    rem -= d;
+  }
+  return rem > 0 ? advancePlain(st, q, lam, cin, rem) : st;
 }
 
-/** Cap on events within one piece (bursts and gel crossings stepped one by one, outside the cycle jump). */
+/** Index of the cycle that holds t, so that a burst instant belongs to the cycle it starts (right-continuous). */
+function cycleIndex(t0: number, tau: number, n: number, t: number): number {
+  let j = Math.floor((t - t0) / tau);
+  if (t0 + (j + 1) * tau <= t) j++;
+  else if (j > 0 && t0 + j * tau > t) j--;
+  return Math.min(n - 1, Math.max(0, j));
+}
+
+function evalSegment(g: Segment, t: number): BulkState {
+  if (g.kind === 'plain') return advancePlain(g.s, g.q, g.lam, g.cin, t - g.t0);
+  const j = cycleIndex(g.t0, g.tau, g.n, t);
+  const x = t - (g.t0 + j * g.tau);
+  if (g.kind === 'cycles') return advancePlain(cycleStart(g, j), g.q, g.lam, g.cin, x);
+  return withinCycle(periodicStart(g, j), x, g.q, g.lam, g.cin, g.cGel);
+}
+
+function periodicStart(g: Periodic, j: number): BulkState {
+  return { M: g.s.M, C: g.s.C, D: g.s.D + j * g.inc.D, W: g.s.W + j * g.inc.W, I: g.s.I + j * g.inc.I, Mi: g.s.Mi + j * g.inc.Mi };
+}
+
+/** Cap on events within one piece (bursts and gel crossings stepped one by one, before a cycle train settles on its limit cycle). */
 const MAX_EVENTS_PER_PIECE = 100_000;
+/** Relative change of the post-burst colloid between two cycles below which a cycle train is taken as periodic (numerical). */
+const LIMIT_CYCLE_TOL = 1e-10;
 
 export interface BulkTimeline {
   /** State at time t (clamped to the run). Right-continuous: at a burst instant the state is after the burst. */
@@ -181,65 +226,82 @@ export function solveBulk(pieces: readonly BulkForcing[], m0: number): BulkTimel
   for (const p of pieces) {
     const { q, cin, ceq, sCrit, cGel, t1 } = p;
     const mCrit = sCrit * ceq;
+    const supplyAbove = q > 0 && cin > mCrit;
+    const tau = supplyAbove ? Math.log((cin - ceq) / (cin - mCrit)) / q : Infinity;
+    const a = mCrit - ceq;
     let t = p.t0;
     let justBurst = false;
+    // right after the washout brought C down to the gel limit: settling resumes even if rounding leaves C a hair above it
+    let leftGel = false;
     for (let ev = 0; t < t1; ev++) {
       if (ev > MAX_EVENTS_PER_PIECE) throw new Error(`bulkFluid: more than ${MAX_EVENTS_PER_PIECE} events in the piece at t = ${p.t0}`);
-      if (s.M > mCrit) {
+      if (s.M >= mCrit) {
         // burst: the excess over amorphous saturation leaves the monomer for the colloid pool (OBT 1.2)
         s = { ...s, C: s.C + (s.M - ceq), M: ceq };
         justBurst = true;
+        leftGel = false;
       }
-      const gel = s.C >= cGel;
-      const lam = gel ? 0 : p.lambda;
-      const supplyAbove = q > 0 && cin > mCrit;
-      // the periodic regime: right after a burst, with a supply above S_crit c_eq, every cycle is the same
+      // the periodic regime: right after a burst, with a supply above S_crit c_eq, every cycle follows the same law
       if (justBurst && supplyAbove) {
-        const tau = Math.log((cin - ceq) / (cin - mCrit)) / q;
         const n = Math.floor((t1 - t) / tau);
         if (n >= 1) {
-          const k = q + p.lambda;
-          const r = Math.exp(-k * tau);
-          const a = mCrit - ceq;
-          const cStar = a / (1 - r);
-          // every post-burst value lies between C and C*, every pre-burst value between C r and C* r: jump when all sit on one side
-          // of the gel limit (with lambda_s = 0 above it the jump uses the washout alone)
+          const cStar = a / -Math.expm1(-(q + p.lambda) * tau);
+          // every post-burst value lies between C and C*, every pre-burst value between C r and C* r: jump in closed form when all
+          // sit on one side of the gel limit (with lambda_s = 0 above it the jump uses the washout alone)
           const below = Math.max(s.C, cStar) < cGel;
           const rGel = Math.exp(-q * tau);
-          const cStarGel = a / (1 - rGel);
+          const cStarGel = a / -Math.expm1(-q * tau);
           const above = Math.min(s.C, cStarGel) * rGel >= cGel;
+          let g: Segment | undefined;
           if (below || above) {
-            const g: Cycles = { kind: 'cycles', t0: t, s, q, lam: below ? p.lambda : 0, cin, ceq, tau, n, a };
-            segs.push(g);
+            g = { kind: 'cycles', t0: t, s, q, lam: below ? p.lambda : 0, cin, ceq, tau, n, a };
             s = cycleStart(g, n);
-            t += n * tau;
-            justBurst = true;
-            continue;
+          } else {
+            // C crosses the gel limit within a cycle: step whole cycles until the post-burst C repeats, then jump the rest
+            const end = withinCycle(s, tau, q, p.lambda, cin, cGel);
+            const next = end.C + (end.M - ceq);
+            if (Math.abs(next - s.C) <= LIMIT_CYCLE_TOL * Math.max(s.C, a)) {
+              // a periodic cycle leaves M and C as they were, so it must carry out what it brought in: the washout takes the last
+              // rounding of the limit cycle, and conservation holds exactly however many cycles are jumped
+              const inc = { M: 0, C: 0, D: end.D - s.D, W: end.I - s.I - (end.D - s.D), I: end.I - s.I, Mi: end.Mi - s.Mi };
+              g = { kind: 'periodic', t0: t, s, inc, q, lam: p.lambda, cin, cGel, tau, n };
+              s = periodicStart(g, n);
+            } else {
+              g = { kind: 'periodic', t0: t, s, inc: { ...end, M: 0, C: 0 }, q, lam: p.lambda, cin, cGel, tau, n: 1 };
+              s = { ...end, C: next, M: ceq };
+            }
           }
+          segs.push(g);
+          t += g.n * tau;
+          justBurst = true;
+          continue;
         }
       }
+      const gel = s.C >= cGel && !leftGel;
+      const lam = gel ? 0 : p.lambda;
       let next = t1;
       let event: 'none' | 'burst' | 'gel' = 'none';
       if (supplyAbove && s.M < mCrit) {
         const tb = t + Math.log((cin - s.M) / (cin - mCrit)) / q;
         if (tb < next) { next = tb; event = 'burst'; }
       }
-      if (gel && q > 0 && s.C > cGel) {
+      if (gel && q > 0) {
         const tg = t + Math.log(s.C / cGel) / q;
         if (tg < next) { next = tg; event = 'gel'; }
       }
       if (next > t) {
         segs.push({ kind: 'plain', t0: t, s, q, lam, cin });
         s = advancePlain(s, q, lam, cin, next - t);
+        if (!gel) leftGel = false;
       }
       t = next;
       justBurst = false;
       if (event === 'burst') {
         s = { ...s, C: s.C + (s.M - ceq), M: ceq };
         justBurst = true;
+        leftGel = false;
       } else if (event === 'gel') {
-        // at the gel limit the sol settles again: count it as just below
-        s = { ...s, C: Math.min(s.C, cGel * (1 - 1e-12)) };
+        leftGel = true;
       }
     }
   }
@@ -274,21 +336,55 @@ export function solveBulk(pieces: readonly BulkForcing[], m0: number): BulkTimel
   };
 }
 
-/** Forcing pieces of a preset: stage boundaries and a grid of `yearsPerStep / piecesPerStep`, each held at its midpoint value. */
+/** Forcing pieces per stage at least (numerical): the grid of a stage is at most its duration / BULK_PIECES_PER_STAGE. */
+export const BULK_PIECES_PER_STAGE = 400;
+
+/** Breakpoints of every track of a stage (its own tracks and its fluid block), as stage fractions. */
+function trackBreaks(stage: Preset['stages'][number]): number[] {
+  const xs: number[] = [];
+  const add = (v: unknown) => {
+    const pts = (v as { pts?: unknown })?.pts;
+    if (Array.isArray(pts)) for (const pt of pts) if (Array.isArray(pt) && typeof pt[0] === 'number') xs.push(pt[0]);
+  };
+  for (const v of Object.values(stage)) add(v);
+  for (const v of Object.values(stage.fluid ?? {})) add(v);
+  for (const m of stage.minerals ?? []) add(m.drive);
+  return xs;
+}
+
+/**
+ * Forcing pieces of a preset, each held at its midpoint value. Cut at stage starts and track breakpoints, and on a grid per stage no
+ * coarser than a quarter of the shortest pulse edge, a sixteenth of the shortest oscillator cycle, or 1/400 of the stage. The grid does
+ * not depend on `yearsPerStep`, so the numerical step does not change the reservoir.
+ */
 export function bulkForcing(preset: Preset, params: ParamValues, bulk: BulkSettings = DEFAULT_BULK): BulkForcing[] {
-  const total = presetDurationYears(preset);
-  const h = params.yearsPerStep / bulk.piecesPerStep;
-  const cuts = new Set<number>([0, total]);
+  const ts: number[] = [];
   let st = 0;
-  for (const s of preset.stages) { cuts.add(st); st += s.durationYears; }
-  const n = Math.ceil(total / h);
-  for (let k = 1; k < n; k++) cuts.add(k * h);
-  const ts = [...cuts].filter((t) => t >= 0 && t <= total).sort((a, b) => a - b);
+  for (const s of preset.stages) {
+    const dur = s.durationYears;
+    let h = dur / BULK_PIECES_PER_STAGE;
+    if (s.pulse) {
+      const shortest = s.pulse.periodYears * (1 - Math.min(0.9, s.pulse.jitter ?? 0));
+      h = Math.min(h, (shortest * Math.max(0.02, Math.min(s.pulse.edge ?? 0.1, s.pulse.duty, 1 - s.pulse.duty))) / 4);
+    }
+    if (s.oscillator) {
+      const o = s.oscillator;
+      const x0 = Math.min(o.threshold - 0.02, Math.max(0.02, o.reset * (1 + o.jitter)));
+      h = Math.min(h, oscillatorPeriodYears(o, x0) / 16);
+    }
+    h = Math.max(h, dur / 1e5);
+    const cuts = new Set<number>([0, dur]);
+    for (const x of trackBreaks(s)) if (x > 0 && x < 1) cuts.add(x * dur);
+    const n = Math.ceil(dur / h);
+    for (let k = 1; k < n; k++) cuts.add((k * dur) / n);
+    for (const c of [...cuts].sort((x, y) => x - y)) ts.push(st + c);
+    st += dur;
+  }
+  const uniq = ts.filter((t, i) => i === 0 || t > ts[i - 1]);
   const q = bulk.exchangePerKyr / 1000;
   const out: BulkForcing[] = [];
-  for (let i = 0; i + 1 < ts.length; i++) {
-    const t0 = ts[i], t1 = ts[i + 1];
-    if (!(t1 > t0)) continue;
+  for (let i = 0; i + 1 < uniq.length; i++) {
+    const t0 = uniq[i], t1 = uniq[i + 1];
     const c = compositionAt(preset, params, (t0 + t1) / 2);
     out.push({
       t0, t1,
