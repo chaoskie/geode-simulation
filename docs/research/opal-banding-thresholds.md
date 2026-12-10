@@ -89,23 +89,23 @@ Growth on an existing surface needs only `S > 1` for the phase that grows. Formi
 - Tobler and Benning 2013 (accepted manuscript read, 30 °C, pH 7): 960 ppm nucleated "instantaneously", 640 ppm after an induction of 40 to 60 min (pp.11-15). With amorphous solubility of about 128 mg/kg at 30 °C these are S of about 7.5 and 5.0 (INFERRED). Ionic strength 0.03 to 0.06 had "little to no effect" (p.11).
 - Silica-water interfacial energy: about 45 to 46 mJ/m² by three independent routes (induction times, particle-size solubility, sol data; secondary via Weres p.48); Weres' fit `γ = 63.68 - [0.049 + 0.2174 I(pH)] T` erg/cm² (eq. A3.1.5, p.138, MODELLED), where the ionized-site term lowers γ to about 41 at pH 7.
 
-**Derived threshold (INFERRED, reproduced here with a script).** The classical nucleation barrier `ΔF*/kT = 16π γ³ / (3 ρ² (kT)³ (ln S)²)` (Weres eq. 2.17.1, p.44; ρ = 2.21322e22 SiO2 units per cm³) is 13 to 24 kT for the homogeneous runs and 28 to 63 kT for the heterogeneous runs. Setting the crossover at 25 kT gives
+**Derived threshold (INFERRED, reproduced here with a script).** The classical nucleation barrier `ΔF*/kT = 16π γ³ / (3 ρ² (kT)³ (ln S)²)` (Weres eq. 2.17.1, p.44; ρ = 2.21322e22 SiO2 units per cm³) is 16.8, 21.9 and 23.1 kT for the three homogeneous runs and 23.9, 28.8 and 60.5 kT for the three heterogeneous runs (50, 75 and 100 °C, with the fitted γ below). Setting the crossover at 23.5 kT, between 23.1 and 23.9, gives
 
 ```
-S_crit(T, pH) = exp( sqrt( 16 π γ³ / (3 ρ² (k T)³ · 25) ) )
+S_crit(T, pH) = exp( sqrt( 16 π γ³ / (3 ρ² (k T)³ · 23.5) ) )
 γ(T, pH) = 63.68 - 0.049 T - 0.017 · 10^(0.84 (pH - 7)) · T     [erg/cm², T in K, pH clamped to 5.5 .. 7.3]
 ```
 
-The ionization term is a fit to the γ values of Table 3.1 (valid for pH 5.7 to 7.3 only). The formula separates every Table 3.1 run correctly, and Tobler 2013 at 30 °C (S_crit 3.5; S = 5 nucleated after an hour, S = 7.5 at once) is consistent.
+The ionization term is a fit to the γ values of Table 3.1 (valid for pH 5.7 to 7.3 only). The formula separates every Table 3.1 run correctly, but only just: the gap between the hardest homogeneous and the easiest heterogeneous run is 0.8 kT. An earlier version of this page used 25 kT and claimed the same, which misclassified the 50 °C heterogeneous run (S 2.75; found while building issue 52). Tobler 2013 at 30 °C (S_crit 3.6; S = 5 nucleated after an hour, S = 7.5 at once) is consistent.
 
 | T (°C) | S_crit, pH 7 | S_crit, pH 6 | strength |
 |---|---|---|---|
-| 20 | 3.8 | 4.7 | weak below 50 °C (Tobler, Baumann consistent) |
-| 50 | 2.95 | 3.55 | strong |
-| 75 | 2.5 | 2.95 | strong |
-| 100 | 2.15 | 2.55 | strong |
-| 150 | 1.75 | 2.05 | weak (extrapolation) |
-| 200 | 1.5 | 1.75 | weak (extrapolation) |
+| 20 | 4.0 | 4.9 | weak below 50 °C (Tobler, Baumann consistent) |
+| 50 | 3.05 | 3.7 | strong |
+| 75 | 2.55 | 3.05 | strong |
+| 100 | 2.2 | 2.65 | strong |
+| 150 | 1.8 | 2.1 | weak (extrapolation) |
+| 200 | 1.55 | 1.75 | weak (extrapolation) |
 
 Range for barriers of 22 to 30 kT: about ±10 %. Above pH 7.3 the threshold keeps falling, but the data do not say how fast.
 
@@ -246,7 +246,7 @@ At 150 °C all settling is 5.2 times faster.
 | chalcedony solubility | `log C = 4.69 - 1032/T` mg/kg | MODELLED | Fournier 1977 (secondary); `phreeqc.dat` (full) | strong |
 | opal-CT window | below `S_am = 1`; lower edge 0.23 (α-cristobalite) to 0.66 to 0.78 (Fournier opal-CT) by ordering and size; fresh nuclei need about 1 | INFERRED | Fournier curves; Williams et al. 1985 pp.303-305 (full) | strong for the sign; the edge is not one number |
 | sol (colloid) nucleation threshold | `S_crit(T, pH)`: 2.95 (50 °C), 2.5 (75 °C), 2.15 (100 °C) at pH 7 | MEASURED crossover, MODELLED interpolation | Weres et al. 1980, Table 3.1, eqs. 2.17.1, A3.1.5 (full) | strong 50 to 100 °C, pH 5.7 to 7.3; weak outside |
-| nucleation barrier at crossover | 25 kT (22 to 30) | INFERRED | fitted to Weres Table 3.1 | moderate |
+| nucleation barrier at crossover | 23.5 kT (22 to 30) | INFERRED | fitted to Weres Table 3.1 | moderate |
 | silica-water interfacial energy | 45 to 46 mJ/m² (41 at pH 7, ionized) | MEASURED, MODELLED fit | Weres 1980 p.48, p.138 (full) | strong |
 | induction time | `∝ (ln S)^-12` | MEASURED fit | Makrides 1978 via Weres p.48 (secondary) | moderate |
 | wall growth, near saturation | `r = 10^-1.89 · exp(-61.1 kJ/mol / RT) · (S_am - 1)` mol m⁻² s⁻¹ (pH 7.2), lab, `S_am < 1.3` | MEASURED | Carroll et al. 1998 eq. 13 p.1389 (full) | moderate |
@@ -295,11 +295,11 @@ Expose `A` and `Ea` of each step as tunables. Replace the earlier "cation multip
 
 | preset stage | T (°C) | SiO2 (ppm) | S_am | S_crit | sol forms? | t90, opal-A to CT (Mizutani; Aiello) |
 |---|---|---|---|---|---|---|
-| Moroccan opal-CT rim | 80 | 900 | 3.2 | 2.4 | yes | 7.8e5; 6.3e6 yr |
-| Thunderegg opal rim | 118 | 1000 | 2.2 | 2.0 | yes, just | 8.5e4; 6.2e5 yr |
-| Thunderegg opal at Götze 2023's above 150 °C | 170 | 1000 | 1.35 | 1.64 | no, needs about 1220 ppm or more | 7.6e3; 4.9e4 yr |
-| Thunderegg banded chalcedony | 152 | 1000 | 1.6 | 1.74 | no | |
-| Paraná chalcedony | 30 | 230 | 1.8 | 3.5 | no | |
+| Moroccan opal-CT rim | 80 | 900 | 3.2 | 2.5 | yes | 7.8e5; 6.3e6 yr |
+| Thunderegg opal rim | 118 | 1000 | 2.2 | 2.03 | yes, just | 8.5e4; 6.2e5 yr |
+| Thunderegg opal at Götze 2023's above 150 °C | 170 | 1000 | 1.35 | 1.66 | no, needs about 1240 ppm or more | 7.6e3; 4.9e4 yr |
+| Thunderegg banded chalcedony | 152 | 1000 | 1.6 | 1.77 | no | |
+| Paraná chalcedony | 30 | 230 | 1.8 | 3.6 | no | |
 
 So: the Moroccan rim forms as opal and would need a long hot history or the `mgNuclei` flag to be opal-CT when the run ends (Dumańska-Słowik 2013 shows it is opal-CT today, after about 200 Myr). The thunderegg rim can move up toward Götze's temperature only if its silica is raised above the current 1000 ppm cap (a sim choice) and the above-100 °C extrapolation of `S_crit` is accepted. At 170 °C a sol-born opal would be opal-CT within about 1e4 to 5e4 yr, which matches the "hot opal is CT" observation without a temperature rule.
 
@@ -317,7 +317,7 @@ The floor weight then scales with the colloid mass, `g = gravityLayering · F ·
 
 Measured properties that a floor layer may carry (direction only): coarser particles, higher Al, larger crystallites, less water and less moganite, grain size coarse at the base of each pulse, length-slow spherulite rims. Orientation must be exactly normal to gravity at deposition (strong). Supply pattern (from Moxon et al. 2013 p.244, their speculation): horizontal bands are "discrete" deposits "of limited duration", wall lining needs "a continuous and greater input of silica". This fits the proposal if a pulse is read as a short overshoot above `S_crit` that makes one burst of colloids and one floor band (the monomer falls back within hours, section 1.2), while steady supply keeps `S_am` between 1 and `S_crit` and feeds wall growth (INFERRED). So a pulsed silica input in a stage should favour floor bands and a steady one wall bands, at the same mean concentration. Do not hard-code the order: allow horizontal-first (Brazil) and horizontal-last (Lu and Sunagawa) and alternation.
 
-**What this does to the presets (INFERRED, pH 7).** Paraná chalcedony at 30 °C and 230 ppm has `S_am` 1.8 against `S_crit` 3.5: no sol and no onyx floor bands. To keep the onyx bands that `presets.md` section 1 describes, that stage needs a silica pulse of at least about 450 ppm at 30 °C, which a cooling path from about 150 °C amorphous saturation provides. The thunderegg banded chalcedony at 152 °C and 1000 ppm (`S_am` 1.6, `S_crit` 1.74) also falls just below the threshold. The current thunderegg flat bands come from the `levelBands` sink rule of issue 52, which this proposal would also gate.
+**What this does to the presets (INFERRED, pH 7).** Paraná chalcedony at 30 °C and 230 ppm has `S_am` 1.8 against `S_crit` 3.6: no sol and no onyx floor bands. To keep the onyx bands that `presets.md` section 1 describes, that stage needs a silica pulse of at least about 465 ppm at 30 °C, which a cooling path from about 150 °C amorphous saturation provides. The thunderegg banded chalcedony at 152 °C and 1000 ppm (`S_am` 1.6, `S_crit` 1.77) also falls just below the threshold. The current thunderegg flat bands come from the `levelBands` sink rule of issue 52, which this proposal would also gate.
 
 **Alternative if the maintainer wants to keep the S_am ramp.** The agate-literature agent proposed a smaller change: floor weight zero at `S_am <= 1`, ramping to full at `S_am = 1.5`, times a flocculation proxy. Onset at 1 is the thermodynamic floor for amorphous particles; it ignores the measured nucleation barrier and would keep bands in Paraná-type stages. Weaker than the recommendation, but no preset changes.
 
