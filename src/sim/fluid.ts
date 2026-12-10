@@ -4,7 +4,7 @@
 //
 // Sources and status, all in docs/research/opal-banding-thresholds.md (OBT below), sections 1.2, 2.2, 3, 4.2 and 9:
 //   S_crit   classical nucleation crossover fitted to Weres et al. 1980 Table 3.1 (MEASURED runs, MODELLED fit, OBT 1.2)
-//   N_crit   Iler 1979 p.378, empirical Na limit (MEASURED, OBT 2.2)
+//   N_crit   Iler 1979 p.378, empirical Na limit (MEASURED at pH about 9, OBT 2.2; used at any pH, INFERRED)
 //   Ca_crit  Iler 1979 Fig. 4.17b p.384, read from the figure (MEASURED), log-linear in pH (INFERRED, OBT 4.2)
 //   Mg_crit  not in Iler: Ca_crit times Metin 2010's MgCl2 / CaCl2 ratio 1.3 / 2.3 mM (MEASURED ratio, its use for Mg INFERRED)
 //   Fe, Al   labelled proxy `polyvalentCritMM` (Iler 1979 p.379: polyvalent metals act at very low concentration; the one number is
@@ -105,7 +105,8 @@ export const NA_CRIT_MIN_N = 0.02;
 
 /**
  * Critical Na normality for aggregation of a 5 to 25 nm sol within hours (Iler 1979 p.378, MEASURED empirical law, OBT 2.2):
- * N = 0.26 - 0.005 C - 0.0012 (T - 40), C in g SiO2 per 100 ml, T in °C. About 0.28 N at 25 °C and 0.13 N at 150 °C.
+ * N = 0.26 - 0.005 C - 0.0012 (T - 40), C in g SiO2 per 100 ml, T in °C. About 0.28 N at 25 °C and 0.13 N at 150 °C. Iler measured it
+ * at pH about 9 (OBT 2.2); applying it at the pH 7 to 7.5 of the presets is an extrapolation (INFERRED).
  */
 export function naCritN(tC: number, colloidG100ml: number): number {
   return Math.max(NA_CRIT_MIN_N, 0.26 - 0.005 * colloidG100ml - 0.0012 * (tC - 40));
@@ -167,11 +168,13 @@ export interface FluidState {
  * needs particles in the bulk fluid (S_am > S_crit), a flocculated sol (F) and a sol dilute enough to sediment instead of gelling
  * (c_col < c_gel). The weight grows with the colloid mass, `F * clamp(c_col / c_vis, 0, 1)`. S_am and c_col are those of the supplied
  * fluid (pulses included): sol nucleation is an event in the bulk fluid when the supply overshoots S_crit (OBT 1.2, regime 3), not at a
- * wall cell whose fluid the growing lining has just depleted. g/L and ppm are taken as equal (fluid density 1).
+ * wall cell whose fluid the growing lining has just depleted. mg/L and ppm are taken as equal (fluid density 1), so g/L is ppm / 1000.
+ * The linear ratio-to-F response (nonzero below the critical concentrations) is an assumed law, not a measured flocculated fraction
+ * (MODELLED).
  */
 export function flatBandWeight(sAm: number, sCrit: number, F: number, colloidPpm: number, params: Pick<ParamValues, 'colloidVisibleGL' | 'colloidGelGL'>): number {
   if (!(F > 0) || !(sAm > sCrit) || !(colloidPpm < params.colloidGelGL * 1000)) return 0;
-  return F * Math.min(1, Math.max(0, colloidPpm / (params.colloidVisibleGL * 1000)));
+  return Math.min(1, F) * Math.min(1, Math.max(0, colloidPpm / (params.colloidVisibleGL * 1000)));
 }
 
 /**
@@ -222,6 +225,7 @@ export function fluidStateAt(
 /** Problems with a stage's fluid block (missing source, value outside the schema range). */
 export function validateFluid(fluid: FluidChemistry, where: string): string[] {
   const bad: string[] = [];
+  if (!fluid.pH) bad.push(`${where}.fluid.pH: required in a fluid block`);
   for (const [k, tr] of Object.entries(fluid) as [FluidKey, FluidTrack | undefined][]) {
     const def = FLUID_INPUTS.find((d) => d.key === k);
     if (!def) { bad.push(`${where}.fluid.${k}: unknown fluid input`); continue; }
