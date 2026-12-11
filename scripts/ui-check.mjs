@@ -2,8 +2,9 @@
 // device on the canvas swap chain here). Drives the real UI through its DOM and writes PNGs to hillclimb/runs/ui/
 // (gitignored). Starts vite in this process on port 5230 and stops it afterwards.
 //
-//   node scripts/ui-check.mjs [--sizes 1440x900,390x844] [--preset parana-amethyst] [--only start,growing,workshop,plane,opened]
+//   node scripts/ui-check.mjs [--sizes 1440x900,390x844] [--preset parana-amethyst] [--only start,free,growing,workshop,plane,opened]
 //                             [--grow-seconds 6] [--flow regrow,depth,close,plane,tilt,crack,newgeode] [--port 5230]
+//   --preset free picks the free grow card, edits its stage list (a third stage of calcite, pulses and a fluid pH) and grows that.
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -18,7 +19,7 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
 const sizes = opt('sizes', '1440x900,390x844').split(',').map((s) => s.split('x').map(Number));
 const preset = opt('preset', 'parana-amethyst');
-const only = opt('only', 'start,growing,workshop,plane,opened').split(',');
+const only = opt('only', 'start,free,growing,workshop,plane,opened').split(',');
 const flow = opt('flow', '').split(',').filter(Boolean);
 const growSeconds = Number(opt('grow-seconds', 6));
 const PORT = Number(opt('port', 5230));
@@ -50,6 +51,27 @@ try {
     await shot('start');
 
     await page.locator(`input.card-input[value="${preset}"]`).check({ force: true });
+    if (preset === 'free') {
+      // free grow: the editor opens under the cards; add a calcite stage, give stage 2 pulses and stage 1 an alkaline fluid
+      const type = (sel, v) => page.locator(sel).evaluate((el, v) => { el.value = String(v); el.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+      if (await page.locator('.free').isHidden()) { console.log('free: the editor did not open'); failed = true; }
+      await page.getByRole('button', { name: 'Add a stage' }).click();
+      await page.locator('#free-s2-mineral').selectOption('calcite');
+      await type('#free-s1-pulses', 12);
+      await type('#free-s0-fluid-pH', 8.5);
+      await type('#free-s0-tempFromC', 999); // snapped to 230
+      const shown = await page.evaluate(() => ({
+        stages: document.querySelectorAll('.free-stage').length,
+        t0: document.getElementById('free-s0-tempFromC').value,
+        drive: !!document.getElementById('free-s2-calciteDrive'),
+        total: document.querySelector('.free .start-actions .fine').textContent,
+      }));
+      console.log('free: editor =', JSON.stringify(shown));
+      if (shown.stages !== 3 || shown.t0 !== '230' || !shown.drive) failed = true;
+      await type('#free-s0-tempFromC', 40);
+      await page.locator('.free').scrollIntoViewIfNeeded();
+      await shot('free');
+    }
     await page.getByRole('button', { name: 'Start growing' }).click();
     await until('growing', 120_000);
     // a fast speed so something visible grows in a few seconds
@@ -160,6 +182,11 @@ try {
     if (flow.includes('newgeode')) {
       await page.getByRole('button', { name: 'New geode' }).click();
       await until('start', 20_000);
+      if (preset === 'free') {
+        const kept = await page.evaluate(() => ({ open: !document.querySelector('.free').hidden, stages: document.querySelectorAll('.free-stage').length }));
+        console.log('free: after New geode =', JSON.stringify(kept));
+        if (!kept.open || kept.stages !== 3) failed = true;
+      }
       await shot('start-again');
     }
     console.log(tag, 'phase', await phase());

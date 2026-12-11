@@ -1,16 +1,20 @@
 // Full-screen views: start, loading and fatal. Plain DOM, styled by style.css.
 
+import { FREE_ID, freePreset, type FreeSpec } from '../sim/presets/free';
 import type { Preset } from '../sim/presets/types';
 import { clear, h } from './dom';
+import { buildFreeEditor } from './freeEditor';
 import { cardFor } from './presetInfo';
 
 export const INTRO =
-  'Grow a geode from published geochemistry. Pick a locality, watch silica settle on the wall of a hidden cavity, layer by layer and crystal by crystal, over a million years squeezed into a few minutes. When it is done, crack it or saw it open and read what grew inside.';
+  'Grow a geode from published geochemistry. Pick a locality or set your own conditions, then watch silica settle on the wall of a hidden cavity, layer by layer and crystal by crystal, over a million years squeezed into a few minutes. When it is done, crack it or saw it open and read what grew inside.';
 
 export interface StartScreen {
   el: HTMLElement;
   setSelected(id: string | null): void;
   setSeed(seed: number): void;
+  /** Shows a free grow spec in the editor (after a reset; the editor's own edits are already shown). */
+  setFree(spec: FreeSpec): void;
 }
 
 export interface StartHandlers {
@@ -18,11 +22,16 @@ export interface StartHandlers {
   onStart(): void;
   onSeed(seed: number): void;
   onShuffle(): void;
+  /** The free grow conditions changed (issue 71). */
+  onFree(spec: FreeSpec): void;
 }
 
-export function buildStart(presets: Preset[], seed: number, on: StartHandlers): StartScreen {
+/** The start screen: one card per preset, then the free grow card, whose editor opens below the cards when it is picked. */
+export function buildStart(presets: Preset[], seed: number, free: FreeSpec, on: StartHandlers): StartScreen {
   const radios = new Map<string, HTMLInputElement>();
-  const cards = presets.map((p) => {
+  const editor = buildFreeEditor(free, (s) => on.onFree(s));
+  editor.el.hidden = true;
+  const cards = [...presets, freePreset(free)].map((p) => {
     const c = cardFor(p);
     const input = h('input', { type: 'radio', name: 'preset', value: p.id, class: 'card-input', on: { change: () => on.onSelect(p.id) } });
     radios.set(p.id, input);
@@ -48,18 +57,20 @@ export function buildStart(presets: Preset[], seed: number, on: StartHandlers): 
       h('h1', { id: 'start-title', text: 'Geode' }),
       h('p', { class: 'lede', text: INTRO }),
       h('div', { class: 'cards', role: 'radiogroup', 'aria-label': 'Locality' }, ...cards),
+      editor.el,
       h('div', { class: 'start-actions' },
         h('label', { class: 'seed', for: 'seed-input' }, h('span', { text: 'Seed' }), seedInput),
         h('button', { class: 'btn', type: 'button', text: 'Shuffle', title: 'Pick another seed for a different geode', on: { click: () => on.onShuffle() } }),
         start,
       ),
-      h('p', { class: 'fine', text: 'The same locality and seed always grow the same geode. Durations are relative: real ones are uncertain by orders of magnitude.' }),
+      h('p', { class: 'fine', text: 'The same locality (or the same free conditions) and seed always grow the same geode. Durations are relative: real ones are uncertain by orders of magnitude.' }),
     ),
   );
   return {
     el,
-    setSelected(id) { for (const [k, r] of radios) r.checked = k === id; start.disabled = !id; },
+    setSelected(id) { for (const [k, r] of radios) r.checked = k === id; start.disabled = !id; editor.el.hidden = id !== FREE_ID; },
     setSeed(n) { seedInput.value = String(n); },
+    setFree(spec) { editor.set(spec); },
   };
 }
 
