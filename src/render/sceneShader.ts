@@ -5,7 +5,7 @@ import { materialWgsl } from '../sim/materials';
 import { MINERALS, OPTICS_MODELS, type MineralDef } from '../sim/minerals';
 
 /** Uniform vec4s before the optics array. */
-export const UNIFORM_VEC4S_BASE = 38;
+export const UNIFORM_VEC4S_BASE = 39;
 /** Rows of the optics array (one per mineral of the table, crystal minerals only are filled); 3 vec4s each. */
 export const MAX_OPTICS_MINERALS = 16;
 export const OPTICS_VEC4S = 3;
@@ -52,6 +52,7 @@ struct Uniforms {
   heat1: vec4f, heat2: vec4f,   // citrine and prasiolite absorption per cm per unit of amethyst absorption (rgb)
   fib0: vec4f,    // fibrous calcite: pale (iron poor) colour (rgb), fibre contrast
   fib1: vec4f,    // fibrous calcite: brown (iron rich) colour (rgb), fibre frequency across the fibres per cm
+  hl: vec4f,      // highlight (issue 73): material mask (u32 bits), born lo, born hi (years), flags (1 on, 2 born range, 4 cavity)
   // optics table, 3 vec4s per mineral (index = mineral of the table, MIN_<ID>): (ior, iorE, milk, model), (sigma rgb, bleachC), (f0 rgb, iron gain of a ferroan calcite)
   optics: array<vec4f, ${MAX_OPTICS_MINERALS * OPTICS_VEC4S}>,
 }
@@ -84,6 +85,18 @@ var<private> gWater: bool;
 var<private> gKeyCav: f32;   // 1 inside the cavity (diffuse key swings toward the viewing axis), 0 on the rind and the cut face
 var<private> gFib: f32 = 1.0;   // fibre texture factor of the fibrous calcite at the shaded point (agateMedium multiplies the albedo by it)
 var<private> gBornBlur: f32;    // born-time half width the agate bands are averaged over (anti-aliasing of fine bands)
+var<private> gHl: f32;          // 1 when the shaded point is in the material part of the highlight (U.hl)
+var<private> gHlCav: f32;       // 1 when it is a surface seen inside the cavity and the highlight asks for the hollow
+
+// Highlight membership of a shaded point: its material is in the mask (and its born time in the range, when one is set),
+// or it is a surface seen inside the cavity and the cavity flag is set. Display only: never feeds back into the colour.
+fn hlMark(mat: u32, born: f32, cavity: bool) {
+  let flags = u32(U.hl.w + 0.5);
+  let inMat = mat < MAT_N && ((bitcast<u32>(U.hl.x) >> mat) & 1u) != 0u;   // MAT_N <= 32 (MAX_MATERIALS)
+  let inBorn = (flags & 2u) == 0u || (born >= U.hl.y && born <= U.hl.z);
+  gHl = select(0.0, 1.0, inMat && inBorn);
+  gHlCav = select(0.0, 1.0, cavity && (flags & 4u) != 0u);
+}
 
 // the tilt of the whole geode (Renderer.setTilt) sits outside the book opening: world = tilt * (half frame)
 fn tiltToModel(d: vec3f) -> vec3f { return vec3f(dot(U.tilt0.xyz, d), dot(U.tilt1.xyz, d), dot(U.tilt2.xyz, d)); }
@@ -757,6 +770,7 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal0: u32, h
   let inGap = isVoid(sm.mat);
   var cutCrystal = cutCrystal0;
   if (cutCrystal == 0u && inGap) { cutCrystal = sm.crystal; }
+  if (U.hl.w > 0.5) { hlMark(select(sm.mat, shapeMaterial(crKind(cutCrystal)), cutCrystal != 0u), sm.born, false); }
   let lit = lightAt(p, n, true);
   let E = lit.E / PI;
   var col = vec3f(0.0);
@@ -878,6 +892,7 @@ fn calciteUnder(p0: vec3f, d0: vec3f) -> vec3f {
 
 fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
   let sm = gatherMatSmooth(p - n * 0.6, true);
+  if (U.hl.w > 0.5) { hlMark(sm.mat, sm.born, true); }
   let lit = lightAt(p, n, true);
   var alb = vec3f(0.8);
   var f0 = 0.04;
@@ -915,6 +930,7 @@ fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
 }
 
 fn shadeExterior(p: vec3f, nG: vec3f, rd: vec3f) -> vec3f {
+  if (U.hl.w > 0.5) { hlMark(M_HOST, -1.0, false); }
   let n = bumpNormal(p, nG, 0.3 * U.misc2.y);
   let alb = exteriorAlbedo(p);
   let lit = lightAt(p, n, true);
@@ -1045,6 +1061,7 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   gKeyCav = 1.0;
   let id = h.cid;
   let kind = crKind(id);
+  if (U.hl.w > 0.5) { hlMark(shapeMaterial(kind), gatherMat(h.p - h.n * 0.5).born, true); }
   var nH = h.n;
   if (dot(nH, rd) > 0.0) { nH = -nH; }
   if (crModel(kind) == OPT_OPAQUE_METAL) { return shadeMetal(h, nH, rd, kind); }
@@ -1104,13 +1121,14 @@ fn setFrame(which: u32) {
 // call site as its own copy of the whole trace and all shading, so the pipeline compile time scales with the number of sites.
 // The loop has three steps: 0 = the whole geode (uncut) or half A, 1 = half B, 2 = under the water surface when the nearest
 // hit is water (the refracted ray, in the frame of the half that was hit). Shading runs once after the loop.
-@fragment fn fs(in: VOut) -> @location(0) vec4f {
+struct FOut { @location(0) color: vec4f, @location(1) hl: vec4f }
+@fragment fn fs(in: VOut) -> FOut {
   let ndc = vec2f(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
   let rdW = normalize(U.camF.xyz + U.camR.xyz * ndc.x * U.proj.x + U.camU.xyz * ndc.y * U.proj.y);
   let roW = U.camPos.xyz;
   var col = vec3f(0.0);
   var alpha = 0.0;
-  gBornBlur = 0.0; gKeyCav = 0.0;
+  gBornBlur = 0.0; gKeyCav = 0.0; gHl = 0.0; gHlCav = 0.0;
   gWater = U.cutP.w > 0.5;
   let roM = tiltToModel(roW);
   let cut = U.cutP.x >= 0.5;
@@ -1118,6 +1136,7 @@ fn setFrame(which: u32) {
   let keep = u32(U.hinge.w + 0.5);
   var best: Hit; best.kind = 0u; best.t = 1e30; best.p = vec3f(0.0); best.n = vec3f(0.0); best.cid = 0u;
   var bestRd = vec3f(0.0);
+  var bestRo = vec3f(0.0);    // origin of the primary ray that hit, in the frame of its half (the hollow highlight)
   var bestFrame = 0u;
   var hit = false;            // the primary ray hit something (alpha 1)
   var wcol = vec3f(0.0);      // water surface reflection, plus the dim reflection of a second water surface seen from below
@@ -1157,7 +1176,7 @@ fn setFrame(which: u32) {
     let h = traceHalf(ro, rd, med, 0.0);
     if (step < 2u) {
       // half A wins a tie
-      if (h.kind != 0u && (best.kind == 0u || h.t < best.t)) { best = h; bestRd = rd; bestFrame = frame; hit = true; }
+      if (h.kind != 0u && (best.kind == 0u || h.t < best.t)) { best = h; bestRd = rd; bestRo = ro; bestFrame = frame; hit = true; }
     } else {
       // faint blue-green tint along the path under water (about 0.5, 0.12, 0.04 per cm: pure water absorbs far less, this only
       // makes a clear pool readable next to the air above it); a second water surface adds a dim reflection and no tint
@@ -1173,9 +1192,19 @@ fn setFrame(which: u32) {
     if (best.kind == 1u) { c = shadeSolid(best, bestRd, nMedF); }
     else if (best.kind == 3u) { c = shadeCrystal(best, bestRd, nMedF); }
     col = wcol + wmul * c;
+    // the hollow (highlight flag 4) is read on the section: a ray that went on into the cavity counts when the cells where it
+    // crossed the cut plane are empty, so the small gaps between crystal windows do not light up
+    if (gHlCav > 0.5 && cut) {
+      let dn = dot(U.cut.xyz, bestRd);
+      let tc = (U.cut.w - dot(U.cut.xyz, bestRo)) / select(dn, 1e-6, abs(dn) < 1e-6);
+      if (isVoid(gatherMat(bestRo + bestRd * max(tc, 0.0)).mat)) { gHl = 1.0; }
+    }
   }
   if (alpha < 0.5) { col = background(rdW); }
-  return vec4f(col, alpha);
+  var o: FOut;
+  o.color = vec4f(col, alpha);
+  o.hl = vec4f(gHl * alpha, 0.0, 0.0, 1.0);
+  return o;
 }
 `;
 }
@@ -1185,6 +1214,8 @@ export const PRESENT_WGSL = /* wgsl */ `
 @group(0) @binding(0) var scene: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var<uniform> P: vec4f; // exposure, vignette, saturation, warmth (white balance, look.ts)
+@group(0) @binding(3) var hlTex: texture_2d<f32>;   // highlight membership from the scene pass (r)
+@group(0) @binding(4) var<uniform> H: vec4f;        // highlight on (x), outline offset in uv (y, z)
 
 struct VOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VOut {
@@ -1230,6 +1261,17 @@ fn srgb(c: vec3f) -> vec3f {
   let luma = dot(lin, vec3f(0.2126, 0.7152, 0.0722));
   lin = max(mix(vec3f(luma), lin, P.z), vec3f(0.0));
   var c = mix(srgb(t.rgb * vig), srgb(agx(lin)), a);
+  if (H.x > 0.5) {
+    // highlight (issue 73): the rest of the geode is dimmed and greyed, the highlighted part keeps its colour and gets a warm outline
+    let hs = textureSampleLevel(hlTex, samp, in.uv, 0.0).r;
+    let ox = vec2f(H.y, 0.0); let oy = vec2f(0.0, H.z);
+    let e = max(abs(textureSampleLevel(hlTex, samp, in.uv + ox, 0.0).r - textureSampleLevel(hlTex, samp, in.uv - ox, 0.0).r),
+                abs(textureSampleLevel(hlTex, samp, in.uv + oy, 0.0).r - textureSampleLevel(hlTex, samp, in.uv - oy, 0.0).r));
+    let g = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+    let dim = mix(vec3f(g), c, 0.3) * 0.38;
+    c = mix(c, mix(dim, c, hs), a);
+    c = mix(c, vec3f(1.0, 0.8, 0.38), smoothstep(0.15, 0.55, e));
+  }
   let n = fract(sin(dot(in.pos.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5;
   return vec4f(c + n / 255.0, 1.0);
 }

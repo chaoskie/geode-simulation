@@ -16,6 +16,7 @@ import { DEFAULT_FIBROUS, LOOKS, type Look } from './look';
 import { CITRINE_SIGMA, PRASIOLITE_SIGMA, bleachShare, heatColour } from './heat';
 import { MINERALS, OPTICS_MODELS, type MineralDef } from '../sim/minerals';
 import type { ShapeDef } from '../sim/crystalShape';
+import { highlightUniform, sameHighlight, type Highlight } from './highlight';
 import { OPTICS_VEC4S, PRESENT_WGSL, UNIFORM_VEC4S, UNIFORM_VEC4S_BASE, sceneWgsl } from './sceneShader';
 import {
   IDENTITY, bubbleFractionOf, buildCavityCloud, drainStep, holdSeconds, openingBand, spillHeight, tiltMatrix, wholeWaterLevel, type CavityCloud,
@@ -45,7 +46,10 @@ export class Renderer {
   private presentSampler: GPUSampler;
   private uniforms: GPUBuffer;
   private presentUniforms: GPUBuffer;
+  private highlightUniforms: GPUBuffer;
+  private highlight: Highlight | null = null;
   private ubo = new Float32Array(UNIFORM_VEC4S * 4);
+  private uboU32 = new Uint32Array(this.ubo.buffer);
   /** The mineral table whose optics are uploaded (indexed like the shape table's minerals). */
   private minerals: readonly MineralDef[];
 
@@ -55,6 +59,7 @@ export class Renderer {
   private dfCell: GPUBuffer | null = null;
   private sceneBg: GPUBindGroup | null = null;
   private sceneTex: GPUTexture | null = null;
+  private hlTex: GPUTexture | null = null;
   private presentBg: GPUBindGroup | null = null;
 
   private orbit: OrbitCamera = defaultOrbit();
@@ -124,6 +129,7 @@ export class Renderer {
     this.uniforms = device.createBuffer({ label: 'scene uniforms', size: this.ubo.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.uniforms, SILICA_RANGE_OFFSET, new Float32Array(DEFAULT_SILICA_RANGE)); // until the first band statistics pass
     this.presentUniforms = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.highlightUniforms = device.createBuffer({ label: 'highlight', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
     this.sceneModule = device.createShaderModule({ label: 'scene', code: sceneWgsl(this.minerals, opts.shapes) });
     this.sceneModule.getCompilationInfo().then((info) => {
@@ -136,7 +142,7 @@ export class Renderer {
       label: 'scene',
       layout: device.createPipelineLayout({ bindGroupLayouts: [this.sceneBgl] }),
       vertex: { module: this.sceneModule, entryPoint: 'vs' },
-      fragment: { module: this.sceneModule, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] },
+      fragment: { module: this.sceneModule, entryPoint: 'fs', targets: [{ format: 'rgba16float' }, { format: 'r8unorm' }] },
       primitive: { topology: 'triangle-list' },
     });
     const presentModule = device.createShaderModule({ label: 'present', code: PRESENT_WGSL });
@@ -145,6 +151,8 @@ export class Renderer {
         { binding: 0, visibility: F, texture: { sampleType: 'float' } },
         { binding: 1, visibility: F, sampler: { type: 'filtering' } },
         { binding: 2, visibility: F, buffer: { type: 'uniform' } },
+        { binding: 3, visibility: F, texture: { sampleType: 'float' } },
+        { binding: 4, visibility: F, buffer: { type: 'uniform' } },
       ],
     });
     this.presentPipeline = device.createRenderPipeline({
@@ -446,6 +454,17 @@ export class Renderer {
   }
   getLook(): Look { return this.look; }
 
+  /**
+   * Highlight part of the geode (issue 73, `highlight.ts`): the rest is dimmed and the part gets an outline. Display only;
+   * `null` (the default) renders exactly as without it.
+   */
+  setHighlight(h: Highlight | null) {
+    if (sameHighlight(h, this.highlight)) return;
+    this.highlight = h ? { ...h } : null;
+    this.requestFrame();
+  }
+  getHighlight(): Highlight | null { return this.highlight; }
+
   /** Heat treatment temperature in °C (0 = untreated): recolours the crystals at once, no regrow (heat.ts). */
   setHeat(tC: number) {
     const v = Number.isFinite(tC) ? Math.max(0, tC) : 0;
@@ -490,11 +509,15 @@ export class Renderer {
     const sw = Math.max(1, Math.round(cw * this.scale)), sh = Math.max(1, Math.round(ch * this.scale));
     if (!this.sceneTex || this.sceneTex.width !== sw || this.sceneTex.height !== sh) {
       this.sceneTex?.destroy();
+      this.hlTex?.destroy();
       this.sceneTex = device.createTexture({ label: 'scene', size: [sw, sh], format: 'rgba16float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+      this.hlTex = device.createTexture({ label: 'highlight', size: [sw, sh], format: 'r8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
       this.presentBg = device.createBindGroup({ layout: this.presentBgl, entries: [
         { binding: 0, resource: this.sceneTex.createView() },
         { binding: 1, resource: this.presentSampler },
         { binding: 2, resource: { buffer: this.presentUniforms } },
+        { binding: 3, resource: this.hlTex.createView() },
+        { binding: 4, resource: { buffer: this.highlightUniforms } },
       ] });
     }
     this.framesRendered++;
@@ -503,6 +526,9 @@ export class Renderer {
     device.queue.writeBuffer(this.uniforms, 0, this.ubo.buffer as ArrayBuffer, 0, SILICA_RANGE_OFFSET);
     device.queue.writeBuffer(this.uniforms, SILICA_RANGE_OFFSET + 8, this.ubo.buffer as ArrayBuffer, SILICA_RANGE_OFFSET + 8, this.ubo.byteLength - SILICA_RANGE_OFFSET - 8);
     device.queue.writeBuffer(this.presentUniforms, 0, new Float32Array([this.look.exposure, 0.35, this.look.saturation, this.look.warmth ?? 0]));
+    // outline offset: about 1.5 display pixels, at least one scene texel
+    const hlOn = highlightUniform(this.highlight).flags !== 0;
+    device.queue.writeBuffer(this.highlightUniforms, 0, new Float32Array([hlOn ? 1 : 0, Math.max(1.5 / cw, 1 / sw), Math.max(1.5 / ch, 1 / sh), 0]));
     const enc = device.createCommandEncoder();
     const timed = this.wantTiming && this.gpu.timestamps;
     if (timed && !this.timer) {
@@ -513,7 +539,10 @@ export class Renderer {
       };
     }
     const p1 = enc.beginRenderPass({
-      colorAttachments: [{ view: this.sceneTex.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
+      colorAttachments: [
+        { view: this.sceneTex.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } },
+        { view: this.hlTex!.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } },
+      ],
       ...(timed ? { timestampWrites: { querySet: this.timer!.set, beginningOfPassWriteIndex: 0 } } : {}),
     });
     p1.setPipeline(this.scenePipeline);
@@ -639,6 +668,8 @@ export class Renderer {
     this.controller.destroy();
     this.df?.destroy();
     this.sceneTex?.destroy();
+    this.hlTex?.destroy();
+    this.highlightUniforms.destroy();
     this.timer?.set.destroy(); this.timer?.resolve.destroy(); this.timer?.read.destroy();
     this.stats?.hist.destroy(); this.stats?.params.destroy(); this.rangeBuf?.destroy();
   }
@@ -704,6 +735,10 @@ export class Renderer {
     const F = L.fibrous ?? DEFAULT_FIBROUS;
     v4(36, ...F.pale, F.fibreContrast);
     v4(37, ...F.brown, F.fibreFreq);
+    // highlight (issue 73): the material mask goes in as raw u32 bits (bitcast in the shader)
+    const hl = highlightUniform(this.highlight);
+    v4(38, 0, hl.lo, hl.hi, hl.flags);
+    this.uboU32[38 * 4] = hl.mask;
     // optics table (minerals.ts): row per mineral; the look knobs of quartz and calcite override the defaults of those two rows
     this.minerals.forEach((m, i) => {
       const o = m.optics;

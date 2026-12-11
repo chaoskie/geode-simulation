@@ -4,7 +4,8 @@
 
 import { paramDef } from '../sim/params';
 import type { Preset } from '../sim/presets/types';
-import type { Description } from './describe';
+import type { Description, Zone } from './describe';
+import { zoneHighlight } from './highlight';
 import { h, clear } from './dom';
 import { formatRate, formatValue, formatYears, formatYearsShort, plural, trim } from './format';
 import type { CutKind, DragMode, Model } from './model';
@@ -26,6 +27,8 @@ export interface HudHandlers {
   onClose(): void;
   onNewGeode(): void;
   onToggleInfo(): void;
+  /** The zone of the info card to highlight on the geode (hovered with a mouse, or picked), null for none. */
+  onHighlightZone(id: Zone['id'] | null): void;
 }
 
 export interface HudView {
@@ -176,6 +179,21 @@ export function buildHud(on: HudHandlers): Hud {
 
   // ----- info card -----
   const infoBody = h('div', { class: 'info-body' });
+  // highlight (issue 73): a mouse hover previews a zone, a click (or tap, or Enter on its button) picks it, a second click lets go.
+  // Touch and pen have no hover, so for them only the pick counts.
+  let zoneEls: HTMLElement[] = [];
+  let pickedZone: Zone['id'] | null = null;
+  let hoverZone: Zone['id'] | null = null;
+  let shownZone: Zone['id'] | null = null;
+  const showZone = () => {
+    const z = hoverZone ?? pickedZone;
+    for (const e of zoneEls) {
+      e.classList.toggle('picked', e.dataset.zone === pickedZone);
+      e.classList.toggle('lit', e.dataset.zone === z);
+      e.querySelector('.zone-pick')?.setAttribute('aria-pressed', String(e.dataset.zone === pickedZone));
+    }
+    if (z !== shownZone) { shownZone = z; on.onHighlightZone(z); }
+  };
   const infoHide = h('button', { class: 'btn small', type: 'button', text: 'Hide', on: { click: () => on.onToggleInfo() } });
   const info = h('aside', { class: 'info panel', 'aria-label': 'What you see' }, h('div', { class: 'info-top' }, h('h2', { text: 'What you see' }), infoHide), infoBody);
 
@@ -223,13 +241,31 @@ export function buildHud(on: HudHandlers): Hud {
     },
     setInfo(d) {
       clear(infoBody);
+      zoneEls = [];
+      pickedZone = null; hoverZone = null;
+      showZone();
       if (!d) return;
+      zoneEls = d.zones.map((z) => {
+        const pickable = zoneHighlight(z.id) !== null;
+        const title = pickable
+          ? h('button', { class: 'zone-pick', type: 'button', 'aria-pressed': 'false', title: 'Show it on the geode', text: z.title })
+          : z.title;
+        const li = h('li', { class: `zone zone-${z.id}${pickable ? ' pickable' : ''}` },
+          h('span', { class: 'zone-swatch', style: `background:${z.swatch}`, 'aria-hidden': 'true' }),
+          h('div', {}, h('h3', {}, title), h('p', { text: z.text })));
+        li.dataset.zone = z.id;
+        if (pickable) {
+          li.addEventListener('click', () => { pickedZone = pickedZone === z.id ? null : z.id; showZone(); });
+          li.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { hoverZone = z.id; showZone(); } });
+          li.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && hoverZone === z.id) { hoverZone = null; showZone(); } });
+        }
+        return li;
+      });
       infoBody.append(
         h('p', { class: 'info-heading', text: d.heading }),
         h('p', { class: 'info-intro', text: d.intro }),
-        h('ol', { class: 'zones' }, ...d.zones.map((z) => h('li', { class: `zone zone-${z.id}` },
-          h('span', { class: 'zone-swatch', style: `background:${z.swatch}`, 'aria-hidden': 'true' }),
-          h('div', {}, h('h3', { text: z.title }), h('p', { text: z.text }))))));
+        h('p', { class: 'info-hint', text: 'Point at an entry, or tap it, to see that part on the geode.' }),
+        h('ol', { class: 'zones' }, ...zoneEls));
     },
     setNotice(text) { notice.textContent = text; notice.hidden = !text; },
     sync(v) {
