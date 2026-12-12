@@ -8,12 +8,13 @@ import { IDENTITY } from '../render/water';
 import { paramDef } from '../sim/params';
 import type { Preset } from '../sim/presets/types';
 import type { SimMetrics, Simulation } from '../sim/simulation';
-import { stageStarts } from '../sim/timeline';
+import { stageEndSteps, stageIndexAt } from '../sim/timeline';
 import { describeGeode } from './describe';
 import { clear } from './dom';
 import type { Engine } from './engine';
 import { buildHud } from './hud';
-import { canCut, initialModel, reduce, showsHud, showsXray, type Event, type Model } from './model';
+import { canCut, canResume, initialModel, reduce, showsHud, showsXray, type Event, type Model } from './model';
+import { haltAt, nextStop, stepsBeforeStop } from './stops';
 import {
   clamp, defaultPlaneNormal, easeInOutCubic, exteriorGoal, halvesGoal, lerpCamera, planeFrom, planeReach, projectOutline, rotateNormal,
   NO_INSETS, tiltByDrag, xrayPlane, xrayPlaneTilted, type CameraGoal, type Insets,
@@ -65,6 +66,8 @@ export function startUi(engine: Engine, opts: UiOptions) {
   let tilt: Mat3 = IDENTITY;
   let viewSig = '';
   let flying: Promise<void> = Promise.resolve();
+  /** The step at which each stage of the running simulation ends (stops and halts land exactly on these). */
+  let endSteps: number[] = [];
 
   // ----- views -----
   const start = buildStart(presets, model.seed, {
@@ -76,7 +79,9 @@ export function startUi(engine: Engine, opts: UiOptions) {
   const loading = buildLoading();
   const fatal = buildFatal();
   const hud = buildHud({
-    onPlay: () => { if (finishing) { finishing = false; if (model.playing) dispatch({ type: 'togglePlay' }); } else dispatch({ type: 'togglePlay' }); },
+    onPlay: () => { void halt(); },
+    onResume: () => resume(),
+    onStopAfter: (stopAfter) => dispatch({ type: 'setStopAfter', stopAfter }),
     onSpeed: (v) => setSpeed(v),
     onXray: () => dispatch({ type: 'toggleXray' }),
     onFinish: () => { if (!model.playing) dispatch({ type: 'togglePlay' }); finishing = true; render(); },
@@ -213,6 +218,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
       const preset = buildPreset(base, tweaks);
       sim = await engine.loadSim(preset, model.seed, overridesFor(tweaks));
       running = preset;
+      endSteps = stageEndSteps(preset, sim.yearsPerStep, sim.totalSteps);
       applied = cloneTweaks(tweaks);
       appliedSeed = model.seed;
     } catch (e) {
@@ -235,12 +241,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
     }
   }
 
-  const stageOf = (t: number) => {
-    const starts = stageStarts(running);
-    let i = 0;
-    while (i + 1 < starts.length && t >= starts[i + 1]) i++;
-    return i;
-  };
+  const stageOf = (t: number) => stageIndexAt(running, t);
 
   async function stepOnce(dt: number) {
     const s = sim;
@@ -255,6 +256,9 @@ export function startUi(engine: Engine, opts: UiOptions) {
       acc -= n;
       if (acc > cap) { acc = cap; limitedTo = Math.round((cap * s.yearsPerStep) / Math.max(dt, 0.016)); } else limitedTo = null;
     }
+    // a stop at a stage end caps the batch so the run lands exactly on it; "Grow to the end" runs past every stop
+    const stop = finishing ? null : nextStop(model.stopAfter, endSteps, s.stepCount, s.totalSteps);
+    n = stepsBeforeStop(n, s.stepCount, stop);
     if (n < 1) return;
     busy = true;
     try {
@@ -282,6 +286,32 @@ export function startUi(engine: Engine, opts: UiOptions) {
     } finally {
       busy = false;
     }
+    if (stop !== null && s === sim && s.stepCount === stop && model.phase === 'growing') await halt();
+  }
+
+  /** Halt a growing geode where it is (Pause, or a stop at a stage end): it can then be cut, resumed or regrown. */
+  async function halt() {
+    if (model.phase !== 'growing') return;
+    while (busy) await new Promise((r) => setTimeout(r, 4));
+    const s = sim;
+    if (!s || s.done || model.phase !== 'growing') return; // the step in flight finished the run
+    finishing = false; metrics = null; acc = 0; limitedTo = null;
+    renderer.setState(s.state); // not live: the cut gets the exact distance field of this state
+    planeNormal = defaultPlaneNormal(renderer.getCamera());
+    planeFraction = 0;
+    const h = haltAt(endSteps, s.stepCount, s.time, stageOf(s.time));
+    hud.setProgress(s.time, s.totalYears, h.stage); // at a stage end the timeline marks the stage just grown, not the next one
+    dispatch({ type: 'halt', halt: h });
+    applyView();
+  }
+
+  function resume() {
+    if (!canResume(model)) return;
+    metrics = null; acc = 0; tilt = IDENTITY;
+    renderer.setTiltMatrix(IDENTITY);
+    viewSig = '';
+    dispatch({ type: 'resume' });
+    applyView();
   }
 
   // ----- the view while growing and while choosing the plane -----
@@ -339,7 +369,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
       renderer.setCamera(lerpCamera(from, goal, e));
     });
     const m = await (metrics ?? sim.metrics());
-    hud.setInfo(describeGeode(m, running, kind, resolvedParams(running, tweaksOfRun()).feScale));
+    hud.setInfo(describeGeode(m, running, kind, resolvedParams(running, tweaksOfRun()).feScale, model.halt));
     dispatch({ type: 'opened' });
     if (isPhone() && model.showInfo) dispatch({ type: 'toggleInfo' });
   }

@@ -11,7 +11,7 @@ import {
 import { getPreset, type Preset } from './presets';
 import { amorphousSilicaSolubilityPpm } from './chemistry';
 import type { ParamValues } from './params';
-import { compositionAt, stageStarts } from './timeline';
+import { compositionAt, stageEndSteps, stageStarts } from './timeline';
 import { readBuffer, Simulation, type SimMetrics } from './simulation';
 import { starMetrics, type StarMetrics } from './starMetrics';
 
@@ -387,7 +387,7 @@ function radialProfile(s: Snapshot, cellCm: number, stageEnds: number[], rays = 
   return { rays: walls.length, wallCm: med(walls), cm, share, stageCm: stagePer.map(med), stageShare: stageSharePer.map(med) };
 }
 
-function fnv(s: Snapshot): string {
+export function fnv(s: Snapshot): string {
   let h = 0x811c9dc5;
   const bornBits = new Uint32Array(s.born.buffer, s.born.byteOffset, s.born.length);
   for (let i = 0; i < s.cell.length; i++) {
@@ -533,9 +533,7 @@ async function main() {
     let nextSnap = 0;
     const stageLog: string[] = [];
     // step to each stage boundary exactly, then to the end, taking metrics and optional snapshots on the way
-    const bounds: number[] = [];
-    let acc = 0;
-    for (const st of preset.stages) { acc += st.durationYears; bounds.push(Math.min(sim.totalSteps, Math.ceil(acc / sim.yearsPerStep))); }
+    const bounds = stageEndSteps(preset, sim.yearsPerStep, sim.totalSteps);
     for (let si = 0; si < bounds.length; si++) {
       while (sim.stepCount < bounds[si]) {
         const next = Math.min(bounds[si], sim.stepCount + chunk);
