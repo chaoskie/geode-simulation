@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FLUID_INPUTS, caCritMM, flatBandWeight, flocculation, fluidStateAt, mgCritMM, naCritN, naFromNaclWtPct, silicaPhFactor, silicicAcidPKa1, solNucleationThreshold, validateFluid,
+  FLUID_INPUTS, caCritMM, flocculation, fluidStateAt, mgCritMM, naCritN, naFromNaclWtPct, silicaPhFactor, silicicAcidPKa1, solNucleationThreshold, validateFluid,
 } from '../src/sim/fluid';
 import { amorphousSilicaSolubilityPpm } from '../src/sim/chemistry';
 import { defaultParams, resolveParams } from '../src/sim/params';
@@ -128,54 +128,13 @@ describe('fluid inputs on stages', () => {
   });
 });
 
-describe('flat-band gate (OBT 4.2)', () => {
-  const p = defaultParams();
-  it('needs a sol above S_crit, flocculation and a dilute sol, and grows with the colloid mass to c_vis', () => {
-    expect(flatBandWeight(2.0, 2.1, 1, 300, p)).toBe(0); // no particles
-    expect(flatBandWeight(3.0, 2.1, 0, 300, p)).toBe(0); // not flocculated
-    expect(flatBandWeight(3.0, 2.1, 1, p.colloidGelGL * 1000 + 1, p)).toBe(0); // gels in place
-    expect(flatBandWeight(3.0, 2.1, 1, 0.25 * p.colloidVisibleGL * 1000, p)).toBeCloseTo(0.25, 9);
-    expect(flatBandWeight(3.0, 2.1, 0.5, 10 * p.colloidVisibleGL * 1000, p)).toBeCloseTo(0.5, 9);
-  });
-  it('is shut on each boundary and on invalid numbers', () => {
-    expect(flatBandWeight(2.1, 2.1, 1, 300, p)).toBe(0); // S_am exactly at S_crit
-    expect(flatBandWeight(3.0, 2.1, 1, p.colloidGelGL * 1000, p)).toBe(0); // exactly at the gel limit
-    expect(flatBandWeight(3.0, 2.1, 1, 0, p)).toBe(0); // no colloid
-    for (const bad of [NaN, -Infinity]) {
-      expect(flatBandWeight(bad, 2.1, 1, 300, p)).toBe(0);
-      expect(flatBandWeight(3.0, 2.1, bad, 300, p)).toBe(0);
-      expect(flatBandWeight(3.0, 2.1, 1, bad, p)).toBe(0);
-    }
-    expect(flatBandWeight(3.0, 2.1, 1, Infinity, p)).toBe(0); // above any gel limit
-    // the weight never leaves 0..1, also for an F above 1
-    expect(flatBandWeight(3.0, 2.1, Infinity, 10 * p.colloidVisibleGL * 1000, p)).toBe(1);
-  });
-  it('replaces gravityThreshold and gravityRamp: the kernel reads one per-step weight', () => {
+describe('flat-band gate replaced by the bulk reservoir (issue 79)', () => {
+  it('the kernel reads a sediment budget and no floor boost or wall damping multiplier', () => {
     const keys = PARAMS.map((d) => d.key as string);
-    expect(keys).not.toContain('gravityThreshold');
-    expect(keys).not.toContain('gravityRamp');
-    expect(growthWgsl).toContain('let settleW = u.settleW;');
-    expect(growthWgsl).not.toContain('gravThr');
-    expect(growthWgsl).toContain('1.0 + u.settle * settleW');
-  });
-  it('Parana: the steady chalcedony supply keeps the gate shut, the silica spikes open it', () => {
-    const pr = getPreset('parana-amethyst');
-    const params = resolveParams(pr.params);
-    const si = pr.stages.findIndex((s) => s.name === 'chalcedony');
-    const t0 = stageStarts(pr)[si], dur = pr.stages[si].durationYears;
-    const at = (f: number) => compositionAt(pr, params, t0 + f * dur).fluid.settleWeight;
-    expect(at(0.01)).toBe(0);
-    expect(at(0.5)).toBe(0);
-    expect(at(0.033)).toBeGreaterThan(0.5);
-    expect(at(0.058)).toBeGreaterThan(0.5);
-  });
-  it('a preset without a fluid block never opens the gate', () => {
-    for (const id of ['moroccan-agate', 'quartz-geode', 'enhydro-agate', 'keokuk', 'celestine', 'septarian']) {
-      const pr = getPreset(id);
-      const params = resolveParams(pr.params);
-      const total = pr.stages.reduce((a, s) => a + s.durationYears, 0);
-      for (let k = 0; k < 200; k++) expect(compositionAt(pr, params, ((k + 0.5) / 200) * total).fluid.settleWeight).toBe(0);
-    }
+    for (const k of ['gravityThreshold', 'gravityRamp', 'gravityLayering', 'settleStrength', 'settleWallDamp', 'colloidVisibleGL']) expect(keys).not.toContain(k);
+    expect(growthWgsl).not.toContain('settleW');
+    expect(growthWgsl).not.toContain('u.gravity');
+    expect(growthWgsl).toContain('atomicLoad(&accum[SED_BASE + SED_SHARE])');
   });
 });
 
@@ -199,17 +158,9 @@ describe('pH dependence of the amorphous solubility in the gate state (silicic a
     const st = (pH: number) => fluidStateAt({ pH: flat(pH, 'x'), caMM: flat(10, 'x') }, 0.5, 118, 1000, p, evalTrack);
     const a = st(9);
     expect(1000 / (amorphousSilicaSolubilityPpm(118) * silicaPhFactor(118, 9))).toBeLessThan(a.sCrit);
-    expect(a.settleWeight).toBe(0);
     expect(a.colloidPpm).toBeLessThan(526); // the neutral-pH figure
     const n = st(7);
     expect(n.colloidPpm).toBe(Math.max(0, 1000 - amorphousSilicaSolubilityPpm(118)));
   });
-  it('Parana spikes still open the gate at pH 7.5', () => {
-    const pr = getPreset('parana-amethyst');
-    const params = resolveParams(pr.params);
-    const si = pr.stages.findIndex((s) => s.name === 'chalcedony');
-    const t0 = stageStarts(pr)[si], dur = pr.stages[si].durationYears;
-    expect(compositionAt(pr, params, t0 + 0.033 * dur).fluid.settleWeight).toBeGreaterThan(0.5);
-    expect(compositionAt(pr, params, t0 + 0.5 * dur).fluid.settleWeight).toBe(0);
-  });
+
 });

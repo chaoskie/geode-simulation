@@ -20,7 +20,6 @@ export const celestine: Preset = {
     secondarySqz: 3.4,
     secondaryNucleation: 0.3,
     druseTransmission: 0.1,
-    gravityLayering: 0,
   },
   cavity: {
     boxCm: 16,

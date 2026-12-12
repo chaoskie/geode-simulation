@@ -173,7 +173,7 @@ export function mineralParamUsers(minerals, paramKeys) {
  * The presets a global parameter can change, derived from the data:
  * - a parameter a mineral reads (mineralParamUsers) only matters for presets with that mineral in a stage
  *   (stageMinerals: the minerals the stage's phases imply plus its `minerals` entries);
- * - a parameter whose label says "in a stage with <option>" (settleStrength, settleWallDamp: levelBands) only matters
+ * - a parameter whose label says "in a stage with <option>" (bulkExchangePerKyr, colloidSettleYears: fluid) only matters
  *   for presets with a stage that has that option set;
  * - anything else may matter for every preset.
  * A preset that overrides the parameter itself is never affected by the global value. The result is a superset of the

@@ -16,6 +16,7 @@ import {
 } from './minerals';
 import { resolveParams, type ParamOverrides, type ParamValues } from './params';
 import { presetDurationYears, validatePreset, type Preset } from './presets';
+import { compileBulkTimeline, sedimentVolumeFraction, usesBulkFluid, type BulkTimeline } from './bulkFluid';
 import { compositionAt, timelineColumn } from './timeline';
 import applyWgsl from './gpu/apply.wgsl?raw';
 import commonWgsl from './gpu/common.wgsl?raw';
@@ -37,12 +38,12 @@ export const UNIFORM_FIELDS: [string, 'u32' | 'f32'][] = [
   ['n', 'u32'], ['step', 'u32'], ['seed', 'u32'], ['stage', 'u32'],
   ['time', 'f32'], ['dt', 'f32'], ['tempC', 'f32'], ['cin', 'f32'],
   ['depletion', 'f32'], ['samThr', 'f32'], ['mnLayer', 'u32'], ['aniso', 'f32'],
-  ['termElong', 'f32'], ['rateR', 'f32'], ['rateZ', 'f32'], ['gravity', 'f32'],
-  ['settleW', 'f32'], ['sealT0', 'f32'], ['sealExp', 'f32'], ['recharge', 'f32'],
+  ['termElong', 'f32'], ['rateR', 'f32'], ['rateZ', 'f32'], ['bulk', 'u32'],
+  ['sedPpm', 'f32'], ['sealT0', 'f32'], ['sealExp', 'f32'], ['recharge', 'f32'],
   ['alpha', 'f32'], ['calciteAniso', 'f32'], ['chem', 'u32'], ['hCm', 'f32'],
   ['iters', 'u32'], ['bubbleFrac', 'f32'], ['sealThr', 'f32'], ['endMode', 'u32'],
   ['numWG', 'u32'], ['druse', 'f32'], ['blend', 'f32'],
-  ['levelBands', 'u32'], ['settle', 'f32'], ['settleWall', 'f32'], ['evBits', 'u32'],
+  ['levelBands', 'u32'], ['sedVol', 'f32'], ['evBits', 'u32'],
   ['evCuts', 'u32'],
 ];
 /** Byte offset of the mineral block: the fields rounded up to 16 bytes (an array in a uniform struct starts on a 16 byte boundary). */
@@ -75,6 +76,8 @@ const KERNELS: Record<string, KernelDef> = {
   nucCount: { src: nucleateWgsl, entry: 'count', shape: true },
   nucScan: { src: nucleateWgsl, entry: 'scan', shape: true },
   nucWrite: { src: nucleateWgsl, entry: 'write', shape: true },
+  sedCount: { src: growthWgsl, entry: 'sedCount', shape: true },
+  sedPrep: { src: growthWgsl, entry: 'sedPrep', shape: true },
   growth: { src: growthWgsl, entry: 'main', shape: true },
   apply: { src: applyWgsl, entry: 'main' },
   crystal: { src: crystalWgsl, entry: 'main', shape: true },
@@ -85,8 +88,18 @@ const KERNELS: Record<string, KernelDef> = {
   rupture: { src: ruptureWgsl, entry: 'main' },
 };
 
-/** Optional tables of a run: a test passes its own mineral (with a shape) to show that a mineral needs no kernel code. */
-export interface SimTables { minerals?: readonly MineralDef[]; shapes?: readonly ShapeDef[] }
+/**
+ * Optional tables of a run: a test passes its own mineral (with a shape) to show that a mineral needs no kernel code, or its own bulk
+ * reservoir (issue 79) to drive the sediment path with a known budget.
+ */
+export interface SimTables { minerals?: readonly MineralDef[]; shapes?: readonly ShapeDef[]; bulk?: BulkTimeline }
+
+/** Sediment ledger of the GPU (issue 79), in cells: laid down so far, waiting in the pool, and every budget handed in so far. */
+export interface SedimentLedger { depositedCells: number; poolCells: number; budgetCells: number }
+
+/** Words of the sediment ledger after the crystal words of `accum` (growth.wgsl SED_*) and its fixed-point scale. */
+const SED_WORDS = 8;
+const SED_FIX = 1024;
 
 export interface SimMetrics {
   /** Simulated years so far. */
@@ -201,6 +214,8 @@ export class Simulation {
   readonly shapes: readonly ShapeDef[];
   /** Cavity events of the run (issue 55): which cells open at which step. */
   readonly events: EventPlan;
+  /** Bulk colloid reservoir of the run (issue 79), only for a preset with a fluid block; null keeps the inflow as the supply. */
+  readonly bulk: BulkTimeline | null;
 
   private buf!: Record<string, GPUBuffer>;
   private timeline!: GPUTexture;
@@ -227,6 +242,7 @@ export class Simulation {
     this.totalSteps = Math.ceil(this.totalYears / this.yearsPerStep);
     this.events = planEvents(preset, this.cavity, seed, this.yearsPerStep);
     if (this.events.problems.length) throw new Error(`invalid preset ${preset.id}:\n${this.events.problems.join('\n')}`);
+    this.bulk = tables.bulk ?? (usesBulkFluid(preset) ? compileBulkTimeline(preset, params) : null);
   }
 
   static async create(device: GPUDevice, preset: Preset, seed = 1, overrides: ParamOverrides = {}, tables: SimTables = {}): Promise<Simulation> {
@@ -266,7 +282,7 @@ export class Simulation {
     this.buf = {
       cell: mk('cell', cellBytes), delta: mk('delta', cellBytes), born: mk('born', cellBytes), fill: mk('fill', cellBytes),
       thick: mk('thick', cellBytes), concA: mk('concA', cellBytes), concB: mk('concB', cellBytes), supply: mk('supply', cellBytes),
-      crystals: mk('crystals', MAX_CRYSTALS * CRYSTAL_BYTES), accum: mk('accum', MAX_CRYSTALS * 16), ccount: mk('ccount', 16),
+      crystals: mk('crystals', MAX_CRYSTALS * CRYSTAL_BYTES), accum: mk('accum', MAX_CRYSTALS * 16 + SED_WORDS * 4), ccount: mk('ccount', 16),
       wgSums: mk('wgSums', Math.ceil(total / (256 * 16)) * 4 + 16), stats: mk('stats', STAT.WORDS * 4), extra: mk('extra', MAX_CRYSTALS * 16),
       // per-cell event mask; a preset without events gets a stub (only the rupture kernel binds it, and it never runs then)
       evt: mk('evt', this.events.mask.length ? cellBytes : 16),
@@ -277,7 +293,7 @@ export class Simulation {
     });
 
     // initial state
-    const cin0 = compositionAt(this.preset, params, 0).silicaPpm;
+    const cin0 = this.bulk ? this.bulk.at(0).M : compositionAt(this.preset, params, 0).silicaPpm;
     const conc = new Float32Array(total);
     const cell0 = this.events.cell;
     for (let i = 0; i < total; i++) if ((cell0[i] & 0xff) === Material.Fluid) conc[i] = cin0;
@@ -348,11 +364,15 @@ export class Simulation {
     const endT = compositionAt(this.preset, p, this.totalYears).tempC;
     // the silica layer slot (chalcedony, celadonite, opal-CT share one), MINERAL_SLOTS when the stage deposits none
     const layer = slots.findIndex((s) => this.minerals[s.mineral].growth === 'layer' && this.minerals[s.mineral].solute === 'silica-amorphous');
+    // bulk reservoir (issue 79): the dissolved supply is the reservoir's monomer averaged over the step, and the silica it settles in the
+    // step is the sediment budget; without a reservoir the supply is the inflow and nothing settles
+    const res = this.bulk?.between(t, t + dt);
     const v: Record<string, number> = {
       n: this.grid.n, step, seed: this.seed, stage: comp.stage,
-      time: t, dt, tempC: comp.tempC, cin: comp.silicaPpm,
+      time: t, dt, tempC: comp.tempC, cin: res ? res.meanM : comp.silicaPpm,
       depletion: p.depletionPpm, samThr: p.samThreshold, mnLayer: layer < 0 ? MINERAL_SLOTS : layer, rateR: p.rateR, rateZ: p.rateZ,
-      aniso: p.caxisAnisotropy, termElong: p.terminationElongation, gravity: p.gravityLayering, settleW: comp.fluid.settleWeight, levelBands: this.preset.stages[comp.stage]?.levelBands ? 1 : 0, settle: p.settleStrength, settleWall: p.settleWallDamp,
+      aniso: p.caxisAnisotropy, termElong: p.terminationElongation, levelBands: this.preset.stages[comp.stage]?.levelBands ? 1 : 0,
+      bulk: res ? 1 : 0, sedPpm: res ? res.sediment : 0, sedVol: sedimentVolumeFraction(1, p.sedimentPorosity),
       sealT0: p.sealThicknessCm, sealExp: p.sealExponent, recharge: 1 - Math.exp((-p.rechargePerKyr * dt) / 1000), alpha: p.diffusionAlpha,
       calciteAniso: p.calciteAnisotropy, chem, hCm: this.cellCm,
       iters: p.diffusionIters, bubbleFrac: enhydroBubbleFraction(endT), sealThr: p.sealThreshold,
@@ -406,7 +426,7 @@ export class Simulation {
     const enc = device.createCommandEncoder();
     for (let s = 0; s < batch; s++) {
       device.queue.writeBuffer(this.uniform, s * UNIFORM_SLOT, this.packUniform(this.stepIndex + s));
-      enc.clearBuffer(this.buf.accum);
+      enc.clearBuffer(this.buf.accum, 0, MAX_CRYSTALS * 16); // the sediment ledger after the crystal words is carried between steps
       const pass = enc.beginComputePass();
       if (this.eventBits(this.stepIndex + s, false)) this.dispatch(pass, 'rupture', s, linear);
       this.dispatch(pass, 'supply', s, ...g3);
@@ -417,6 +437,10 @@ export class Simulation {
       this.dispatch(pass, 'nucCount', s, numWG);
       this.dispatch(pass, 'nucScan', s, 1);
       this.dispatch(pass, 'nucWrite', s, numWG);
+      if (this.bulk) {
+        this.dispatch(pass, 'sedCount', s, ...g3);
+        this.dispatch(pass, 'sedPrep', s, 1);
+      }
       this.dispatch(pass, 'growth', s, ...g3);
       this.dispatch(pass, 'apply', s, linear);
       this.dispatch(pass, 'crystal', s, MAX_CRYSTALS / 64);
@@ -459,6 +483,12 @@ export class Simulation {
     device.queue.submit([enc.finish()]);
     this.finalized = true;
     this.versionCounter++;
+  }
+
+  /** Read back the sediment ledger (issue 79): what the GPU laid down, what waits in the pool, and every budget handed in. */
+  async sedimentLedger(): Promise<SedimentLedger> {
+    const w = new Uint32Array(await readBuffer(this.device, this.buf.accum, SED_WORDS * 4, MAX_CRYSTALS * 16));
+    return { depositedCells: w[4] / SED_FIX, poolCells: w[2] / SED_FIX, budgetCells: (w[5] * 2 ** 32 + w[6]) / SED_FIX };
   }
 
   /** Read back statistics. Costs a few ms plus the transfer of about 5 MB. */

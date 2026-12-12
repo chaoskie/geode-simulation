@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BULK, bulkForcing, compileBulkTimeline, sedimentVolumeFraction, solveBulk, usesBulkFluid, type BulkForcing, type BulkState } from '../src/sim/bulkFluid';
+import { bulkForcing, compileBulkTimeline, sedimentVolumeFraction, solveBulk, usesBulkFluid, type BulkForcing, type BulkState } from '../src/sim/bulkFluid';
 import { amorphousSilicaSolubilityPpm } from '../src/sim/chemistry';
-import { resolveParams } from '../src/sim/params';
+import { defaultParams, resolveParams } from '../src/sim/params';
 import { PRESETS, getPreset, presetDurationYears } from '../src/sim/presets';
 import { stageStarts } from '../src/sim/timeline';
 
@@ -159,7 +159,7 @@ describe('bulk colloid reservoir (issue 79): closed forms', () => {
   });
 
   it('a settling event shorter than one step still deposits its full mass in that step', () => {
-    const q = 0.01, lambda = 1 / DEFAULT_BULK.settleYears;
+    const q = 0.01, lambda = 1 / defaultParams().colloidSettleYears;
     const tl = solveBulk([piece({ t0: 0, t1: 1000, q, lambda, cin: CEQ })], 3 * CEQ);
     const k = q + lambda;
     const full = (2 * CEQ * lambda) / k;
@@ -215,7 +215,7 @@ describe('bulk colloid reservoir: presets', () => {
 
   it('thunderegg at the extremes of the sliders (gel 0.5 g/L, fast exchange) compiles and conserves silica', () => {
     const pr = getPreset('thunderegg');
-    const tl = compileBulkTimeline(pr, resolveParams(pr.params, { colloidGelGL: 0.5 }), { exchangePerKyr: 1e5, settleYears: 0.1 });
+    const tl = compileBulkTimeline(pr, resolveParams(pr.params, { colloidGelGL: 0.5, bulkExchangePerKyr: 5000, colloidSettleYears: 0.1 }));
     const T = presetDurationYears(pr);
     const m0 = tl.at(0).M + tl.at(0).C;
     for (const t of [0, T / 3, T]) {
