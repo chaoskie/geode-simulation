@@ -3,7 +3,7 @@ import { FLUID_INPUTS } from '../src/sim/fluid';
 import { defaultParams } from '../src/sim/params';
 import { HIDDEN_PRESETS, PRESETS, presetDurationYears, validatePreset } from '../src/sim/presets';
 import {
-  FREE_GEODE_FIELDS, FREE_ID, FREE_MINERALS, FREE_SRC, FREE_STAGE_FIELDS, MAX_FREE_STAGES, defaultFreeSpec, defaultFreeStage, freePreset, snapFreeSpec,
+  FREE_GEODE_FIELDS, FREE_ID, MIN_PULSE_STEPS, maxPulses, FREE_MINERALS, FREE_SRC, FREE_STAGE_FIELDS, MAX_FREE_STAGES, defaultFreeSpec, defaultFreeStage, freePreset, snapFreeSpec,
   type FreeSpec,
 } from '../src/sim/presets/free';
 import { compositionAt, stageStarts } from '../src/sim/timeline';
@@ -60,7 +60,8 @@ describe('free grow preset (issue 71)', () => {
     expect(s.cavityRadiusCm).toBe(7);
     expect(s.wallCm).toBe(0.3);
     expect(s.stages.length).toBe(MAX_FREE_STAGES);
-    expect(s.stages[0]).toMatchObject({ tempFromC: 230, silicaToPpm: 10, pulses: 8, durationKyr: 10 });
+    // 10 kyr in a 10 Myr run: a pulse must span 4 timeline columns (about 9.8 kyr), so one pulse fits
+    expect(s.stages[0]).toMatchObject({ tempFromC: 230, silicaToPpm: 10, pulses: 1, durationKyr: 10 });
     expect(s.stages[0].fluid.pH).toBe(10);
     expect(validatePreset(freePreset(wild))).toEqual([]);
     expect(snapFreeSpec({ ...defaultFreeSpec(), stages: [] }).stages.length).toBe(1);
@@ -85,6 +86,25 @@ describe('free grow preset (issue 71)', () => {
     expect(r.stages[1].calcite.pts[0][1]).toBe(0);
     expect(r.stages[1].pulse).toBeDefined();
     expect(freePreset(defaultFreeSpec()).stages.every((st) => !st.pulse)).toBe(true);
+  });
+
+  it('caps the pulses so a period spans several steps and timeline columns (no aliasing)', () => {
+    // short run: the 1000 yr step is the limit, 4 steps per pulse
+    expect(maxPulses(100, 300)).toBe(25);
+    expect(maxPulses(10, 20)).toBe(2);
+    // long run: the 4096-column timeline is the limit
+    expect(maxPulses(2000, 12_000)).toBe(Math.floor(2_000_000 / (4 * (12_000_000 / 4096))));
+    const spec = defaultFreeSpec();
+    spec.stages[0] = { ...spec.stages[0], durationKyr: 20, pulses: 60 };
+    const p = freePreset(spec);
+    expect(p.stages[0].pulse!.periodYears).toBeGreaterThanOrEqual(MIN_PULSE_STEPS * 1000);
+    // validity at every duration with the most pulses
+    for (const d of [10, 50, 300, 2000]) {
+      const q = freePreset({ ...spec, stages: [{ ...spec.stages[0], durationKyr: d, pulses: 60 }] });
+      const st = q.stages[0];
+      if (st.pulse) expect(st.pulse.periodYears, String(d)).toBeGreaterThanOrEqual(4000);
+      expect(validatePreset(q)).toEqual([]);
+    }
   });
 
   it('a lens is flatter than a round cavity', () => {

@@ -7,6 +7,7 @@
 // claims the result exists in nature: a free geode is labelled as having no known natural analogue.
 
 import { FLUID_INPUTS, type FluidChemistry, type FluidKey } from '../fluid';
+import { TIMELINE_SAMPLES } from '../layout';
 import { flat, ramp, stage, type PhaseName, type Preset, type Stage } from './types';
 
 export const FREE_ID = 'free';
@@ -66,12 +67,12 @@ export interface FreeFieldDef<K extends string> {
 }
 
 export const FREE_STAGE_FIELDS: readonly FreeFieldDef<FreeStageKey>[] = [
-  { key: 'durationKyr', label: 'Duration', unit: 'kyr', min: 10, max: 2000, step: 10, source: 'durations are relative (presets.md); 2 Myr keeps a run under 2000 steps at the default 1000 yr per step' },
+  { key: 'durationKyr', label: 'Duration', unit: 'kyr', min: 10, max: 2000, step: 10, source: 'durations are relative (presets.md); at the default 1000 yr per step a 2 Myr stage is 2000 steps, so six of them take a few minutes of GPU time' },
   { key: 'tempFromC', label: 'Temperature at the start', unit: '°C', min: 5, max: 230, step: 1, source: 'Gotze2020 (agate and geode fluids up to about 230 °C, the bound validatePreset checks)' },
   { key: 'tempToC', label: 'Temperature at the end', unit: '°C', min: 5, max: 230, step: 1, source: 'as the start temperature' },
   { key: 'silicaFromPpm', label: 'Silica at the start', unit: 'ppm', min: 10, max: 1000, step: 5, source: 'validatePreset bound (0 to 1000 ppm); Gunnarsson2000 and Rimstidt1997 for the solubilities the stage is compared with' },
   { key: 'silicaToPpm', label: 'Silica at the end', unit: 'ppm', min: 10, max: 1000, step: 5, source: 'as the start silica' },
-  { key: 'pulses', label: 'Fluid pulses', unit: 'pulses', min: 0, max: 60, step: 1, source: 'sim choice: the presets lay 4 to 60 pulse bands per stage' },
+  { key: 'pulses', label: 'Fluid pulses', unit: 'pulses', min: 0, max: 60, step: 1, source: 'sim choice: the presets lay 4 to 60 pulse bands per stage; capped so a pulse lasts at least MIN_PULSE_STEPS steps and timeline samples (maxPulses)' },
   { key: 'fePpm', label: 'Iron (colour)', unit: 'ppm', min: 0, max: 100, step: 1, source: 'the presets use 0 to 90 ppm (RPC2013, Hendry2006)' },
   { key: 'pigment', label: 'Fe-oxide pigment', unit: '0..1', min: 0, max: 1, step: 0.05, source: 'validatePreset bound' },
   { key: 'calciteDrive', label: 'Calcite drive (calcite stages)', unit: 'S - 1', min: 0.05, max: 1.5, step: 0.05, source: 'the presets use 0.5 to 0.7 (Hendry2006, DumanskaSlowik2013, sim choice drives)' },
@@ -110,7 +111,20 @@ function snapField<K extends string>(d: FreeFieldDef<K>, v: number): number {
   return d.step >= 1 ? Math.round(c) : c;
 }
 
-/** A copy with every value moved inside its range and the stage count inside 1..MAX_FREE_STAGES. */
+/** Steps of the default 1000 yr, and columns of the 4096-sample timeline texture, one pulse period spans at least. */
+export const MIN_PULSE_STEPS = 4;
+const DEFAULT_YEARS_PER_STEP = 1000;
+
+/**
+ * Most pulses a stage of `durationKyr` can hold in a run of `totalKyr`. A shorter period aliases: the simulation reads the supply once
+ * per step and the renderer once per timeline column, so pulses faster than a few of either would land as noise, not bands.
+ */
+export function maxPulses(durationKyr: number, totalKyr: number): number {
+  const minPeriodYears = MIN_PULSE_STEPS * Math.max(DEFAULT_YEARS_PER_STEP, (totalKyr * 1000) / TIMELINE_SAMPLES);
+  return Math.floor((durationKyr * 1000) / minPeriodYears);
+}
+
+/** A copy with every value moved inside its range, the pulses inside maxPulses, and the stage count inside 1..MAX_FREE_STAGES. */
 export function snapFreeSpec(spec: FreeSpec): FreeSpec {
   const geo = Object.fromEntries(FREE_GEODE_FIELDS.map((d) => [d.key, snapField(d, spec[d.key])])) as Record<FreeGeodeKey, number>;
   const stages = (spec.stages.length ? spec.stages : [defaultFreeStage()]).slice(0, MAX_FREE_STAGES).map((s) => {
@@ -120,6 +134,8 @@ export function snapFreeSpec(spec: FreeSpec): FreeSpec {
     for (const d of FLUID_INPUTS) out.fluid[d.key] = clamp(s.fluid?.[d.key] ?? d.default, d.min, d.max);
     return out;
   });
+  const totalKyr = stages.reduce((a, s) => a + s.durationKyr, 0);
+  for (const s of stages) s.pulses = Math.min(s.pulses, maxPulses(s.durationKyr, totalKyr));
   return { shape: spec.shape === 'lens' ? 'lens' : 'round', ...geo, stages };
 }
 

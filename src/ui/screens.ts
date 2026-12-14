@@ -13,8 +13,6 @@ export interface StartScreen {
   el: HTMLElement;
   setSelected(id: string | null): void;
   setSeed(seed: number): void;
-  /** Shows a free grow spec in the editor (after a reset; the editor's own edits are already shown). */
-  setFree(spec: FreeSpec): void;
 }
 
 export interface StartHandlers {
@@ -70,7 +68,6 @@ export function buildStart(presets: Preset[], seed: number, free: FreeSpec, on: 
     el,
     setSelected(id) { for (const [k, r] of radios) r.checked = k === id; start.disabled = !id; editor.el.hidden = id !== FREE_ID; },
     setSeed(n) { seedInput.value = String(n); },
-    setFree(spec) { editor.set(spec); },
   };
 }
 

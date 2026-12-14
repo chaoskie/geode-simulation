@@ -15,7 +15,7 @@ import { clear } from './dom';
 import type { Engine } from './engine';
 import { buildHud } from './hud';
 import { canCut, canResume, initialModel, reduce, showsHud, showsXray, type Event, type Model } from './model';
-import { haltAt, nextStop, stepsBeforeStop } from './stops';
+import { haltAt, nextStop, stepsBeforeStop, stopAfterFor } from './stops';
 import {
   clamp, defaultPlaneNormal, easeInOutCubic, exteriorGoal, halvesGoal, lerpCamera, planeFrom, planeReach, projectOutline, rotateNormal,
   NO_INSETS, tiltByDrag, xrayPlane, xrayPlaneTilted, type CameraGoal, type Insets,
@@ -80,7 +80,12 @@ export function startUi(engine: Engine, opts: UiOptions) {
     onStart: () => { if (model.presetId) begin(); },
     onSeed: (n) => { dispatch({ type: 'seed', seed: n }); },
     onShuffle: () => { dispatch({ type: 'seed', seed: 1 + Math.floor(Math.random() * 9999) }); },
-    onFree: (spec) => { free = spec; if (model.presetId === FREE_ID) { base = freePreset(free); running = base; } },
+    onFree: (spec) => {
+      free = spec;
+      if (model.presetId !== FREE_ID) return;
+      base = freePreset(free); running = base;
+      keepStopValid(); // a stop after a stage that was just removed would point past the timeline
+    },
   });
   const loading = buildLoading();
   const fatal = buildFatal();
@@ -199,9 +204,16 @@ export function startUi(engine: Engine, opts: UiOptions) {
     tweaks = noTweaks(); applied = noTweaks();
     yps = paramDef('yearsPerSecond').default;
     dispatch({ type: 'select', presetId: id });
+    keepStopValid();
     engine.showBackdrop(backdropFor(id));
     viewSig = '';
     render();
+  }
+
+  /** Drops a stop choice that names a stage the current preset does not have (fewer stages, or free grow stages removed). */
+  function keepStopValid() {
+    const stopAfter = stopAfterFor(model.stopAfter, base.stages.length);
+    if (stopAfter !== model.stopAfter) dispatch({ type: 'setStopAfter', stopAfter });
   }
 
   // ----- growing -----

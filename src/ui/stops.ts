@@ -24,3 +24,11 @@ export function haltAt(endSteps: readonly number[], step: number, time: number, 
   const ended = endSteps.lastIndexOf(step);
   return ended >= 0 ? { stage: ended, stageEnd: true, time } : { stage: stageAtTime, stageEnd: false, time };
 }
+
+/**
+ * The stop choice for a timeline of `stageCount` stages: a stop after a stage that no longer exists (free grow stages removed, issue 71),
+ * or after the last one (that is the end of the timeline), falls back to running to the end.
+ */
+export function stopAfterFor(stopAfter: StopAfter, stageCount: number): StopAfter {
+  return typeof stopAfter === 'number' && stopAfter >= stageCount - 1 ? null : stopAfter;
+}

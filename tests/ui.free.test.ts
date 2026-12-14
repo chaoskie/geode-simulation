@@ -4,6 +4,7 @@ import { validatePreset } from '../src/sim/presets';
 import {
   addStage, canAddStage, canRemoveStage, moveStage, removeStage, setGeode, setShape, setStageField, setStageFluid, setStageMineral,
 } from '../src/ui/free';
+import { stopAfterFor } from '../src/ui/stops';
 import { buildPreset, noTweaks, pulseCount } from '../src/ui/tweaks';
 
 describe('free grow editing (issue 71)', () => {
@@ -61,5 +62,17 @@ describe('free grow editing (issue 71)', () => {
     expect(pulseCount(edited)).toBe(24);
     expect(edited.cavity.cavity.radiiCm[0]).toBeCloseTo(p.cavity.cavity.radiiCm[0] * 0.8);
     expect(validatePreset(edited)).toEqual([]);
+  });
+
+  it('drops a stop choice that names a removed stage', () => {
+    let s = addStage(addStage(defaultFreeSpec())); // four stages: stops after 0, 1 or 2 are offered
+    expect(stopAfterFor(2, freePreset(s).stages.length)).toBe(2);
+    s = removeStage(removeStage(s, 3), 2); // two stages left: only "after stage 0" is a stop
+    const n = freePreset(s).stages.length;
+    expect(stopAfterFor(2, n)).toBeNull();
+    expect(stopAfterFor(1, n)).toBeNull(); // after the last stage is the end of the timeline
+    expect(stopAfterFor(0, n)).toBe(0);
+    expect(stopAfterFor('each', n)).toBe('each');
+    expect(stopAfterFor(null, n)).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 // The free grow editor on the start screen (issue 71): the geode's cavity and an ordered list of stages, each with its open dials and a
-// fluid block. It owns no state: every edit goes out through onChange as a new spec (from free.ts), and `set` shows a spec. Structural
-// edits (add, remove, move, mineral) rebuild the stage list; a value edit only rewrites that input, so typing and Tab keep their place.
+// fluid block. It keeps the spec it shows: every edit makes a new spec (with free.ts) and also goes out through onChange, where the
+// controller keeps it. Structural edits (add, remove, move, mineral) rebuild the stage list; a value edit only rewrites the inputs, so
+// typing and Tab keep their place.
 
 import { FLUID_INPUTS, type FluidKey } from '../sim/fluid';
 import {
@@ -12,7 +13,6 @@ import { addStage, canAddStage, canRemoveStage, moveStage, removeStage, setGeode
 
 export interface FreeEditor {
   el: HTMLElement;
-  set(spec: FreeSpec): void;
 }
 
 const trimNum = (v: number) => String(Number(v.toFixed(3)));
@@ -99,8 +99,5 @@ export function buildFreeEditor(initial: FreeSpec, onChange: (spec: FreeSpec) =>
   );
   drawStages();
 
-  return {
-    el,
-    set(next) { spec = next; shapeSel.value = next.shape; drawStages(); },
-  };
+  return { el };
 }
