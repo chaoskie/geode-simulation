@@ -10,7 +10,8 @@ import { FREE_ID, defaultFreeSpec, freePreset, type FreeSpec } from '../sim/pres
 import type { Preset } from '../sim/presets/types';
 import type { SimMetrics, Simulation } from '../sim/simulation';
 import { stageEndSteps, stageIndexAt } from '../sim/timeline';
-import { describeGeode } from './describe';
+import { describeGeode, type Zone } from './describe';
+import { zoneHighlight } from './highlight';
 import { clear } from './dom';
 import type { Engine } from './engine';
 import { buildHud } from './hud';
@@ -73,6 +74,8 @@ export function startUi(engine: Engine, opts: UiOptions) {
   let flying: Promise<void> = Promise.resolve();
   /** The step at which each stage of the running simulation ends (stops and halts land exactly on these). */
   let endSteps: number[] = [];
+  /** Zone of the info card that is hovered or picked (issue 73); shown on the geode only while the card is. */
+  let highlightZone: Zone['id'] | null = null;
 
   // ----- views -----
   const start = buildStart(presets, model.seed, free, {
@@ -106,6 +109,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
     onClose: () => { void close(); },
     onNewGeode: () => newGeode(),
     onToggleInfo: () => dispatch({ type: 'toggleInfo' }),
+    onHighlightZone: (id) => { highlightZone = id; render(); },
   });
   const workshop = buildWorkshop({
     onParam: (key, v) => { if (key === 'yearsPerSecond') yps = v; setTweaks(setParam(base, tweaks, key, v)); },
@@ -193,6 +197,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
     const dragMode = dragModeNow();
     hud.dragSurface.classList.toggle('active', canCut(m) && (dragMode === 'plane' || dragMode === 'tilt'));
     renderer.setHeat(valueOf(base, tweaks, 'heatTreatmentC')); // display only: recolours at once, never regrows
+    renderer.setHighlight(m.phase === 'opened' && m.showInfo && highlightZone ? zoneHighlight(highlightZone, { preset: running, halt: m.halt }) : null); // display only
     renderer.requestFrame();
   }
 
@@ -387,7 +392,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
       renderer.setCamera(lerpCamera(from, goal, e));
     });
     const m = await (metrics ?? sim.metrics());
-    hud.setInfo(describeGeode(m, running, kind, resolvedParams(running, tweaksOfRun()).feScale, model.halt));
+    hud.setInfo(describeGeode(m, running, kind, resolvedParams(running, tweaksOfRun()).feScale, model.halt), (id) => zoneHighlight(id, { preset: running, halt: model.halt }) !== null);
     dispatch({ type: 'opened' });
     if (isPhone() && model.showInfo) dispatch({ type: 'toggleInfo' });
   }

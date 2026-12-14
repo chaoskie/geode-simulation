@@ -3,7 +3,7 @@
 // (gitignored). Starts vite in this process on port 5230 and stops it afterwards.
 //
 //   node scripts/ui-check.mjs [--sizes 1440x900,390x844] [--preset parana-amethyst] [--only start,free,growing,workshop,plane,opened]
-//                             [--grow-seconds 6] [--flow pause,regrow,depth,close,plane,tilt,crack,newgeode] [--port 5230]
+//                             [--grow-seconds 6] [--flow pause,regrow,depth,close,plane,tilt,crack,newgeode,highlight] [--port 5230]
 //   --preset free picks the free grow card, edits its stage list (a third stage of calcite, pulses and a fluid pH) and grows that.
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
@@ -123,6 +123,20 @@ try {
       await until('opened', 60_000);
       await shot('paused-opened');
       console.log(`[${tag}] paused info:\n` + (await page.locator('.zones').first().evaluate((el) => [...el.querySelectorAll('li')].map((li) => `  ${li.querySelector('h3').textContent}: ${li.querySelector('p').textContent}`).join('\n'))));
+      if (flow.includes('highlight')) {
+        // issue 73 with 72: the time zone of a geode cut while growing shows the stage that was just grown
+        if (await page.locator('.info').evaluate((e) => e.hidden)) await page.getByRole('button', { name: 'What you see', exact: true }).first().click();
+        const time = page.locator('.zone[data-zone="time"].pickable');
+        if (!(await time.count())) { console.log(`[${tag}] highlight: the time zone of a halted geode is not pickable`); failed = true; }
+        else {
+          await time.scrollIntoViewIfNeeded();
+          if (phone) await time.locator('.zone-pick').tap(); else await time.hover();
+          await wait(900);
+          await page.screenshot({ path: join(outDir, `hl-time-paused-${tag}.png`) });
+          console.log('wrote', `hl-time-paused-${tag}.png`);
+          if (phone) await time.locator('.zone-pick').tap(); else await page.mouse.move(5, 5);
+        }
+      }
       await page.getByRole('button', { name: 'Close it again' }).click();
       await until('grown', 20_000);
       await page.locator('#stop-after').selectOption('end');
@@ -198,6 +212,38 @@ try {
     await shot('opened');
     // the "What you see" text, so a preset's wording can be checked against what it grew
     console.log(`[${tag}] info (${preset}):\n` + (await page.locator('.zones').first().evaluate((el) => [...el.querySelectorAll('li')].map((li) => `  ${li.querySelector('h3').textContent}: ${li.querySelector('p').textContent}`).join('\n'))));
+    if (flow.includes('highlight')) {
+      // issue 73: each pickable zone of "What you see" highlights its part of the geode; a mouse hovers it, a phone taps it
+      const zones = await page.locator('.zone.pickable').evaluateAll((els) => els.map((e) => e.dataset.zone));
+      // a phone opens the geode with the card folded away: open it first
+      if (await page.locator('.info').evaluate((e) => e.hidden)) await page.getByRole('button', { name: 'What you see', exact: true }).first().click();
+      const lit = () => page.locator('.zone.lit').evaluateAll((els) => els.map((e) => e.dataset.zone));
+      const hlShot = async (name) => { await wait(900); await page.screenshot({ path: join(outDir, `${name}-${tag}.png`) }); console.log('wrote', `${name}-${tag}.png`); };
+      for (const id of zones) {
+        const li = page.locator(`.zone[data-zone="${id}"]`);
+        await li.scrollIntoViewIfNeeded();
+        if (phone) await li.locator('.zone-pick').tap(); else await li.hover();
+        const now = await lit();
+        if (now.length !== 1 || now[0] !== id) { console.log(`[${tag}] highlight: ${id} not lit (${now})`); failed = true; }
+        await hlShot(`hl-${id}`);
+        if (phone) {
+          await li.locator('.zone-pick').tap(); // a second tap lets go
+          if ((await lit()).length) { console.log(`[${tag}] highlight: ${id} stays lit after a second tap`); failed = true; }
+        }
+      }
+      if (!phone) {
+        // a click pins the zone, leaving keeps it; a second click lets go
+        const first = page.locator(`.zone[data-zone="${zones[0]}"]`);
+        await first.locator('.zone-pick').click();
+        await page.mouse.move(5, 5);
+        if ((await lit()).join() !== zones[0]) { console.log(`[${tag}] highlight: a click does not pin ${zones[0]}`); failed = true; }
+        await first.locator('.zone-pick').click();
+        await page.mouse.move(5, 5);
+        if ((await lit()).length) { console.log(`[${tag}] highlight: a second click does not let go`); failed = true; }
+      }
+      await hlShot('hl-none');
+      console.log(`[${tag}] highlight zones: ${zones.join(', ')}`);
+    }
     if (flow.includes('close')) {
       await page.getByRole('button', { name: 'Close it again' }).click();
       await until('grown', 20_000);
