@@ -6,6 +6,7 @@ import type { CutKind } from './model';
 import type { CutPlane, Mat3, V3 } from '../render/cut';
 import { IDENTITY } from '../render/water';
 import { paramDef } from '../sim/params';
+import { FREE_ID, defaultFreeSpec, freePreset, type FreeSpec } from '../sim/presets/free';
 import type { Preset } from '../sim/presets/types';
 import type { SimMetrics, Simulation } from '../sim/simulation';
 import { stageEndSteps, stageIndexAt } from '../sim/timeline';
@@ -14,7 +15,7 @@ import { clear } from './dom';
 import type { Engine } from './engine';
 import { buildHud } from './hud';
 import { canCut, canResume, initialModel, reduce, showsHud, showsXray, type Event, type Model } from './model';
-import { haltAt, nextStop, stepsBeforeStop } from './stops';
+import { haltAt, nextStop, stepsBeforeStop, stopAfterFor } from './stops';
 import {
   clamp, defaultPlaneNormal, easeInOutCubic, exteriorGoal, halvesGoal, lerpCamera, planeFrom, planeReach, projectOutline, rotateNormal,
   NO_INSETS, tiltByDrag, xrayPlane, xrayPlaneTilted, type CameraGoal, type Insets,
@@ -41,7 +42,11 @@ export function startUi(engine: Engine, opts: UiOptions) {
 
   const presets = engine.presets();
   let model: Model = { ...initialModel(), seed: opts.seed };
-  let base: Preset = presets.find((p) => p.id === opts.start) ?? presets[0];
+  /** Free grow (issue 71): the conditions the user set, kept across runs; `base` is freePreset(free) while the free card is picked. */
+  let free: FreeSpec = defaultFreeSpec();
+  /** A preset by id; FREE_ID builds the free geode from the current conditions. */
+  const presetById = (id: string | null): Preset | undefined => (id === FREE_ID ? freePreset(free) : presets.find((p) => p.id === id));
+  let base: Preset = presetById(opts.start) ?? presets[0];
   /** The preset as the running simulation sees it (pulses and cavity applied). */
   let running: Preset = base;
   let tweaks: Tweaks = noTweaks();
@@ -70,11 +75,17 @@ export function startUi(engine: Engine, opts: UiOptions) {
   let endSteps: number[] = [];
 
   // ----- views -----
-  const start = buildStart(presets, model.seed, {
+  const start = buildStart(presets, model.seed, free, {
     onSelect: (id) => select(id),
     onStart: () => { if (model.presetId) begin(); },
     onSeed: (n) => { dispatch({ type: 'seed', seed: n }); },
     onShuffle: () => { dispatch({ type: 'seed', seed: 1 + Math.floor(Math.random() * 9999) }); },
+    onFree: (spec) => {
+      free = spec;
+      if (model.presetId !== FREE_ID) return;
+      base = freePreset(free); running = base;
+      keepStopValid(); // a stop after a stage that was just removed would point past the timeline
+    },
   });
   const loading = buildLoading();
   const fatal = buildFatal();
@@ -187,15 +198,22 @@ export function startUi(engine: Engine, opts: UiOptions) {
 
   // ----- choosing a locality -----
   function select(id: string) {
-    const p = presets.find((x) => x.id === id);
+    const p = presetById(id);
     if (!p) return;
     base = p; running = p;
     tweaks = noTweaks(); applied = noTweaks();
     yps = paramDef('yearsPerSecond').default;
     dispatch({ type: 'select', presetId: id });
+    keepStopValid();
     engine.showBackdrop(backdropFor(id));
     viewSig = '';
     render();
+  }
+
+  /** Drops a stop choice that names a stage the current preset does not have (fewer stages, or free grow stages removed). */
+  function keepStopValid() {
+    const stopAfter = stopAfterFor(model.stopAfter, base.stages.length);
+    if (stopAfter !== model.stopAfter) dispatch({ type: 'setStopAfter', stopAfter });
   }
 
   // ----- growing -----
@@ -514,7 +532,7 @@ export function startUi(engine: Engine, opts: UiOptions) {
   requestAnimationFrame(tick);
   setTimeout(() => {
     dispatch({ type: 'ready' });
-    const first = presets.find((p) => p.id === opts.start);
+    const first = presetById(opts.start);
     if (first) { select(first.id); void begin(); } else select(base.id);
   }, 0);
 }
