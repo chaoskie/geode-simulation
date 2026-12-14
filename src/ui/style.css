@@ -190,6 +190,10 @@
 .ui .cut-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .ui .cut-intro { color: var(--muted); }
 .ui .cut-intro strong { color: var(--text); }
+.ui .cut-links { display: flex; gap: 12px; align-items: center; }
+.ui .stop-row { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+.ui .stop-select { background: rgba(255, 255, 255, 0.05); color: var(--text); border: 1px solid var(--line-strong); border-radius: 8px; padding: 3px 8px; font: inherit; max-width: 100%; }
+.ui .stop-select option { background: var(--panel-solid); }
 .ui .cut-main { display: flex; gap: 12px 18px; align-items: center; flex-wrap: wrap; }
 .ui .cut-main .speed { flex: 1 1 200px; }
 .ui .cut-buttons { display: flex; gap: 10px; flex-wrap: wrap; }

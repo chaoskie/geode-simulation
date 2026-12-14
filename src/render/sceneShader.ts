@@ -52,7 +52,7 @@ struct Uniforms {
   heat1: vec4f, heat2: vec4f,   // citrine and prasiolite absorption per cm per unit of amethyst absorption (rgb)
   fib0: vec4f,    // fibrous calcite: pale (iron poor) colour (rgb), fibre contrast
   fib1: vec4f,    // fibrous calcite: brown (iron rich) colour (rgb), fibre frequency across the fibres per cm
-  hl: vec4f,      // highlight (issue 73): material mask (u32 bits), born lo, born hi (years), flags (1 on, 2 born range, 4 cavity)
+  hl: vec4u,      // highlight (issue 73): material mask, born lo and hi (years, f32 bits), flags (1 on, 2 born range, 4 cavity)
   // optics table, 3 vec4s per mineral (index = mineral of the table, MIN_<ID>): (ior, iorE, milk, model), (sigma rgb, bleachC), (f0 rgb, iron gain of a ferroan calcite)
   optics: array<vec4f, ${MAX_OPTICS_MINERALS * OPTICS_VEC4S}>,
 }
@@ -91,9 +91,9 @@ var<private> gHlCav: f32;       // 1 when it is a surface seen inside the cavity
 // Highlight membership of a shaded point: its material is in the mask (and its born time in the range, when one is set),
 // or it is a surface seen inside the cavity and the cavity flag is set. Display only: never feeds back into the colour.
 fn hlMark(mat: u32, born: f32, cavity: bool) {
-  let flags = u32(U.hl.w + 0.5);
-  let inMat = mat < MAT_N && ((bitcast<u32>(U.hl.x) >> mat) & 1u) != 0u;   // MAT_N <= 32 (MAX_MATERIALS)
-  let inBorn = (flags & 2u) == 0u || (born >= U.hl.y && born <= U.hl.z);
+  let flags = U.hl.w;
+  let inMat = mat < MAT_N && ((U.hl.x >> mat) & 1u) != 0u;   // MAT_N <= 32 (MAX_MATERIALS)
+  let inBorn = (flags & 2u) == 0u || (born >= bitcast<f32>(U.hl.y) && born <= bitcast<f32>(U.hl.z));
   gHl = select(0.0, 1.0, inMat && inBorn);
   gHlCav = select(0.0, 1.0, cavity && (flags & 4u) != 0u);
 }
@@ -770,7 +770,7 @@ fn shadeCutFace(p: vec3f, nOut: vec3f, rd: vec3f, nMed: f32, cutCrystal0: u32, h
   let inGap = isVoid(sm.mat);
   var cutCrystal = cutCrystal0;
   if (cutCrystal == 0u && inGap) { cutCrystal = sm.crystal; }
-  if (U.hl.w > 0.5) { hlMark(select(sm.mat, shapeMaterial(crKind(cutCrystal)), cutCrystal != 0u), sm.born, false); }
+  if (U.hl.w != 0u) { hlMark(select(sm.mat, shapeMaterial(crKind(cutCrystal)), cutCrystal != 0u), sm.born, false); }
   let lit = lightAt(p, n, true);
   let E = lit.E / PI;
   var col = vec3f(0.0);
@@ -892,7 +892,7 @@ fn calciteUnder(p0: vec3f, d0: vec3f) -> vec3f {
 
 fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
   let sm = gatherMatSmooth(p - n * 0.6, true);
-  if (U.hl.w > 0.5) { hlMark(sm.mat, sm.born, true); }
+  if (U.hl.w != 0u) { hlMark(sm.mat, sm.born, true); }
   let lit = lightAt(p, n, true);
   var alb = vec3f(0.8);
   var f0 = 0.04;
@@ -930,7 +930,7 @@ fn shadeCavityWall(p: vec3f, n: vec3f, rd: vec3f, nMed: f32) -> vec3f {
 }
 
 fn shadeExterior(p: vec3f, nG: vec3f, rd: vec3f) -> vec3f {
-  if (U.hl.w > 0.5) { hlMark(M_HOST, -1.0, false); }
+  if (U.hl.w != 0u) { hlMark(M_HOST, -1.0, false); }
   let n = bumpNormal(p, nG, 0.3 * U.misc2.y);
   let alb = exteriorAlbedo(p);
   let lit = lightAt(p, n, true);
@@ -1061,7 +1061,7 @@ fn shadeCrystal(h: Hit, rd: vec3f, nMed: f32) -> vec3f {
   gKeyCav = 1.0;
   let id = h.cid;
   let kind = crKind(id);
-  if (U.hl.w > 0.5) { hlMark(shapeMaterial(kind), gatherMat(h.p - h.n * 0.5).born, true); }
+  if (U.hl.w != 0u) { hlMark(shapeMaterial(kind), gatherMat(h.p - h.n * 0.5).born, true); }
   var nH = h.n;
   if (dot(nH, rd) > 0.0) { nH = -nH; }
   if (crModel(kind) == OPT_OPAQUE_METAL) { return shadeMetal(h, nH, rd, kind); }
@@ -1136,7 +1136,8 @@ struct FOut { @location(0) color: vec4f, @location(1) hl: vec4f }
   let keep = u32(U.hinge.w + 0.5);
   var best: Hit; best.kind = 0u; best.t = 1e30; best.p = vec3f(0.0); best.n = vec3f(0.0); best.cid = 0u;
   var bestRd = vec3f(0.0);
-  var bestRo = vec3f(0.0);    // origin of the primary ray that hit, in the frame of its half (the hollow highlight)
+  var primRo = vec3f(0.0);    // the primary ray that hit, in the frame of its half (the hollow highlight; bestRd becomes the
+  var primRd = vec3f(0.0);    // refracted ray when the hit is under water)
   var bestFrame = 0u;
   var hit = false;            // the primary ray hit something (alpha 1)
   var wcol = vec3f(0.0);      // water surface reflection, plus the dim reflection of a second water surface seen from below
@@ -1176,7 +1177,7 @@ struct FOut { @location(0) color: vec4f, @location(1) hl: vec4f }
     let h = traceHalf(ro, rd, med, 0.0);
     if (step < 2u) {
       // half A wins a tie
-      if (h.kind != 0u && (best.kind == 0u || h.t < best.t)) { best = h; bestRd = rd; bestRo = ro; bestFrame = frame; hit = true; }
+      if (h.kind != 0u && (best.kind == 0u || h.t < best.t)) { best = h; bestRd = rd; primRo = ro; primRd = rd; bestFrame = frame; hit = true; }
     } else {
       // faint blue-green tint along the path under water (about 0.5, 0.12, 0.04 per cm: pure water absorbs far less, this only
       // makes a clear pool readable next to the air above it); a second water surface adds a dim reflection and no tint
@@ -1195,9 +1196,9 @@ struct FOut { @location(0) color: vec4f, @location(1) hl: vec4f }
     // the hollow (highlight flag 4) is read on the section: a ray that went on into the cavity counts when the cells where it
     // crossed the cut plane are empty, so the small gaps between crystal windows do not light up
     if (gHlCav > 0.5 && cut) {
-      let dn = dot(U.cut.xyz, bestRd);
-      let tc = (U.cut.w - dot(U.cut.xyz, bestRo)) / select(dn, 1e-6, abs(dn) < 1e-6);
-      if (isVoid(gatherMat(bestRo + bestRd * max(tc, 0.0)).mat)) { gHl = 1.0; }
+      let dn = dot(U.cut.xyz, primRd);
+      let tc = (U.cut.w - dot(U.cut.xyz, primRo)) / select(dn, 1e-6, abs(dn) < 1e-6);
+      if (isVoid(gatherMat(primRo + primRd * max(tc, 0.0)).mat)) { gHl = 1.0; }
     }
   }
   if (alpha < 0.5) { col = background(rdW); }

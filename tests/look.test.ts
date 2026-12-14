@@ -52,7 +52,7 @@ describe('scene shader', () => {
     const start = src.indexOf('struct Uniforms {');
     const block = src.slice(start, src.indexOf('\n}', start));
     const arrays = [...block.matchAll(/array<vec4f, (\d+)>/g)].reduce((n, m) => n + Number(m[1]), 0);
-    const count = (block.replace(/array<vec4f, \d+>/g, '').match(/vec4f/g) ?? []).length + arrays;
+    const count = (block.replace(/array<vec4f, \d+>/g, '').match(/vec4[fu]\b/g) ?? []).length + arrays;
     expect(count).toBe(UNIFORM_VEC4S);
   });
 });

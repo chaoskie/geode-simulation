@@ -735,10 +735,11 @@ export class Renderer {
     const F = L.fibrous ?? DEFAULT_FIBROUS;
     v4(36, ...F.pale, F.fibreContrast);
     v4(37, ...F.brown, F.fibreFreq);
-    // highlight (issue 73): the material mask goes in as raw u32 bits (bitcast in the shader)
+    // highlight (issue 73): a vec4u (mask, born lo and hi as f32 bits, flags); the born range goes in through the f32 view
     const hl = highlightUniform(this.highlight);
-    v4(38, 0, hl.lo, hl.hi, hl.flags);
+    v4(38, 0, hl.lo, hl.hi, 0);
     this.uboU32[38 * 4] = hl.mask;
+    this.uboU32[38 * 4 + 3] = hl.flags;
     // optics table (minerals.ts): row per mineral; the look knobs of quartz and calcite override the defaults of those two rows
     this.minerals.forEach((m, i) => {
       const o = m.optics;
