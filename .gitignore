@@ -6,3 +6,7 @@ hillclimb/runs/
 .playwright-mcp/
 test-results/
 __pycache__/
+.claude/
+.mcp.json
+.tephra/
+CLAUDE.md

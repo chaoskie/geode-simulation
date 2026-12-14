@@ -7,12 +7,15 @@ import type { Preset } from '../sim/presets/types';
 import type { Description } from './describe';
 import { h, clear } from './dom';
 import { formatRate, formatValue, formatYears, formatYearsShort, plural, trim } from './format';
-import type { CutKind, DragMode, Model } from './model';
-import { canCut, canRegrow, showsXray } from './model';
+import type { CutKind, DragMode, Model, StopAfter } from './model';
+import { canCut, canRegrow, canResume, showsXray } from './model';
 import { DIALS, dialBaseline, dialRange, dialUse, dialValue, fromSlider, hasPulses, pulseCount, readoutText, toSlider, type DialDef, type StageReadout, type Tweaks } from './tweaks';
 
 export interface HudHandlers {
+  /** Pause: halts the growing geode where it is, ready to cut. */
   onPlay(): void;
+  onResume(): void;
+  onStopAfter(stopAfter: StopAfter): void;
   onSpeed(yearsPerSecond: number): void;
   onXray(): void;
   onFinish(): void;
@@ -132,10 +135,13 @@ export function buildHud(on: HudHandlers): Hud {
   const faceBtn = h('button', { class: 'link', type: 'button', text: 'Face the camera', on: { click: () => on.onFacePlane() } });
   const crackBtn = h('button', { class: 'btn primary', type: 'button', text: 'Crack it open', title: 'A rough, natural break', on: { click: () => on.onCut('crack') } });
   const sawBtn = h('button', { class: 'btn primary', type: 'button', text: 'Saw and polish', title: 'A flat, glossy cut', on: { click: () => on.onCut('saw') } });
+  const cutState = h('strong', { text: 'Fully grown.' });
+  const cutIntro = h('div', { class: 'cut-intro' }, cutState, h('span', { text: ' Choose where to cut. The faint outline is the plane.' }));
+  const resumeBtn = h('button', { class: 'btn small', type: 'button', hidden: true, title: 'Let the geode grow on from here', on: { click: () => on.onResume() } }, icon(ICONS.play), h('span', { text: 'Resume' }));
   const cutRow = h('div', { class: 'cut-row' },
     h('div', { class: 'cut-top' },
-      h('div', { class: 'cut-intro' }, h('strong', { text: 'Fully grown.' }), h('span', { text: ' Choose where to cut. The faint outline is the plane.' })),
-      faceBtn),
+      cutIntro,
+      h('div', { class: 'cut-links' }, resumeBtn, faceBtn)),
     h('div', { class: 'cut-main' },
       h('div', { class: 'speed' }, h('label', { for: 'plane-pos', text: 'Plane position' }), planeRange, planeText),
       h('div', { class: 'seg', role: 'group', 'aria-label': 'Dragging on the geode' }, h('span', { class: 'seg-label', text: 'Drag' }), dragPlane, dragCamera, dragTilt),
@@ -158,7 +164,14 @@ export function buildHud(on: HudHandlers): Hud {
   const stageText = h('span', { class: 'tl-stage', text: '' });
   const totalText = h('span', { class: 'tl-total', text: '' });
   const ptText = h('p', { class: 'tl-pt', 'aria-live': 'polite', text: '' });
-  const timeline = h('div', { class: 'timeline' }, track, h('div', { class: 'tl-labels' }, ageText, stageText, totalText), ptText);
+  // where growth stops by itself: the end, every stage end, or the end of one stage (issue 72)
+  const stopSelect = h('select', { id: 'stop-after', class: 'stop-select' }) as HTMLSelectElement;
+  stopSelect.addEventListener('change', () => {
+    const v = stopSelect.value;
+    on.onStopAfter(v === 'end' ? null : v === 'each' ? 'each' : Number(v));
+  });
+  const stopRow = h('div', { class: 'stop-row' }, h('label', { for: 'stop-after', text: 'Stop' }), stopSelect);
+  const timeline = h('div', { class: 'timeline' }, track, h('div', { class: 'tl-labels' }, ageText, stageText, totalText), ptText, stopRow);
   let stageEls: HTMLElement[] = [];
   let readoutsNow: StageReadout[] = [];
   let currentStage = 0;
@@ -206,6 +219,10 @@ export function buildHud(on: HudHandlers): Hud {
         return seg;
       });
       segs.append(...stageEls);
+      stopSelect.replaceChildren(
+        h('option', { value: 'end', text: 'at the end' }),
+        h('option', { value: 'each', text: 'after every stage' }),
+        ...preset.stages.slice(0, -1).map((s, i) => h('option', { value: String(i), text: `after ${s.name}` })));
       showReadout();
       totalText.textContent = `of ${formatYears(total)}`;
     },
@@ -242,6 +259,14 @@ export function buildHud(on: HudHandlers): Hud {
       workshopBtn.setAttribute('aria-expanded', String(m.workshopOpen));
       growRow.hidden = !growing;
       cutRow.hidden = !grown;
+      // halted before the end: the cut panel says where, and offers to grow on
+      const halt = m.halt;
+      const haltStage = halt ? v.preset.stages[halt.stage]?.name ?? '' : '';
+      cutState.textContent = !halt ? 'Fully grown.' : halt.stageEnd ? `Paused after ${haltStage}.` : `Paused in ${haltStage}, at ${formatYears(halt.time)}.`;
+      resumeBtn.hidden = !canResume(m);
+      stopRow.hidden = !(growing || canResume(m));
+      const stopValue = m.stopAfter === null ? 'end' : String(m.stopAfter);
+      if (stopSelect.value !== stopValue && stopSelect.querySelector(`option[value="${stopValue}"]`)) stopSelect.value = stopValue;
       openedRow.hidden = !opened;
       dock.hidden = false;
       for (const b of [closeBtn, newBtn, infoBtn]) b.disabled = phase === 'opening' || phase === 'closing';
@@ -249,8 +274,8 @@ export function buildHud(on: HudHandlers): Hud {
       info.hidden = !(phase === 'opened' && m.showInfo);
       dials.hidden = opened;
       // play / pause
-      playBtn.replaceChildren(icon(m.playing ? ICONS.pause : ICONS.play), h('span', { text: m.playing ? 'Pause' : 'Play' }));
-      playBtn.setAttribute('aria-label', m.playing ? 'Pause growth' : 'Play growth');
+      playBtn.replaceChildren(icon(ICONS.pause), h('span', { text: 'Pause' }));
+      playBtn.setAttribute('aria-label', 'Pause growth here, to cut it or grow on');
       xrayBtn.setAttribute('aria-pressed', String(showsXray(m)));
       finishBtn.disabled = v.finishing;
       (finishBtn.querySelector('.finish-text') as HTMLElement).textContent = v.finishing ? 'Growing...' : 'Grow to the end';

@@ -136,6 +136,33 @@ export function stageStarts(preset: Preset): number[] {
   return out;
 }
 
+/** End of each stage in simulated years (the last one is the preset duration). */
+export function stageEnds(preset: Preset): number[] {
+  const out: number[] = [];
+  let t = 0;
+  for (const s of preset.stages) {
+    t += s.durationYears;
+    out.push(t);
+  }
+  return out;
+}
+
+/**
+ * The step at which each stage ends: the first step whose start time is at or past the stage end, capped at the total. Stepping a
+ * simulation to exactly this count leaves it at the boundary (src/sim/check.ts and the pause in the interface stop there).
+ */
+export function stageEndSteps(preset: Preset, yearsPerStep: number, totalSteps: number): number[] {
+  return stageEnds(preset).map((t) => Math.min(totalSteps, Math.ceil(t / yearsPerStep)));
+}
+
+/** Index of the stage that holds simulated time t (the last stage for t at or past the end). */
+export function stageIndexAt(preset: Preset, t: number): number {
+  const starts = stageStarts(preset);
+  let i = 0;
+  while (i + 1 < starts.length && t >= starts[i + 1]) i++;
+  return i;
+}
+
 export function compositionAt(preset: Preset, params: ParamValues, tYears: number): Composition {
   const total = presetDurationYears(preset);
   const t = Math.min(Math.max(tYears, 0), total);
