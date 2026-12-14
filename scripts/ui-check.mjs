@@ -59,7 +59,20 @@ try {
       await page.locator('#free-s2-mineral').selectOption('calcite');
       await type('#free-s1-pulses', 12);
       await type('#free-s0-fluid-pH', 8.5);
-      await type('#free-s0-tempFromC', 999); // snapped to 230
+      // typed with the keyboard and confirmed with Enter: the focused field must show the snapped value, not what was typed
+      await page.locator('#free-s0-tempFromC').fill('999');
+      await page.locator('#free-s0-tempFromC').press('Enter');
+      // a structural edit from the keyboard keeps focus on the stage that moved
+      await page.locator('#free-s1-earlier').focus();
+      await page.keyboard.press('Enter');
+      const moved = await page.evaluate(() => ({ focus: document.activeElement?.id, first: document.getElementById('free-s0-mineral').value }));
+      console.log('free: after Move stage 2 earlier =', JSON.stringify(moved));
+      if (moved.focus !== 'free-s0-mineral' || moved.first !== 'quartz') failed = true; // stage 1 has no Earlier, so focus falls to its mineral
+      await page.locator('#free-s0-later').focus();
+      await page.keyboard.press('Enter'); // and back: chalcedony first again
+      const back = await page.evaluate(() => ({ focus: document.activeElement?.id, first: document.getElementById('free-s0-mineral').value }));
+      console.log('free: after Move stage 1 later =', JSON.stringify(back));
+      if (back.focus !== 'free-s1-later' || back.first !== 'chalcedony') failed = true;
       const shown = await page.evaluate(() => ({
         stages: document.querySelectorAll('.free-stage').length,
         t0: document.getElementById('free-s0-tempFromC').value,

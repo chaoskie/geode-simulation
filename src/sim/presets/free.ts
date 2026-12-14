@@ -2,8 +2,9 @@
 // a short list of open stage dials; freePreset turns it into an ordinary Preset, so the simulation, the workshop and the dials treat it
 // like any other. It is not registered in PRESETS: sim-check and the preset hashes never see it.
 //
-// Every dial has a range and the reason for that range, the way PARAMS does in src/sim/params.ts. The ranges are the bounds that
-// validatePreset and FLUID_INPUTS already enforce, so any value the editor can produce gives a valid preset. Inside those ranges nothing
+// Every dial has a range and the reason for that range, the way PARAMS does in src/sim/params.ts. The ranges lie inside the bounds that
+// validatePreset and FLUID_INPUTS enforce (temperature, silica, pigment and the fluid use those bounds; cavity, wall, duration, pulses
+// and the calcite drive are sim choices that span the presets), so any value the editor can produce gives a valid preset. Inside those ranges nothing
 // claims the result exists in nature: a free geode is labelled as having no known natural analogue.
 
 import { FLUID_INPUTS, type FluidChemistry, type FluidKey } from '../fluid';
