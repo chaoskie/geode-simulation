@@ -1,6 +1,6 @@
-// Fluid chemistry beyond silica: pH and the cations that flocculate a silica sol (issue 52), and the two quantities the flat-band
-// gate needs from them: the sol nucleation threshold S_crit(T, pH) and the flocculation F. Pure and CPU only (T, pH and the
-// cations are uniform over the grid, as the other stage tracks).
+// Fluid chemistry beyond silica: pH and the cations that flocculate a silica sol (issue 52), and the two quantities the bulk colloid
+// reservoir (bulkFluid.ts, issue 79) needs from them: the sol nucleation threshold S_crit(T, pH) and the flocculation F. Pure and CPU
+// only (T, pH and the cations are uniform over the grid, as the other stage tracks).
 //
 // Sources and status, all in docs/research/opal-banding-thresholds.md (OBT below), sections 1.2, 2.2, 3, 4.2 and 9:
 //   S_crit   classical nucleation crossover fitted to Weres et al. 1980 Table 3.1 (MEASURED runs, MODELLED fit, OBT 1.2)
@@ -23,7 +23,7 @@ export interface FluidTrack extends Track {
 
 /**
  * Fluid chemistry of a stage (optional). Concentrations are mmol per litre of fluid (for Na this equals milli-normal). Without the block a
- * stage has pH 7 and no flocculating cations, so F = 0 and the flat-band gate stays shut. Each track carries a source key.
+ * stage has pH 7 and no flocculating cations, so F = 0 and its sol never settles. Each track carries a source key.
  */
 export interface FluidChemistry {
   pH: FluidTrack;
@@ -156,27 +156,11 @@ export interface FluidState {
   flocculation: number;
   /** The input that sets F (the largest ratio), or 'none'. */
   flocBy: 'none' | 'na' | 'ca' | 'mg' | 'fe3' | 'al';
-  /** Silica of the supplied fluid above amorphous saturation, ppm (mg/L): the silica available for colloids, c_col. */
-  colloidPpm: number;
   /**
-   * Weight of the flat-band gate (issue 52), 0..1: F * clamp(c_col / c_vis, 0, 1) when the supplied fluid is above S_crit (a sol forms)
-   * and c_col is below the gel limit, else 0 (see flatBandWeight).
+   * Silica of the supplied fluid above amorphous saturation, ppm (mg/L). Only the C of the Na law uses it: the colloid that exists is the
+   * pool C of the bulk reservoir (bulkFluid.ts, issue 79), which replaced the instantaneous flat-band weight of issue 52.
    */
-  settleWeight: number;
-}
-
-/**
- * The flat-band gate of docs/research/opal-banding-thresholds.md 4.2 (the maintainer's choice on issue 52): settled, flocculated sol
- * needs particles in the bulk fluid (S_am > S_crit), a flocculated sol (F) and a sol dilute enough to sediment instead of gelling
- * (c_col < c_gel). The weight grows with the colloid mass, `F * clamp(c_col / c_vis, 0, 1)`. S_am and c_col are those of the supplied
- * fluid (pulses included): sol nucleation is an event in the bulk fluid when the supply overshoots S_crit (OBT 1.2, regime 3), not at a
- * wall cell whose fluid the growing lining has just depleted. mg/L and ppm are taken as equal (fluid density 1), so g/L is ppm / 1000.
- * The linear ratio-to-F response (nonzero below the critical concentrations) is an assumed law, not a measured flocculated fraction
- * (MODELLED).
- */
-export function flatBandWeight(sAm: number, sCrit: number, F: number, colloidPpm: number, params: Pick<ParamValues, 'colloidVisibleGL' | 'colloidGelGL'>): number {
-  if (!(F > 0) || !(sAm > sCrit) || !(colloidPpm < params.colloidGelGL * 1000)) return 0;
-  return Math.min(1, F) * Math.min(1, Math.max(0, colloidPpm / (params.colloidVisibleGL * 1000)));
+  colloidPpm: number;
 }
 
 /**
@@ -236,7 +220,7 @@ export function fluidStateAt(
   frac: number,
   tC: number,
   cPpm: number,
-  params: Pick<ParamValues, 'solParticleNm' | 'polyvalentCritMM' | 'nucleationBarrierKT' | 'colloidVisibleGL' | 'colloidGelGL'>,
+  params: Pick<ParamValues, 'solParticleNm' | 'polyvalentCritMM' | 'nucleationBarrierKT'>,
   evalTrack: (tr: Track, f: number) => number,
 ): FluidState {
   const v = (k: FluidKey) => {
@@ -249,7 +233,7 @@ export function fluidStateAt(
   const colloidPpm = Math.max(0, cPpm - cAm);
   const { F, by } = flocculation(s, tC, colloidPpm, params);
   const sCrit = solNucleationThreshold(tC, s.pH, params.nucleationBarrierKT);
-  return { ...s, sCrit, flocculation: F, flocBy: by, colloidPpm, settleWeight: flatBandWeight(cPpm / cAm, sCrit, F, colloidPpm, params) };
+  return { ...s, sCrit, flocculation: F, flocBy: by, colloidPpm };
 }
 
 /** Problems with a stage's fluid block (missing source, value outside the schema range). */

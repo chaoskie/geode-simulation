@@ -16,7 +16,7 @@ export const quartzGeode: Preset = {
   // secondary nucleation: the stage runs at S_qz 3 to 3.8, so only above S_qz 3.4 and at 0.3 seeds per surface cell; at the
   // default strength the druse nucleates in patches that run away and the hollow turns ragged (hillclimb/log.md, 2026-12 upgrade).
   // druseTransmission 0.1: the druse feeds its tips, so the quartz stage is a few hundred kyr, not 2.6 Myr.
-  params: { cAxisConeDeg: 30, gravityLayering: 0, secondarySqz: 3.4, secondaryNucleation: 0.3, druseTransmission: 0.1 },
+  params: { cAxisConeDeg: 30, secondarySqz: 3.4, secondaryNucleation: 0.3, druseTransmission: 0.1 },
   cavity: {
     // a weathered-out geode: only a thin rind (presets.md section 5 gives a 2 to 5 mm chalcedony rind) remains outside the
     // lining, not a slab of host mudstone
