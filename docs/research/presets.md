@@ -192,7 +192,7 @@ What `src/sim/presets/moroccan-agate.ts` takes beyond the table above (all sim c
 - Hematite red packets are broad (pulse 40 kyr, duty 0.7, slow oscillator) rather than many fine lines; packets of 1 to 10 mm [DumanskaSlowik2013].
 - The interior chalcedony carries pale pink hematite pulses (Fe3+ throughout, [DumanskaSlowik2013]) and two dark bands for the carbonaceous matter that [Prsek2020] and [DumanskaSlowik2013] list (the dark channel of the timeline).
 - The quartz druse gets Al so it grades towards smoky (ref-12 shows a dark druse; hematite dusting of the quartz is not modelled).
-- The rim is laid down as opal-A and is labelled so when the run ends; the opal-CT seen today is aged opal-A (docs/sim-model.md "Opal", MODELLED).
+- The rim is laid down as opal-A and ages to the opal-CT measured today (DumanskaSlowik2013 pp.153, 157-158; Prsek2020 p.12 gives the same path, opal-A to opal-CT). The ageing after the run is MODELLED: 200 Myr at 25 °C (docs/sim-model.md "Opal").
 - The opal band under the celadonite skin is darker (Mn 60 ppm), as the dark olive-grey band of ref-12.
 
 ### Visual signature
@@ -761,7 +761,7 @@ Access level in brackets: **full** = full text read; **abstract** = abstract rea
 - [Paxton2021] Paxton R., Dennis P., Marca A., Hendry J., Hudson J.D., Andrews J. (2021) Taking the heat out of British Jurassic septarian concretions. *The Depositional Record* 7, 333-343. doi:10.1002/dep2.139 [abstract]
 - [Powolny2024] Powolny T., Dumańska-Słowik M., Szczerbowska-Boruchowska M., Woszczyna M. (2024) Water and moganite participation in agates from Bou Hamza (Morocco). *Scientific Reports* 14, 22473. doi:10.1038/s41598-024-73136-x [full, via Europe PMC open-access text]
 - [Pratt2001] Pratt B.R. (2001) Septarian concretions: internal cracking caused by synsedimentary earthquakes. *Sedimentology* 48(1), 189-213. doi:10.1046/j.1365-3091.2001.00366.x [full, supplied by the maintainer]
-- [Prsek2020] Pršek J., Dumańska-Słowik M., Powolny T., Natkaniec-Nowak L., Toboła T., Zych D., Skrepnicka D. (2020) Agates from Western Atlas (Morocco): constraints from mineralogical and microtextural characteristics. *Minerals* 10(2), 198. doi:10.3390/min10020198 [abstract via OpenAlex; MDPI returned 403]
+- [Prsek2020] Pršek J., Dumańska-Słowik M., Powolny T., Natkaniec-Nowak L., Toboła T., Zych D., Skrepnicka D. (2020) Agates from Western Atlas (Morocco): constraints from mineralogical and microtextural characteristics. *Minerals* 10(2), 198. doi:10.3390/min10020198 [full text opened for issue 59, only the opal discussion on p.12 read; the rest of this page uses the abstract]
 - [Raiswell2000] Raiswell R., Fisher Q.J. (2000) Mudrock-hosted carbonate concretions: a review of growth mechanisms and their influence on chemical and isotopic composition. *Journal of the Geological Society* 157, 239-251. doi:10.1144/jgs.157.1.239 [snippet]
 - [Secor1965] Secor D.T. (1965) Role of fluid pressure in jointing. *American Journal of Science* 263(8), 633-646. doi:10.2475/ajs.263.8.633 [abstract via snippet]
 - [Simmons2005] Simmons S.F., White N.C., John D.A. (2005) Geological characteristics of epithermal precious and base metal deposits. *Economic Geology 100th Anniversary Volume*, 485-522. doi:10.5382/AV100.16 [snippet]

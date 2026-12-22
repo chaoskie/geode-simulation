@@ -313,13 +313,13 @@ Replaces `opalThreshold`, a constant S_am that no source supports. Design: OBT 4
 
 Set `opalAgeingA` and `opalAgeingEaKJ` together (`OPAL_AGEING_FITS`); the hill climb leaves them alone.
 
-**Options, both off in every preset.**
+**Options.** `mgNuclei` is off in every preset.
 - `Stage.mgNuclei`: the fluid carries Mg and alkalinity (Kastner 1977). An opal stage then lays down opal-CT directly for `S_am` 0.72 to 1, growing against 0.72 times the amorphous solubility (OBT 1.1, INFERRED). Opal-A also ages `mgAgeingFactor` times faster in that stage (1e3, a **labelled proxy**).
-- `Preset.postFormationAgeing` (years, temperature): ageing after the run. Its rate in a sealed, cooled geode is contested (OBT 1.4, tension 2).
+- `Preset.postFormationAgeing` (years, temperature): ageing after the run. Set only where today's opal phase is measured, which is the Moroccan rim. The rate in a sealed, cooled geode is contested (OBT 1.4, tension 2).
 
 **What the presets show** (seed 1, n = 128, Mizutani):
 - Thunderegg: about 64 % of the oldest rim opal is converted after 19.8 kyr, and more than half of all rim opal, so the rim is labelled opal-CT. With Aiello it is about 14 %, so opal-A. No source identifies the phase: the label is INFERRED.
-- Moroccan: about a third is converted, so the rim is labelled opal-A when the run ends. It is opal-CT today (DumanskaSlowik2013). 200 Myr at 25 °C converts it completely with Mizutani and to 60 % with Aiello (INFERRED), so the two agree. Only the material name changed: shapes, volumes and band times are the same as before.
+- Moroccan: about a third is converted when the last stage ends, so during the run the rim is opal-A. The end state is opal-CT, through `postFormationAgeing` (200 Myr at 25 °C). That phase is MEASURED: Raman finds opal-CT almost only in the rim (DumanskaSlowik2013 pp.153, 157-158), and Prsek2020 p.12 reads it as aged opal-A. The 200 Myr is the age of the Triassic host, an upper limit, and 25 °C is INFERRED. Conversion after the run: complete with Mizutani, 60 % with Aiello. At 25 °C half is converted after about 15 Myr (Mizutani) or 150 Myr (Aiello), so with the slow fit a much younger agate would still be opal-A. Not explained: why the opal-CT did not go on to quartz (tension 2).
 
 **Limits.** Opal-CT does not go on to chalcedony or quartz: above about 90 °C the published rates make that step faster than the first one, which OBT 1.4 flags as weak (tension 1). `S_crit` is extrapolated above 100 °C.
 
