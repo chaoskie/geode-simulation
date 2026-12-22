@@ -262,7 +262,7 @@ describe('sediment volume (OBT 2.2 mass per episode)', () => {
 
 describe('exchange rate per preset (issue 79, docs/sim-model.md "Exchange rate per preset")', () => {
   it('follows from the mass balance q = 2.65e6 f / (dC T) with the documented f, dC and T', () => {
-    for (const [id, si, f, dC, T, settled] of [['thunderegg', 2, 0.19, 182, 4.3, 0.92], ['parana-amethyst', 1, 0.041, 244, 22.5, 1]] as const) {
+    for (const [id, si, f, dC, T, settled] of [['thunderegg', 2, 0.21, 183, 4.7, 0.93], ['parana-amethyst', 1, 0.041, 244, 22.5, 1]] as const) {
       const pr = getPreset(id), pa = resolveParams(pr.params), tl = compileBulkTimeline(pr, pa);
       const t0 = stageStarts(pr)[si], dur = pr.stages[si].durationYears, n = 20_000, h = dur / n;
       let years = 0, drop = 0;

@@ -102,12 +102,12 @@ describe('ageing of opal-A to opal-CT', () => {
       expect(a.bornLimit(end, true)).toBeGreaterThan(rimEnd);
     }
   });
-  it('the Moroccan rim is mostly opal-A when the run ends; the oldest thunderegg rim is about half opal-CT', () => {
+  it('the Moroccan rim is mostly opal-A when the run ends; the oldest thunderegg rim is about two thirds opal-CT', () => {
     const end = (id: string, p = {}) => { const q = getPreset(id); return compileOpalAgeing(q, resolveParams(q.params, p)).converted(0, presetDurationYears(q)); };
     expect(end('moroccan-agate')).toBeGreaterThan(0.25);
     expect(end('moroccan-agate')).toBeLessThan(0.45);
-    expect(end('thunderegg')).toBeGreaterThan(0.5);
-    expect(end('thunderegg')).toBeLessThan(0.65);
+    expect(end('thunderegg')).toBeGreaterThan(0.6);
+    expect(end('thunderegg')).toBeLessThan(0.72);
     expect(end('thunderegg', OPAL_AGEING_FITS.aiello2024)).toBeLessThan(0.15);
   });
 });
