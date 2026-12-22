@@ -131,7 +131,7 @@ The default stays at n = 128 (cell 1.1 mm). Measured on the headless GPU (the wh
 ## Assumptions and simplifications
 
 - Single solute (SiO2); Fe, Mn, Al and pigment only tint cells through the timeline texture and the crystal chemistry word (formation.md, simplification 1).
-- Mass is not conserved globally: filling a cavity needs about 10^7 pore volumes, which a grid cannot represent. `depletionPpm` stands in for it (Heaney and Davis: depletion at the growing tips). The settled sol of a fluid-block preset is the exception: its budget is mass from the bulk reservoir converted at the physical sediment density (see "Bulk colloid inventory"), so the many pore volumes appear there as the exchange rate `bulkExchangePerKyr`, not as a compressed mass scale. Wall growth and floor sediment therefore sit on different mass scales, and the retune has to balance them through q.
+- Mass is not conserved globally: filling a cavity needs about 10^7 pore volumes, which a grid cannot represent. `depletionPpm` stands in for it (Heaney and Davis: depletion at the growing tips). The settled sol of a fluid-block preset is the exception: its budget is mass from the bulk reservoir converted at the physical sediment density (see "Bulk colloid inventory"), so the many pore volumes appear there as the exchange rate `bulkExchangePerKyr`, not as a compressed mass scale. Wall growth and floor sediment therefore sit on different mass scales; q per preset and the stage lengths balance them.
 - Diffusion and mixing are numerical (`diffusionAlpha`, `diffusionIters`); real cavity fluid also convects.
 - Calcite is driven by the stage's `calcite` track instead of silica, grows as a rhombohedron or scalenohedron and nucleates sparsely on quartz (see "Calcite crystals").
 - A crystal's chemistry word is packed at birth (Fe, Al, Mn bytes scaled to 125, 3400 and 100 ppm, dose byte). Since issue 28 the crystal also carries an iron record (word 14, `layout.ts`): `crystal.wgsl` updates a growth front Fe and a growth mean Fe each step the crystal grows (the Fe of the fluid then, weighted by the radial growth added), so the renderer can colour a crystal by its own history. The old content of word 14, the mean frontier driving force, was read by nothing. Fe is not a second solute: it only follows the timeline. The dose byte is the run's `irradiationDose` (one value per run). Heat treatment is not simulated: `heatTreatmentC` is a display parameter read by the renderer after growth (`research/heat-treatment.md`).
@@ -292,7 +292,7 @@ Water-level bands (ref-30, issue 52, `levelBands`): see "Water-level bands" belo
 
 Band period: bands thinner than one cell (1.6 mm at n = 128) vanish, so the pulse period (4000 yr) gives bands about 2 cells wide. Water-level bands: see above, the model cannot give them.
 
-Issue 52 restructured the stages; see "Flat-band gate" for the current table. Science targets as of round 2 (`hillclimb/targets.json`; issue 52 split the stage shares and added `floorBias`): `coreLobes` [3.5, 6], `voidShare` [0, 0.15], `agateShare` [0.5, 1], `opalCm` [0.05, 0.5] and the share of each stage (`stageShare.0`, `.1`, `.2`, a proxy for the order opal, chalcedony, quartz). Seeds 1 to 4 score 0 (lobes 3.7 to 4.3, void 0 to 0.055, agate share 0.56 to 0.57, quartz share 0.37 to 0.42 in [0.1, 0.45]). The targets are unchanged from round 1.
+Issue 52 restructured the stages and issue 79 set their current lengths; see "Exchange rate per preset". Science targets as of round 2 (`hillclimb/targets.json`; issue 52 split the stage shares and added `floorBias`): `coreLobes` [3.5, 6], `voidShare` [0, 0.15], `agateShare` [0.5, 1], `opalCm` [0.05, 0.5] and the share of each stage (`stageShare.0`, `.1`, `.2`, a proxy for the order opal, chalcedony, quartz). Seeds 1 to 4 score 0 (lobes 3.7 to 4.3, void 0 to 0.055, agate share 0.56 to 0.57, quartz share 0.37 to 0.42 in [0.1, 0.45]). The targets are unchanged from round 1.
 
 ## Opal (issue 59, `opal.ts`, `gpu/age.wgsl`)
 
@@ -318,7 +318,7 @@ Set `opalAgeingA` and `opalAgeingEaKJ` together (`OPAL_AGEING_FITS`); the hill c
 - `Preset.postFormationAgeing` (years, temperature): ageing after the run. Its rate in a sealed, cooled geode is contested (OBT 1.4, tension 2).
 
 **What the presets show** (seed 1, n = 128, Mizutani):
-- Thunderegg: about 54 % of the oldest rim opal is converted, so the rim is labelled opal-CT. With Aiello it is about 10 %, so opal-A. No source identifies the phase: the label is INFERRED.
+- Thunderegg: about 64 % of the oldest rim opal is converted after 19.8 kyr, and more than half of all rim opal, so the rim is labelled opal-CT. With Aiello it is about 14 %, so opal-A. No source identifies the phase: the label is INFERRED.
 - Moroccan: about a third is converted, so the rim is labelled opal-A when the run ends. It is opal-CT today (DumanskaSlowik2013). 200 Myr at 25 °C converts it completely with Mizutani and to 60 % with Aiello (INFERRED), so the two agree. Only the material name changed: shapes, volumes and band times are the same as before.
 
 **Limits.** Opal-CT does not go on to chalcedony or quartz: above about 90 °C the published rates make that step faster than the first one, which OBT 1.4 flags as weak (tension 1). `S_crit` is extrapolated above 100 °C.
@@ -387,14 +387,14 @@ Hash after the pH-dependent solubility (seed 1, n = 128): parana-amethyst e450d5
 
 ## Bulk colloid inventory (issue 79, `bulkFluid.ts`)
 
-**Status:** the solver and the GPU sediment path are in; the retune of thunderegg and Paraná follows in a later change of issue 79.
+**Status:** complete: the solver, the GPU sediment path, and an exchange rate per preset (see "Exchange rate per preset").
 
 The gate derives the colloid load from the supplied silica at each instant, so settling starts and stops with the inflow pulse. OBT 1.2 describes sol nucleation as a burst that moves silica from the monomer into a colloid pool while the monomer returns toward saturation within hours, and those particles then settle or leave with the fluid whatever the supply does next. `bulkFluid.ts` models that pool as a reduced-order reservoir of the cavity fluid: dissolved silica `M`, suspended colloid `C`, cumulative sediment `D`, and a ledger of inflow `I` and washout `W`.
 
 - `dM/dt = q (C_in - M) - J_n`, `dC/dt = J_n - q C - lambda_s C`, `dD/dt = lambda_s C`. `M + C + D + W - I` is constant (tested).
 - **Burst** `J_n`: when `M / c_eq` exceeds `S_crit` (pH-corrected `c_eq`, see "Fluid chemistry"), `M - c_eq` moves to `C` at once. OBT 1.2 gives hours for the monomer to fall back, so on geological steps the burst is instantaneous (INFERRED). Settling does not need `S_crit` again.
 - **Settling** `lambda_s = F / tau_s` below `c_gel` (`colloidGelGL`), 0 at or above it, where the silica stays in `C` and leaves only with the exchange. Linear in F: INFERRED. `tau_s` is a **labelled proxy**, default 41 days: OBT 2.2 gives Stokes settling of flocs in hours to weeks (INFERRED) and Metin 2010 sediment within days to 41 days (MEASURED, lab).
-- **Exchange** `q`: a **labelled proxy** with no sourced value. `rechargePerKyr` is the relaxation of wall cells toward the inflow, not the turnover of the cavity fluid. The default (100 per kyr) is a placeholder for the retune.
+- **Exchange** `q`: a **labelled proxy** with no sourced value. `rechargePerKyr` is the relaxation of wall cells toward the inflow, not the turnover of the cavity fluid. The default (100 per kyr) is a placeholder; both presets with a fluid block set their own.
 - **Initial state**: `M = C_in(0)`, `C = D = 0` (INFERRED: the cavity starts full of the first fluid).
 - **Solution**: `compileBulkTimeline(preset, params)` builds the whole trajectory once per run. The forcing (`C_in` with pulses and oscillator, T, pH, `S_crit`, F) is held at its midpoint value over pieces cut at stage starts and track breakpoints, on a grid per stage no coarser than 1/400 of the stage, a quarter of the shortest pulse edge or a sixteenth of the shortest oscillator cycle (numerical). The grid does not depend on `yearsPerStep`, so the step size does not change the reservoir (tested). Inside a piece everything is a closed form, split at nucleation and gel crossings. A supply above `S_crit c_eq` gives a periodic sawtooth of bursts with period `ln((C_in - c_eq) / (C_in - S_crit c_eq)) / q`. When every value of `C` stays on one side of `c_gel`, whole cycles are jumped exactly with a geometric series. When `C` crosses `c_gel` inside every cycle (possible only near the lowest `colloidGelGL`), cycles are stepped until the post-burst `C` repeats to 1e-10 and the rest are jumped as identical cycles whose washout absorbs the last rounding, so conservation stays exact. Compile time on the laptop: thunderegg about 0.05 s, Paraná about 0.2 to 0.3 s, also at the slider extremes. `at(t)` and `between(t0, t1)` are pure lookups: any query order gives the same result, `at` is right-continuous at burst instants, a step gets `D(t1) - D(t0)` even when settling is faster than the step, and `meanM` is the time average of `M` over the step, not a sample of the sawtooth.
 - Only presets with a fluid block (`usesBulkFluid`: thunderegg and Paraná) run the reservoir; every other preset keeps the inflow as its supply and is bit-identical (the sediment kernels are not dispatched, and the removed multipliers were identities without a fluid block). Hashes at seed 1, n = 128, unchanged: moroccan b609edd2, quartz 321505ee, enhydro c615a30d, septarian 7ed99082, keokuk a437ab47, celestine 1f9aceac, septarian-check 44f1bd2d.
@@ -408,7 +408,39 @@ The gate derives the colloid load from the supplied silica at each instant, so s
 - **Deposit.** An eligible cell first takes its own local growth `r` (zero at saturation). The sediment fills what is left of the cell, and the part that does not fit goes back to the pool with an integer atomic. The ledger (`accum` after the crystal words, not cleared per step) holds the pool, the share, the total laid down and the 64-bit total of all budgets, so laid down plus pool equals every budget exactly (`Simulation.sedimentLedger()`, tested on the GPU). A cell completed by sediment takes the layer material of the step, as for wall growth: opal in an `opal` stage. In a chalcedony stage the settled sol is recorded as chalcedony, the phase seen today, although a sol settles as amorphous silica (a simplification). Sediment does not deplete the cell's dissolved silica.
 - **Sediment volume** (`sedimentVolumeFraction`): settled silica in ppm over the bulk density of the layer, `rho_p (1 - phi)`, with `rho_p` 2000 kg/m3 (OBT 2.2, INFERRED) and the porosity a guess (OBT 2.2 uses 0.5, labelled proxy). It reproduces OBT 2.2's mass per episode: one fill of a 5 cm cavity at `S_am` 2 and 25 °C leaves about 6 µm.
 
-Scale (default `tau_s`, sediment over the stage in ppm of the fluid volume): the thunderegg water-level stage settles about 6e4 ppm at `q` 100 per kyr and 5.4e5 at 1000 per kyr, that is 0.06 and 0.54 of the fluid volume at porosity 0.5; its wall stage settles nothing. Its opal rim settles 5.6e3 and 3.6e4 ppm (the first fluid starts above `S_crit` and bursts at t = 0). The Paraná chalcedony stage settles 5.4e5 ppm at 100 per kyr. The retune sets `q` from these and the photos.
+Scale (default `tau_s`, sediment over the stage in ppm of the fluid volume): the thunderegg water-level stage settles about 6e4 ppm at `q` 100 per kyr and 5.4e5 at 1000 per kyr, that is 0.06 and 0.54 of the fluid volume at porosity 0.5; its wall stage settles nothing. Its opal rim settles 5.6e3 and 3.6e4 ppm (the first fluid starts above `S_crit` and bursts at t = 0). The Paraná chalcedony stage settles 5.4e5 ppm at 100 per kyr. These are the numbers from before the retune.
+
+**Exchange rate per preset** (issue 79, part 3). The mass balance of silica that passes through the reservoir is
+
+`q = 2.65e6 f / (dC T)`: q per kyr, dC in mg/L SiO2, T in kyr, 2.65e6 the density of quartz in mg/L.
+
+- `f` is the solid (quartz) share of the cavity that arrives **through the reservoir**, so the settled sol only. Using the total fill would count silica twice, because wall growth does not debit the reservoir. A flat band of porosity 0.5 and bulk density 1000 kg/m3 that takes a volume share v holds `f = v / 2.65`.
+- `T` is the time the supply is above `S_crit`. Nothing settles otherwise.
+- `dC` is the supply minus the **mean** monomer in that time, not minus saturation: between bursts M climbs back toward `S_crit c_eq` and leaves with the exchange.
+
+| preset | v, source | f | dC | T | q | status |
+|---|---|---|---|---|---|---|
+| thunderegg, water-level stage | 0.51: horizontal bands fill 50 to 80 % of the core, web-thunderegg-flat-01 to -04 (estimated by eye) | 0.19 | 182 | 4.3 | 653, set to **700** because 8 % of the sol washes out before it settles | PROXY |
+| parana-amethyst, chalcedony stage | 0.11: 30 % of a chalcedony share of 0.37, the low end of MoxonPalyanova2020 pp.15-16 (30 to 70 %, Brazilian agates, an analogue) | 0.041 | 244 | 22.5 | **20** | PROXY |
+
+`v` is a share of the fluid volume at each step, so the bands take less of the original cavity than v once other layers have filled part of it. Both q rest on a volume read from photos or an analogue, so they stay labelled proxies. No source gives a turnover rate.
+
+*Check for Paraná against groundwater (INFERRED).* Groundwater in the Uruguayan basalt holds 19.2 to 24.2 mg/L Si (MEASURED, ArduinRode2025 p.712). With their 23.24 mg/L Si and a limit of 7 mg/L Si, dC is 34.7 mg/L SiO2. Over the 1.26 Myr of the stage that needs 30 to 60 per kyr to fill half to all of a cavity. The preset fills a smaller share from a much richer fluid (620 ppm spikes), so a lower q is expected.
+
+*Thunderegg stages.* At q 700 the settled sol takes more room, so the stage lengths (sim choices) moved: wall stage 1000 to 2000 yr, water-level stage 8100 to 10 500, white stage 2600 to 1300. Between pulses the supply now falls below saturation (`low` 0.52 to 0.3), so the walls stop between flat bands, the "discrete deposits of limited duration" of Moxon2013 p.244.
+
+| seed 1, n = 128 | before the reservoir (main) | reservoir, q 100 | now |
+|---|---|---|---|
+| thunderegg hash | 09728327 | 57bc9199 | 5ecc95fa |
+| thunderegg stageVolume | 0.130 / 0.152 / 0.568 / 0.066 / 0.080 | 0.000 / 0.014 / 0.519 / 0.145 / 0.283 | 0.253 / 0.156 / 0.405 / 0.039 / 0.138 |
+| thunderegg floorBias | 0.31 / 0.07 / 0.42 / -0.13 | - / 0.09 / 0.16 / 0.05 | 0.50 / 0.13 / 0.42 / -0.13 |
+| Paraná hash | dca17af2 | a9521b64 | 0f8c55e9 |
+| Paraná stageVolume | 0.052 / 0.360 / 0.357 / 0.013 | 0.052 / 0.633 / 0.207 / 0.009 | 0.052 / 0.405 / 0.324 / 0.013 |
+| Paraná floorBias, chalcedony | 0.04 | 0.49 | 0.17 |
+
+Science, seeds 1 to 4: thunderegg 0 / 0.0063 / 0 / 0, Paraná 0 / 0 / 0 / 0.0001. Seeds 5 to 8, not used for the retune: thunderegg 0 / 0.0090 / 0 / 0.0062, Paraná 0.0036 / 0 / 0 / 0.
+
+**Known weakness.** The rim sol of the thunderegg settles too (F 0.21, linear in the settling rate), so its opal rim is thicker on floors than on walls (floorBias 0.50) and takes 0.25 of the cavity. Iler 1979 has a stable sol below the critical salt concentration, so a law that is zero below a limit may fit better than a linear one. That would change the model, not a preset.
 
 ## Water-level bands (issue 52, `levelBands`)
 

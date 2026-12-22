@@ -779,3 +779,16 @@ Deposit share of the cavity, seeds 1 to 4, wall / flat stage: before 0.395 / 0.3
 Science, seeds 1 to 8: 0 / 0 / 0.0008 / 0 / 0.0011 / 0.0100 / 0 / 0.0021. Seed 6 is the known coreLobes 3.33. On seeds 3, 5, 6 and 8, floorBias.2 is 0.382 to 0.396 against 0.4. That range is a sim choice and was left as it is.
 
 Hashes (seed 1, n = 128): thunderegg 3e0475d4 -> 09728327; all others unchanged (parana e450d58f, moroccan b609edd2, quartz 321505ee, enhydro c615a30d, septarian 7ed99082, keokuk a437ab47, celestine 1f9aceac, septarian-check 44f1bd2d).
+
+### Opal rule and exchange rate per preset (issues 59 and 79)
+
+Not a climb: the exchange rate q follows from a mass balance and the stage lengths were set by hand (docs/sim-model.md, "Exchange rate per preset"). Tuned on seeds 1 to 4, checked on 5 to 8.
+
+| state | thunderegg, seeds 1 to 4 | parana, seeds 1 to 4 | look thunderegg | look parana |
+|---|---|---|---|---|
+| main (before the reservoir) | 0 / 0 / 0.0007 / 0 | 0 / 0 / 0 / 0 | 0.3508 | 0.2066 |
+| reservoir, q 100 | 0.235 / 0.224 / 0.258 / 0.255 | 0.712 / 0.710 / 0.710 / 0.711 | 0.3517 | 0.2279 |
+| opal rule (issue 59) | 0.189 / 0.211 / 0.195 / 0.180 | unchanged | 0.3515 | 0.2279 |
+| q 700 and 20, stage lengths | 0 / 0.0063 / 0 / 0 | 0 / 0 / 0 / 0.0001 | 0.3514 | 0.2070 |
+
+Thunderegg seed 2 misses `stageShare.3` and `.4`: the median ray flips between quartz and flat bands at the centre. Small changes of the stage lengths move the miss to another seed, so it was left.
