@@ -17,7 +17,7 @@
 //             Settling does not need S_crit again: particles that exist keep settling.
 //   lambda_s  F / tau_s below c_gel, 0 at or above it (the silica stays in C). F is the flocculation of fluid.ts. tau_s is a LABELLED
 //             PROXY: OBT 2.2 gives Stokes settling of flocs in hours to weeks (INFERRED) and Metin 2010 sediment within days to 41 days
-//             (MEASURED, lab). Reading F as a linear factor on the loss rate is INFERRED.
+//             (MEASURED, lab). F is the relative coagulation rate (fluid.ts), so it multiplies the loss rate (INFERRED).
 //   c_gel     `colloidGelGL` (10 g/L, INFERRED, OBT 2.2 and 4.2).
 //   C(0)      0, D(0) 0, M(0) = C_in(0) (INFERRED initial condition: the cavity starts full of the first fluid).
 //

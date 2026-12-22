@@ -437,6 +437,15 @@ For the sim:
 - Consistency check (INFERRED): Moxon and Palyanova 2020 saw no effect of 10 to 40 ppm Mg or Fe (below 2 mM) on sols of 1600 to 6800 ppm over 16 months (section 2.1). That fits Iler and Metin if their sols were not strongly alkaline. A 1:96 Fe to SiO2 ratio did remove 90 %, which fits the low limits for polyvalent iron.
 - Nothing here gives an `S_am` value for either gate. As before, the controls are nucleation, cations, pH and particle size.
 
+## 10. Coagulation below the critical salt concentration (December 2026)
+
+Question from issue 79: does a weakly salted sol settle slowly, or not at all? Iler 1979 gives a limit (aggregation "within hours", p.378), not a rate below it.
+
+- **van der Linden et al. 2015** (arXiv:1508.07020 preprint, main text read, Table 1 and Fig. 2). Gelation time of Ludox silica against salt concentration is a power law. NaCl, volume fraction 0.140, 0.133, 0.105, 0.070 and 0.035: exponents -5.67, -5.77, -6.06, -6.47 and -6.60 (95 % intervals 0.10 to 0.56). KCl -5.92 to -7.03, LiCl -5.49, RbCl -7.33, CsCl -8.44. MEASURED. They quote -6 to -11 for AgI and -2 to -12 for other colloids. Classical DLVO theory alone does not explain the difference between the salts.
+- **Chang, Ring and Trujillo** (undated author manuscript, University of Utah, read to p.12 of the text; figures not digitised). Rate constants of 0.57 µm silica at 25 °C in KCl: critical concentration 0.17 M at pH 6.2 and 1.18 M at pH 7.6 (Table 1). At pH 7.6 the stability ratio W has a plateau of about 15 between 0.01 and 0.1 M, not a steady power law (p.10). MEASURED. It partly contradicts the point above, for particles about 70 times larger than a fresh sol. The critical concentrations also differ a lot between authors (0.015 to 0.63 M KCl at pH 7, p.3).
+
+For the sim: F below the limit is `(c / c_crit)^6`, `flocExponent`. The rate is never exactly zero, but at a fifth of the limit it is 1e-4 of the rate at the limit. INFERRED: the same power for divalent and trivalent ions, for hot fluid and for a sol of 0.05 wt%.
+
 ## References
 
 Access level in brackets. "Secondary" names the paper it was read in.
@@ -450,6 +459,7 @@ Access level in brackets. "Secondary" names the paper it was read in.
 - [Chauviré2019] Chauviré B. et al. (2019) Pedogenic origin of precious opals from Wegel Tena (Ethiopia). *Appl. Geochem.* 101, 127-139. doi:10.1016/j.apgeochem.2018.12.028 [full, HAL copy; p.135]
 - [Chauviré2023] Chauviré B. et al. (2023) Cracking of gem opals. *Minerals* 13, 356. doi:10.3390/min13030356 [full, pp.2-3]
 - [Duffy1993] Duffy C.J. (1993) Kinetics of silica-phase transitions. Los Alamos report LA-12564-MS, OSTI 138671 [full]
+- [ChangRing] Chang S.Y., Ring T.A., Trujillo E.M. Coagulation kinetics of amorphous colloidal silica suspensions with and without hydroxypropyl cellulose polymer. Author manuscript, University of Utah, no date on the copy [text to p.12]
 - [DumanskaSlowik2013] Dumańska-Słowik M. et al. (2013) Agates from Sidi Rahal, Morocco. *Gems & Gemology* 49, 148-159. doi:10.5741/GEMS.49.3.148 [abstract and introduction]
 - [ErnstCalvert1969] Ernst W.G., Calvert S.E. (1969) An experimental study of the recrystallization of porcelanite. *Am. J. Sci.* 267-A, 114-133 [full, scan]
 - [Fournier1977] Fournier R.O. (1977) Chemical geothermometers and mixing models for geothermal systems. *Geothermics* 5, 41-50. doi:10.1016/0375-6505(77)90007-4 [secondary: Gulec 2003 Table 1 PDF p.4; Mariner et al. 1978, USGS OFR 78-858, PDF p.6]
@@ -489,6 +499,7 @@ Access level in brackets. "Secondary" names the paper it was read in.
 - [Spencer1992] Spencer R.J., Levinson A.A., Koivula J.I. (1992) Opal from Querétaro, Mexico: fluid inclusion study. *Gems & Gemology* 28, 28-34. doi:10.5741/GEMS.28.1.28 [full]
 - [Tobler2009] Tobler D.J., Shaw S., Benning L.G. (2009) *Geochim. Cosmochim. Acta* 73, 5377-5393. doi:10.1016/j.gca.2009.06.002 [abstract]
 - [Tobler2013] Tobler D.J., Benning L.G. (2013) In situ and time resolved nucleation and growth of silica nanoparticles under simulated geothermal conditions. *Geochim. Cosmochim. Acta* 114, 156-168. doi:10.1016/j.gca.2013.03.045 [full, accepted manuscript]
+- [vanderLinden2015] van der Linden M., Conchúir B.O., Spigone E., Niranjan A., Zaccone A., Cicuta P. (2015) Microscopic origin of the Hofmeister effect in gelation kinetics of colloidal silica. arXiv:1508.07020 [preprint, main text]
 - [Weres1980] Weres O., Yee A., Tsao L. (1980) Kinetics of silica polymerization. Lawrence Berkeley Laboratory report LBL-7033, OSTI 5195604 [full, key pages; Table 3.1 on the page image]
 - [Willey1974] Willey J.D. (1974) *Mar. Chem.* 2, 239-250 [abstract]
 - [Williams1985a] Williams L.A., Parks G.A., Crerar D.A. (1985) Silica diagenesis I: solubility controls. *J. Sediment. Petrol.* 55, 301-311. doi:10.1306/212F86AC-2B24-11D7-8648000102C1865D [full]

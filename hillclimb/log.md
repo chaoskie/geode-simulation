@@ -790,5 +790,8 @@ Not a climb: the exchange rate q follows from a mass balance and the stage lengt
 | reservoir, q 100 | 0.235 / 0.224 / 0.258 / 0.255 | 0.712 / 0.710 / 0.710 / 0.711 | 0.3517 | 0.2279 |
 | opal rule (issue 59) | 0.189 / 0.211 / 0.195 / 0.180 | unchanged | 0.3515 | 0.2279 |
 | q 700 and 20, stage lengths | 0 / 0.0063 / 0 / 0 | 0 / 0 / 0 / 0.0001 | 0.3514 | 0.2070 |
+| coagulation law `(c / c_crit)^6`, water-level 12 000 and white 2000 yr | 0 / 0 / 0 / 0.0067 | unchanged | 0.3535 | 0.2070 |
 
-Thunderegg seed 2 misses `stageShare.3` and `.4`: the median ray flips between quartz and flat bands at the centre. Small changes of the stage lengths move the miss to another seed, so it was left.
+With the coagulation law, seeds 5 to 8 score 0 / 0.0086 / 0 / 0.0063 (was 0 / 0.0090 / 0 / 0.0062). The opal rim is an even lining now (floorBias.0 0.07, was 0.50). Hash 5ecc95fa -> 050cd3b4; parana 0f8c55e9 unchanged.
+
+Before that law, thunderegg seed 2 missed `stageShare.3` and `.4`: the median ray flips between quartz and flat bands at the centre. Small changes of the stage lengths move the miss to another seed, so it was left.

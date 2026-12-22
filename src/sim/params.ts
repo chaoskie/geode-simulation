@@ -20,7 +20,7 @@
 //   regime blending       -> `regimeBlend`
 //   supply pulses, band period -> preset stage `pulse` (periodYears, duty, low, jitter) and `oscillator` (fine bands)
 //   flat (settled) bands  -> bulk colloid reservoir (issue 79): S_crit, flocculation, `colloidGelGL`, `bulkExchangePerKyr`, `colloidSettleYears`, `sedimentPorosity`
-//   fluid pH and cations  -> preset stage `fluid` block (src/sim/fluid.ts), plus `solParticleNm`, `nucleationBarrierKT`, `polyvalentCritMM`
+//   fluid pH and cations  -> preset stage `fluid` block (src/sim/fluid.ts), plus `solParticleNm`, `nucleationBarrierKT`, `polyvalentCritMM`, `flocExponent`
 //   cavity size and shape -> preset `cavity` spec
 //   Fe, Al in quartz      -> preset stage tracks, plus `feScale`, `alScale`
 //   irradiation dose      -> `irradiationDose` (stored per crystal for the renderer)
@@ -101,6 +101,7 @@ export const PARAMS = [
   { key: 'solParticleNm', label: 'Sol particle diameter for the Ca and Mg flocculation limits in a stage with fluid', unit: 'nm', min: 5, max: 24, default: 8, source: 'Tobler2009, Tobler2013 (primary particles about 8 nm, MEASURED, OBT 2.2 and 3); range = the 5 to 24 nm of Iler1979 Fig. 4.17b; particles grow larger when hot (Iler1979 p.175)', uncertain: true, scope: 'physical' },
   { key: 'nucleationBarrierKT', label: 'Nucleation barrier at the sol threshold S_crit in a stage with fluid', unit: 'kT', min: 22, max: 30, default: 23.5, source: 'Weres1980 Table 3.1, eq. 2.17.1 (crossover between the homogeneous runs at 16.8 to 23.1 kT and the heterogeneous runs at 23.9 to 60.5 kT; 23.5 is the value between them, 25 misplaced the 50 °C heterogeneous run; INFERRED, OBT 1.2 and 3, issue 52)', uncertain: true, scope: 'physical' },
   { key: 'polyvalentCritMM', label: 'Critical Fe3+ and Al3+ concentration for flocculating the sol in a stage with fluid', unit: 'mmol/L', min: 0.1, max: 10, default: 1, source: 'PROXY: Iler1979 p.379 (polyvalent metals coagulate silica at very low concentration; the one number is Cu at 1e-3 M at pH 5.2), MoxonPalyanova2020 p.11 (Fe3+ at 0.18 to 0.72 mM had no visible effect), OBT 2.1, 4.2', uncertain: true, scope: 'physical' },
+  { key: 'flocExponent', label: 'Power of the coagulation rate in the salt concentration below the critical one, in a stage with fluid', unit: '-', min: 2, max: 12, default: 6, source: 'vanderLinden2015 Table 1 (gelation time of silica against NaCl: exponent -5.67 to -6.60 in five series, MEASURED; use for Ca, Mg, Fe and Al INFERRED); range = the -2 to -12 it quotes for other colloids; OBT 10', uncertain: true, scope: 'physical' },
   { key: 'sealThicknessCm', label: 'Lining thickness at which wall permeability halves', unit: 'cm', min: 0.2, max: 20, default: 1.236, source: 'Enhydro-WP (no quantitative criterion)', uncertain: true, scope: 'physical' }, // hill-climb cycle 4, see hillclimb/log.md (was 4)
   { key: 'druseTransmission', label: 'Fraction of the wall permeability that reaches fluid through a crystal druse', unit: '0..1', min: 0, max: 1, default: 0.05, source: 'Cartwright2026 (supply limit), numerical', uncertain: true, scope: 'numerical' },
   { key: 'sealExponent', label: 'Permeability decline exponent', unit: '-', min: 1, max: 4, default: 2, source: 'numerical', uncertain: true, scope: 'numerical' },

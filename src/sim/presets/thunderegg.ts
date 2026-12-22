@@ -18,7 +18,9 @@ import { flat, ramp, stage, track, type Preset } from './types';
 // 9.21, average 7.45 wt% NaCl eq.), so only the quartz stage uses it (QUARTZ_FLUID). The earlier stages keep a labelled proxy of 0.2 wt%,
 // the parent water of a boiling geothermal system of mixed magmatic and meteoric origin (SC1994, docs/research/veins-vugs.md section 6).
 // The choice matters there: 7.45 wt% is 1.27 M Na, 7 times the flocculation limit at 118 °C (Iler1979 p.378), so F would be 1 in the rim
-// stage instead of 0.21. S_crit has no salinity term, and the quartz stage makes no sol, so the measured value changes neither there.
+// stage and its sol would settle on the floors. At 0.2 wt% Na is 0.2 of the limit and F is about 1e-4 (vanderLinden2015): the sol stays
+// suspended, leaves with the exchanged fluid, and the rim is an even wall lining. S_crit has no salinity term, and the quartz stage makes
+// no sol, so the measured value changes neither there.
 const FLUID: FluidChemistry = {
   pH: { pts: [[0, 7], [1, 7]], src: 'PROXY: no pH data (presets.md section 4); default of the sol threshold, docs/research/opal-banding-thresholds.md 4.1', uncertain: true },
   naMM: { pts: [[0, naFromNaclWtPct(0.2)], [1, naFromNaclWtPct(0.2)]], src: 'PROXY: SC1994 parent water 0.2 wt% NaCl eq. (veins-vugs.md section 6, pp.361, 393), analogue for the low salinity of presets.md section 4', uncertain: true },
@@ -52,8 +54,8 @@ export const thunderegg: Preset = {
     // supply: the hot rate outruns the wall recharge, so silica supply limits the fill; the range maximum is used (sim choice)
     rechargePerKyr: 5,
     // exchange of the cavity fluid (issue 79), PROXY from the mass balance q = 2.65e6 f / (dC T), docs/sim-model.md "Exchange rate per preset":
-    // f 0.19 (flat bands of porosity 0.5 filling half the fluid, the low end of the 50 to 80 % of the web-thunderegg-flat photos), dC 182 mg/L
-    // SiO2 (supply minus the mean monomer while a sol forms), T 4.3 kyr (the time the pulses are above S_crit), 8 % of the sol washed out
+    // f 0.21 (flat bands of porosity 0.5 filling 0.56 of the fluid, inside the 50 to 80 % of the web-thunderegg-flat photos), dC 183 mg/L
+    // SiO2 (supply minus the mean monomer while a sol forms), T 4.7 kyr (the time the pulses are above S_crit), 7 % of the sol washed out
     bulkExchangePerKyr: 700,
     sealThicknessCm: 8, // a thick rhyolite shell: the wall stays permeable (sim choice)
   },
@@ -114,7 +116,7 @@ export const thunderegg: Preset = {
       // low 0.3, was 0.52, which kept a wall band growing). Discrete, short supply for horizontal bands: Moxon2013 p.244 (their speculation).
       // The pulse numbers are sim choices.
       name: 'water-level chalcedony',
-      durationYears: 10_500, // issue 79: was 8_100
+      durationYears: 12_000, // issue 79: was 8_100, then 10_500 while the rim sol still settled (coagulation law, fluid.ts)
       durationSrc: DUR,
       phases: ['chalcedony'],
       levelBands: true, // issue 52: the settled sol fills the lobe floors flat (docs/sim-model.md, "Water-level bands")
@@ -128,7 +130,7 @@ export const thunderegg: Preset = {
     }),
     stage({
       name: 'white chalcedony',
-      durationYears: 1_300, // issue 79: was 2_600
+      durationYears: 2_000, // issue 79: was 2_600, then 1_300
       durationSrc: DUR,
       phases: ['chalcedony'],
       temperatureC: flat(118, 'as the water-level chalcedony stage'),

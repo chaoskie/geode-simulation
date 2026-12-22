@@ -318,7 +318,7 @@ Set `opalAgeingA` and `opalAgeingEaKJ` together (`OPAL_AGEING_FITS`); the hill c
 - `Preset.postFormationAgeing` (years, temperature): ageing after the run. Set only where today's opal phase is measured, which is the Moroccan rim. The rate in a sealed, cooled geode is contested (OBT 1.4, tension 2).
 
 **What the presets show** (seed 1, n = 128, Mizutani):
-- Thunderegg: about 64 % of the oldest rim opal is converted after 19.8 kyr, and more than half of all rim opal, so the rim is labelled opal-CT. With Aiello it is about 14 %, so opal-A. No source identifies the phase: the label is INFERRED.
+- Thunderegg: about 66 % of the oldest rim opal is converted after 22 kyr, and more than half of all rim opal, so the rim is labelled opal-CT. With Aiello it is about 14 %, so opal-A. No source identifies the phase: the label is INFERRED.
 - Moroccan: about a third is converted when the last stage ends, so during the run the rim is opal-A. The end state is opal-CT, through `postFormationAgeing` (200 Myr at 25 °C). That phase is MEASURED: Raman finds opal-CT almost only in the rim (DumanskaSlowik2013 pp.153, 157-158), and Prsek2020 p.12 reads it as aged opal-A. The 200 Myr is the age of the Triassic host, an upper limit, and 25 °C is INFERRED. Conversion after the run: complete with Mizutani, 60 % with Aiello. At 25 °C half is converted after about 15 Myr (Mizutani) or 150 Myr (Aiello), so with the slow fit a much younger agate would still be opal-A. Not explained: why the opal-CT did not go on to quartz (tension 2).
 
 **Limits.** Opal-CT does not go on to chalcedony or quartz: above about 90 °C the published rates make that step faster than the first one, which OBT 1.4 flags as weak (tension 1). `S_crit` is extrapolated above 100 °C.
@@ -330,13 +330,13 @@ Sources: `docs/research/opal-banding-thresholds.md` (OBT) sections 1.2, 2.2, 3, 
 Derived per step:
 
 - **Sol threshold** `S_crit(T, pH)`: the supersaturation S_am at which the classical nucleation barrier `16 pi gamma^3 / (3 rho^2 (kT)^3 (ln S)^2)` equals `nucleationBarrierKT` (default 23.5, range 22 to 30), with `gamma = 63.68 - 0.049 T - 0.017 * 10^(0.84 (pH - 7)) * T` erg/cm^2 (T in K, pH clamped to 5.5 to 7.3). Weres 1980 Table 3.1 runs, fit INFERRED in OBT 1.2; weak above 100 °C and outside pH 5.7 to 7.3. **Decision (issue 52): the default barrier is 23.5 kT, not 25.** The six Table 3.1 runs sit at 16.8, 21.9 and 23.1 kT (homogeneous) and 23.9, 28.8 and 60.5 kT (heterogeneous). At 25 kT the 50 °C heterogeneous run (S 2.75, pH 7.19) falls on the wrong side, and only a value between 23.1 and 23.9 separates all six (`tests/fluid.test.ts`). The gap is 0.8 kT, so the range stays 22 to 30 and the parameter stays `uncertain`. At pH 7 this gives S_crit 3.62 at 30 °C, 3.05 at 50 °C, 2.22 at 100 °C and 1.78 at 150 °C, about 3 % above the 25 kT values of the OBT 1.2 table (3.48, 2.95, 2.16, 1.75).
-- **Flocculation** `F = clamp(max(Na / N_crit, Ca / Ca_crit, Mg / Mg_crit, Fe3 / P, Al / P), 0, 1)`, the formula of OBT 4.2 extended by Mg, Fe and Al:
+- **Flocculation** `F = clamp(max(Na / N_crit, Ca / Ca_crit, Mg / Mg_crit, Fe3 / P, Al / P), 0, 1)^n`, n = `flocExponent` (6). The ratio is OBT 4.2 extended by Mg, Fe and Al, the power is the measured law of slow coagulation (last bullet):
   - `N_crit = 0.26 - 0.005 C - 0.0012 (T - 40)` normal (Iler 1979 p.378, MEASURED at pH about 9; used at any pH, an extrapolation for the pH 7 to 7.5 presets, INFERRED), C the inflow silica above amorphous saturation in g per 100 ml; floored at 0.02 N, where the law would reach zero near 250 °C (guard).
   - `log10 Ca_crit` linear in pH through the pH 8 value for the particle diameter (Iler Fig. 4.17b: 100, 35, 25 mM for 5, 13, 24 nm, log-log interpolation, diameter clamped to 5 to 24 nm) and 1.5 mM at pH 9.5 (the middle of "about 1 to 2 mM"). Held at 1.5 mM above pH 9.5 (no data), extended below pH 8 (INFERRED; a few hundred mM at pH 7, so Ca does not flocculate a neutral fluid). The diameter is `solParticleNm` (default 8 nm, Tobler 2009 and 2013 primary particles).
   - `Mg_crit = Ca_crit * 1.3 / 2.3`: Iler has no Mg; Metin 2010 measured MgCl2 1.3 mM against CaCl2 2.3 mM on the same 25 nm sol (INFERRED transfer of the ratio).
   - Fe3+ and Al3+: one labelled proxy, `polyvalentCritMM` (default 1 mM, range 0.1 to 10). Iler p.379 gives no law, only that polyvalent metals act at very low concentration near the pH where their hydroxide precipitates, with one number (Cu at 1e-3 M at pH 5.2); Moxon and Palyanova 2020 saw no effect of 0.18 to 0.72 mM Fe3+ in 16 months. The pH window of the hydroxide is not modelled.
   - Taking the maximum and not a sum follows the maintainer's formula: the ions are not combined.
-  - F rises linearly with the ratio, so it is nonzero below each critical concentration. That response is an assumed law, not a measured flocculated fraction (MODELLED).
+  - **Below the limit (issue 79, replaces a linear law that had no source).** F is the coagulation rate relative to that at the critical concentration, and it falls as the 6th power of the salt concentration. van der Linden 2015 (Table 1) timed the gelation of silica nanoparticles (Ludox): in five NaCl series the time goes as c^-5.67 to c^-6.60 (MEASURED). At a fifth of the limit F is about 1e-4, so a weakly salted sol stays suspended, as Iler 1979 describes, and leaves with the exchanged fluid. A hard cut-off was not used, because no source shows the rate to be zero and a cavity has years where a lab test has hours. INFERRED: the same power for Ca, Mg, Fe and Al, at 118 to 152 °C, and for sols far more dilute than the measured 3.5 to 14 vol%. Against it: Chang, Ring and Trujillo (OBT 10) found that 0.57 µm silica at pH 7.6 keeps coagulating at about 1/15 of the fast rate from 0.01 to 0.1 M KCl. That is 70 times the particle size used here; if it held for a fresh sol, the thunderegg rim would again be thicker on floors.
 
 Under boiling the remaining liquid carries all non-volatile solutes: the cation tracks (Na, Ca, Mg, Fe3+, Al) are concentrated by `1 / (1 - steam fraction)`, like the silica. pH is left as given. No fluid-enabled preset boils, so no hash changes.
 
@@ -344,7 +344,7 @@ Under boiling the remaining liquid carries all non-volatile solutes: the cation 
 
 A stage without a `fluid` block has F = 0. The stage log of `sim-check` prints per stage the mean pH, the range of F and the input that sets it, the largest inflow S_am against the smallest S_crit, and the share of the stage with the inflow above S_crit (sampled from the timeline: the supply, not each cell).
 
-Presets with a fluid block: `parana-amethyst` (pH 7.5 from today's groundwater, ArduinRode2025, an analogue; Na 1.6 wt% NaCl eq. in the chalcedony stage from the stage I early calcite, 5.3 in the quartz stage and 3.4 in the calcite stage, Gilg2014; F = 1 in all three) and `thunderegg` (no fluid data in presets.md section 4: pH 7 and Na 0.2 wt% NaCl eq. are labelled proxies, the latter the parent water of SC1994; F = 0.21 to 0.27). F acts on the growth only through the flat-band gate below.
+Presets with a fluid block: `parana-amethyst` (pH 7.5 from today's groundwater, ArduinRode2025, an analogue; Na 1.6 wt% NaCl eq. in the chalcedony stage from the stage I early calcite, 5.3 in the quartz stage and 3.4 in the calcite stage, Gilg2014; F = 1 in all three) and `thunderegg` (no fluid data in presets.md section 4: pH 7 and Na 0.2 wt% NaCl eq. are labelled proxies, the latter the parent water of SC1994; F about 1e-4 to 4e-4, 1 in the water-level stage through Al and in the quartz stage). F acts on the growth only through the flat-band gate below.
 
 ## Flat-band gate (issue 52, replaced by the bulk colloid inventory in issue 79)
 
@@ -393,7 +393,7 @@ The gate derives the colloid load from the supplied silica at each instant, so s
 
 - `dM/dt = q (C_in - M) - J_n`, `dC/dt = J_n - q C - lambda_s C`, `dD/dt = lambda_s C`. `M + C + D + W - I` is constant (tested).
 - **Burst** `J_n`: when `M / c_eq` exceeds `S_crit` (pH-corrected `c_eq`, see "Fluid chemistry"), `M - c_eq` moves to `C` at once. OBT 1.2 gives hours for the monomer to fall back, so on geological steps the burst is instantaneous (INFERRED). Settling does not need `S_crit` again.
-- **Settling** `lambda_s = F / tau_s` below `c_gel` (`colloidGelGL`), 0 at or above it, where the silica stays in `C` and leaves only with the exchange. Linear in F: INFERRED. `tau_s` is a **labelled proxy**, default 41 days: OBT 2.2 gives Stokes settling of flocs in hours to weeks (INFERRED) and Metin 2010 sediment within days to 41 days (MEASURED, lab).
+- **Settling** `lambda_s = F / tau_s` below `c_gel` (`colloidGelGL`), 0 at or above it, where the silica stays in `C` and leaves only with the exchange. F is the relative coagulation rate, so below the critical salt concentration coagulation, not settling, sets the pace (INFERRED). `tau_s` is a **labelled proxy**, default 41 days: OBT 2.2 gives Stokes settling of flocs in hours to weeks (INFERRED) and Metin 2010 sediment within days to 41 days (MEASURED, lab).
 - **Exchange** `q`: a **labelled proxy** with no sourced value. `rechargePerKyr` is the relaxation of wall cells toward the inflow, not the turnover of the cavity fluid. The default (100 per kyr) is a placeholder; both presets with a fluid block set their own.
 - **Initial state**: `M = C_in(0)`, `C = D = 0` (INFERRED: the cavity starts full of the first fluid).
 - **Solution**: `compileBulkTimeline(preset, params)` builds the whole trajectory once per run. The forcing (`C_in` with pulses and oscillator, T, pH, `S_crit`, F) is held at its midpoint value over pieces cut at stage starts and track breakpoints, on a grid per stage no coarser than 1/400 of the stage, a quarter of the shortest pulse edge or a sixteenth of the shortest oscillator cycle (numerical). The grid does not depend on `yearsPerStep`, so the step size does not change the reservoir (tested). Inside a piece everything is a closed form, split at nucleation and gel crossings. A supply above `S_crit c_eq` gives a periodic sawtooth of bursts with period `ln((C_in - c_eq) / (C_in - S_crit c_eq)) / q`. When every value of `C` stays on one side of `c_gel`, whole cycles are jumped exactly with a geometric series. When `C` crosses `c_gel` inside every cycle (possible only near the lowest `colloidGelGL`), cycles are stepped until the post-burst `C` repeats to 1e-10 and the rest are jumped as identical cycles whose washout absorbs the last rounding, so conservation stays exact. Compile time on the laptop: thunderegg about 0.05 s, Paraná about 0.2 to 0.3 s, also at the slider extremes. `at(t)` and `between(t0, t1)` are pure lookups: any query order gives the same result, `at` is right-continuous at burst instants, a step gets `D(t1) - D(t0)` even when settling is faster than the step, and `meanM` is the time average of `M` over the step, not a sample of the sawtooth.
@@ -420,27 +420,27 @@ Scale (default `tau_s`, sediment over the stage in ppm of the fluid volume): the
 
 | preset | v, source | f | dC | T | q | status |
 |---|---|---|---|---|---|---|
-| thunderegg, water-level stage | 0.51: horizontal bands fill 50 to 80 % of the core, web-thunderegg-flat-01 to -04 (estimated by eye) | 0.19 | 182 | 4.3 | 653, set to **700** because 8 % of the sol washes out before it settles | PROXY |
+| thunderegg, water-level stage | 0.56: horizontal bands fill 50 to 80 % of the core, web-thunderegg-flat-01 to -04 (estimated by eye) | 0.21 | 183 | 4.7 | 655, set to **700** because 7 % of the sol washes out before it settles | PROXY |
 | parana-amethyst, chalcedony stage | 0.11: 30 % of a chalcedony share of 0.37, the low end of MoxonPalyanova2020 pp.15-16 (30 to 70 %, Brazilian agates, an analogue) | 0.041 | 244 | 22.5 | **20** | PROXY |
 
 `v` is a share of the fluid volume at each step, so the bands take less of the original cavity than v once other layers have filled part of it. Both q rest on a volume read from photos or an analogue, so they stay labelled proxies. No source gives a turnover rate.
 
 *Check for Paraná against groundwater (INFERRED).* Groundwater in the Uruguayan basalt holds 19.2 to 24.2 mg/L Si (MEASURED, ArduinRode2025 p.712). With their 23.24 mg/L Si and a limit of 7 mg/L Si, dC is 34.7 mg/L SiO2. Over the 1.26 Myr of the stage that needs 30 to 60 per kyr to fill half to all of a cavity. The preset fills a smaller share from a much richer fluid (620 ppm spikes), so a lower q is expected.
 
-*Thunderegg stages.* At q 700 the settled sol takes more room, so the stage lengths (sim choices) moved: wall stage 1000 to 2000 yr, water-level stage 8100 to 10 500, white stage 2600 to 1300. Between pulses the supply now falls below saturation (`low` 0.52 to 0.3), so the walls stop between flat bands, the "discrete deposits of limited duration" of Moxon2013 p.244.
+*Thunderegg stages.* At q 700 the settled sol takes more room, so the stage lengths (sim choices) moved: wall stage 1000 to 2000 yr, water-level stage 8100 to 12 000, white stage 2600 to 2000. Between pulses the supply now falls below saturation (`low` 0.52 to 0.3), so the walls stop between flat bands, the "discrete deposits of limited duration" of Moxon2013 p.244.
 
 | seed 1, n = 128 | before the reservoir (main) | reservoir, q 100 | now |
 |---|---|---|---|
-| thunderegg hash | 09728327 | 57bc9199 | 5ecc95fa |
-| thunderegg stageVolume | 0.130 / 0.152 / 0.568 / 0.066 / 0.080 | 0.000 / 0.014 / 0.519 / 0.145 / 0.283 | 0.253 / 0.156 / 0.405 / 0.039 / 0.138 |
-| thunderegg floorBias | 0.31 / 0.07 / 0.42 / -0.13 | - / 0.09 / 0.16 / 0.05 | 0.50 / 0.13 / 0.42 / -0.13 |
+| thunderegg hash | 09728327 | 57bc9199 | 050cd3b4 |
+| thunderegg stageVolume | 0.130 / 0.152 / 0.568 / 0.066 / 0.080 | 0.000 / 0.014 / 0.519 / 0.145 / 0.283 | 0.142 / 0.174 / 0.497 / 0.056 / 0.123 |
+| thunderegg floorBias | 0.31 / 0.07 / 0.42 / -0.13 | - / 0.09 / 0.16 / 0.05 | 0.07 / 0.08 / 0.42 / -0.19 |
 | Paraná hash | dca17af2 | a9521b64 | 0f8c55e9 |
 | Paraná stageVolume | 0.052 / 0.360 / 0.357 / 0.013 | 0.052 / 0.633 / 0.207 / 0.009 | 0.052 / 0.405 / 0.324 / 0.013 |
 | Paraná floorBias, chalcedony | 0.04 | 0.49 | 0.17 |
 
-Science, seeds 1 to 4: thunderegg 0 / 0.0063 / 0 / 0, Paraná 0 / 0 / 0 / 0.0001. Seeds 5 to 8, not used for the retune: thunderegg 0 / 0.0090 / 0 / 0.0062, Paraná 0.0036 / 0 / 0 / 0.
+Science, seeds 1 to 4: thunderegg 0 / 0 / 0 / 0.0067, Paraná 0 / 0 / 0 / 0.0001. Seeds 5 to 8, not used for the retune: thunderegg 0 / 0.0086 / 0 / 0.0063, Paraná 0.0036 / 0 / 0 / 0.
 
-**Known weakness.** The rim sol of the thunderegg settles too (F 0.21, linear in the settling rate), so its opal rim is thicker on floors than on walls (floorBias 0.50) and takes 0.25 of the cavity. Iler 1979 has a stable sol below the critical salt concentration, so a law that is zero below a limit may fit better than a linear one. That would change the model, not a preset.
+**The opal rim.** With the linear law the rim sol settled too: the rim was thicker on floors than on walls (floorBias 0.50) and took 0.25 of the cavity. With the measured law about 0.1 % of that sol settles, so the rim is an even lining (floorBias 0.07, 0.14 of the cavity). The result does not depend on the exact exponent: 5.67, 6 and 12 give the same science scores within 0.001. At 2, the lowest exponent quoted for any colloid, part of the rim settles again.
 
 ## Water-level bands (issue 52, `levelBands`)
 

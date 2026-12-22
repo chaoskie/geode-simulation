@@ -64,19 +64,21 @@ describe('flocculation limits (Iler 1979, Metin 2010)', () => {
   it('Mg is Ca scaled by Metin 1.3 / 2.3', () => {
     expect(mgCritMM(9, 13) / caCritMM(9, 13)).toBeCloseTo(1.3 / 2.3, 9);
   });
-  it('F is the largest ratio, clamped to 1, and names its input', () => {
+  it('F is the largest ratio, clamped to 1, to the power of the slow coagulation law, and names its input', () => {
     const p = defaultParams();
     const none = { pH: 7, naMM: 0, caMM: 0, mgMM: 0, fe3MM: 0, alMM: 0 };
     expect(flocculation(none, 25, 0, p)).toEqual({ F: 0, by: 'none' });
     const half = flocculation({ ...none, naMM: 0.5 * naCritN(25, 0) * 1000 }, 25, 0, p);
-    expect(half.F).toBeCloseTo(0.5, 9);
+    expect(p.flocExponent).toBe(6);
+    expect(half.F).toBeCloseTo(0.5 ** 6, 9);
+    expect(flocculation({ ...none, naMM: naCritN(25, 0) * 1000 }, 25, 0, p).F).toBeCloseTo(1, 9);
     expect(half.by).toBe('na');
     expect(flocculation({ ...none, naMM: 2000 }, 25, 0, p).F).toBe(1);
     const al = flocculation({ ...none, naMM: 10, alMM: 0.8 }, 25, 0, p);
     expect(al.by).toBe('al');
-    expect(al.F).toBeCloseTo(0.8 / p.polyvalentCritMM, 9);
+    expect(al.F).toBeCloseTo((0.8 / p.polyvalentCritMM) ** p.flocExponent, 9);
     // Ca flocculates at high pH, not in a neutral fluid
-    expect(flocculation({ ...none, pH: 7, caMM: 10 }, 25, 0, p).F).toBeLessThan(0.1);
+    expect(flocculation({ ...none, pH: 7, caMM: 10 }, 25, 0, p).F).toBeLessThan(1e-6);
     expect(flocculation({ ...none, pH: 9.5, caMM: 10 }, 25, 0, p).F).toBe(1);
   });
   it('converts wt% NaCl eq. to Na mmol/L like Metin (1 wt% about 0.17 M)', () => {
