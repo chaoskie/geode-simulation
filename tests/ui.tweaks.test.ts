@@ -25,13 +25,13 @@ describe('workshop groups', () => {
 
 describe('tweaks', () => {
   it('stores only values that differ from the preset baseline', () => {
-    let t = setParam(moroccan, noTweaks(), 'opalThreshold', 2.4); // the preset's own value
+    let t = setParam(moroccan, noTweaks(), 'sealThicknessCm', 6); // the preset's own value
     expect(t.params).toEqual({});
-    t = setParam(moroccan, t, 'opalThreshold', 3);
-    expect(t.params.opalThreshold).toBe(3);
-    expect(valueOf(moroccan, t, 'opalThreshold')).toBe(3);
-    expect(valueOf(moroccan, noTweaks(), 'opalThreshold')).toBe(2.4);
-    expect(resetParam(t, 'opalThreshold').params).toEqual({});
+    t = setParam(moroccan, t, 'sealThicknessCm', 3);
+    expect(t.params.sealThicknessCm).toBe(3);
+    expect(valueOf(moroccan, t, 'sealThicknessCm')).toBe(3);
+    expect(valueOf(moroccan, noTweaks(), 'sealThicknessCm')).toBe(6);
+    expect(resetParam(t, 'sealThicknessCm').params).toEqual({});
   });
   it('clamps to the schema range and rounds integers, so Simulation.create never throws', () => {
     let t = setParam(parana, noTweaks(), 'silicaScale', 99);

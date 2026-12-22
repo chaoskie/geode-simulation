@@ -13,13 +13,20 @@
 import { naFromNaclWtPct, type FluidChemistry } from '../fluid';
 import { flat, ramp, stage, track, type Preset } from './types';
 
-// Fluid chemistry (issue 52, src/sim/fluid.ts): presets.md section 4 has no salinity or pH data ("late-magmatic/meteoric mixing suggests
-// low salinity", uncertain). Both values are labelled proxies. pH 7: the default of the sol threshold, inside the pH 5.7 to 7.3 that
-// Weres1980 measured. Na: 0.2 wt% NaCl eq., the parent water of a boiling geothermal system of mixed magmatic and meteoric origin
-// (SC1994, docs/research/veins-vugs.md section 6), an analogue for "low salinity".
+// Fluid chemistry (issue 52, src/sim/fluid.ts). pH: no data, a labelled proxy: 7, the default of the sol threshold, inside the pH 5.7 to 7.3
+// that Weres1980 measured. Salinity is measured only in the macrocrystalline quartz of the agates (Gotze2023 p.34 and Table 6 p.37: 4.96 to
+// 9.21, average 7.45 wt% NaCl eq.), so only the quartz stage uses it (QUARTZ_FLUID). The earlier stages keep a labelled proxy of 0.2 wt%,
+// the parent water of a boiling geothermal system of mixed magmatic and meteoric origin (SC1994, docs/research/veins-vugs.md section 6).
+// The choice matters there: 7.45 wt% is 1.27 M Na, 7 times the flocculation limit at 118 °C (Iler1979 p.378), so F would be 1 in the rim
+// stage instead of 0.21. S_crit has no salinity term, and the quartz stage makes no sol, so the measured value changes neither there.
 const FLUID: FluidChemistry = {
   pH: { pts: [[0, 7], [1, 7]], src: 'PROXY: no pH data (presets.md section 4); default of the sol threshold, docs/research/opal-banding-thresholds.md 4.1', uncertain: true },
   naMM: { pts: [[0, naFromNaclWtPct(0.2)], [1, naFromNaclWtPct(0.2)]], src: 'PROXY: SC1994 parent water 0.2 wt% NaCl eq. (veins-vugs.md section 6, pp.361, 393), analogue for the low salinity of presets.md section 4', uncertain: true },
+};
+
+const QUARTZ_FLUID: FluidChemistry = {
+  ...FLUID,
+  naMM: { pts: [[0, naFromNaclWtPct(7.45)], [1, naFromNaclWtPct(7.45)]], src: 'Gotze2023 p.34 (fluid inclusions in the quartz of Saxon agates, 4.96 to 9.21, average 7.45 wt% NaCl eq., MEASURED)' },
 };
 
 // The horizontal-band fluid also carries Al, a labelled proxy: no fluid Al is measured. The direction is sourced: horizontal bands hold
@@ -42,8 +49,6 @@ export const thunderegg: Preset = {
   end: 'drain',
   params: {
     yearsPerStep: 20, // the hot rate (see the header) needs the smallest step, the range minimum
-    // opal-CT needs S_am above this; at 120 °C and 1000 ppm S_am is 2.08, so the threshold sits at the range minimum
-    opalThreshold: 2,
     // supply: the hot rate outruns the wall recharge, so silica supply limits the fill; the range maximum is used (sim choice)
     rechargePerKyr: 5,
     sealThicknessCm: 8, // a thick rhyolite shell: the wall stays permeable (sim choice)
@@ -65,12 +70,15 @@ export const thunderegg: Preset = {
   stages: [
     stage({
       name: 'opal rim',
-      durationYears: 300,
-      durationSrc: DUR,
+      // one grid cell (1.5 mm) of rim at the wall growth rate of Carroll1998 eq. 14 (1e-10 S_am^4.4 mol/m2/s, field, 58 to 100 °C): the bulk
+      // monomer swings between saturation and S_crit, mean S_am 1.72, which gives about 1 µm per year (INFERRED, extrapolated to 118 °C)
+      durationYears: 1_500, // was 300 (issue 59): the monomer of the reservoir could not fill one cell in that time
+      durationSrc: 'Carroll1998 eq. 14 pp.1387-1389 via docs/research/opal-banding-thresholds.md 7 (INFERRED: 1.5 mm at about 1 µm/yr)',
       phases: ['opal'],
-      // Staples1965 and Gotze2023 put the rim above 150 °C, but opal-CT needs S_am above the opalThreshold range minimum of 2 and
-      // at 150 °C and below the 1000 ppm cap S_am is at most 1.6: the rim is a cooler pulse (sim choice, docs/sim-model.md)
-      temperatureC: flat(118, 'Gotze2023 (above 150 °C) not reachable, sim choice (S_am above 2 needs T below 128 °C)'),
+      // Opal needs a supply above the sol threshold S_crit (issue 59, opal.ts): S_am 2.11 against 2.03 at 118 °C and the 1000 ppm cap; at 150 °C
+      // it is 1.6 against 1.78. No source gives the temperature or the phase (opal-A or opal-CT) of the rim: Staples1965 describes only its
+      // colloform texture and Gotze2023 does not mention opal (its 134 to 186 °C are of the later quartz). Opal-A that ages is INFERRED.
+      temperatureC: flat(118, 'INFERRED: no source for the rim; inside the 70 to 130 °C of Holzhey2001 p.181 (isotopes, MODELLED), where 1000 ppm makes a sol'),
       silicaPpm: flat(1000, 'sim choice (cap)'),
       fePpm: flat(20, 'Staples1965 (Fe oxyhydroxide traces)'),
       mnPpm: flat(50, 'Staples1965 (Fe and Mn oxides darken the wall layer), photo:ref-26 (near black band along the wall), sim choice amount'),
@@ -85,7 +93,7 @@ export const thunderegg: Preset = {
       durationYears: 1_000,
       durationSrc: DUR,
       phases: ['chalcedony'],
-      temperatureC: flat(152, 'Gotze2023 (about 150-190 °C), Gotze2016 (snippet); Holzhey2001 Table 9 p.176 (wall-layered agate 124 °C); low end of Gotze2023'),
+      temperatureC: flat(152, 'Gotze2023 p.34 (134 to 186 °C, homogenization in the later quartz, MEASURED), an analogue for the chalcedony; Holzhey2001 Table 9 p.176 (wall-layered agate 124 °C)'),
       silicaPpm: flat(1000, 'sim choice (cap)'),
       fePpm: flat(40, 'Staples1965 (Fe gives moss, red and yellow)'),
       mnPpm: track('Staples1965 (Fe and Mn oxides in the first layers), photo:ref-26 (the dark band is 2 to 3 mm thick, in ref-26 a few percent of the lobe radius), sim choice amount', [0, 50], [0.3, 50], [0.45, 0], [1, 0]),
@@ -130,10 +138,10 @@ export const thunderegg: Preset = {
       durationYears: 4_500,
       durationSrc: DUR,
       phases: ['quartz'],
-      temperatureC: ramp(145, 130, 'Gotze2023 (150 °C or lower), sim choice'),
+      temperatureC: ramp(145, 134, 'Gotze2023 p.34 (homogenization in agate quartz 134 to 186 °C; site minima 134, 157 and 177 °C are minimum trapping temperatures, MEASURED), the path inside that range is a sim choice'),
       silicaPpm: flat(380, 'sim choice (above quartz, below amorphous solubility)'),
       redox: flat(0.5, 'sim choice'),
-      fluid: FLUID,
+      fluid: QUARTZ_FLUID,
     }),
   ],
 };

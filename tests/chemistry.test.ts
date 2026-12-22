@@ -62,10 +62,10 @@ describe('kinetics', () => {
 
 describe('regimes', () => {
   it('selects opal, chalcedony, quartz, none by saturation', () => {
-    expect(growthRegime(1000, 25)).toBe('opal');
-    expect(growthRegime(200, 25)).toBe('chalcedony');
-    expect(growthRegime(50, 25)).toBe('quartz');
-    expect(growthRegime(5, 25)).toBe('none');
+    expect(growthRegime(1000, 25, 4)).toBe('opal');
+    expect(growthRegime(200, 25, 4)).toBe('chalcedony');
+    expect(growthRegime(50, 25, 4)).toBe('quartz');
+    expect(growthRegime(5, 25, 4)).toBe('none');
   });
 });
 

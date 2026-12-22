@@ -23,10 +23,10 @@ export const CATEGORIES: Category[] = [
 ];
 
 const CATEGORY_OF: Record<string, string> = {
-  temperatureOffsetC: 'fluid', silicaScale: 'fluid', activationEnergyKJ: 'fluid', samThreshold: 'fluid', opalThreshold: 'fluid',
+  temperatureOffsetC: 'fluid', silicaScale: 'fluid', activationEnergyKJ: 'fluid', samThreshold: 'fluid',
   rateR: 'crystals', rateZ: 'crystals', caxisAnisotropy: 'crystals', terminationElongation: 'crystals', calciteAnisotropy: 'crystals',
   nucleationDensity: 'crystals', cAxisConeDeg: 'crystals',
-  gravityLayering: 'supply', sealThicknessCm: 'supply', sealExponent: 'supply', sealThreshold: 'supply', rechargePerKyr: 'supply',
+  sealThicknessCm: 'supply', sealExponent: 'supply', sealThreshold: 'supply', rechargePerKyr: 'supply',
   irradiationDose: 'colour', feScale: 'colour', alScale: 'colour', heatTreatmentC: 'colour',
   rateScale: 'numerics', quartzRateFactor: 'numerics', depletionPpm: 'numerics', diffusionAlpha: 'numerics', diffusionIters: 'numerics',
   yearsPerStep: 'numerics', gridN: 'numerics',

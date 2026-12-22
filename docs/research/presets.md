@@ -24,7 +24,7 @@ Scope: eight presets the simulation can load, each as a staged timeline (tempera
 |---|---|---|
 | Pegmatite vugs 200-300 °C, high gas and salinity | **Too cold for pocket crystallisation**, though late fluids reach that range | Pocket minerals crystallise at about 430 to 360 °C [London2020, snippet, uncertain]. In amethyst from a Brazilian pegmatite, the first fluid generation has minimum trapping temperatures of 268-375 °C at 15-25 wt% NaCl eq., and a second generation 125-247 °C [Dias2021, abstract]. Use about 350-450 °C for the pocket stage and 125-375 °C for late quartz or amethyst. |
 | Epithermal veins 160-270 °C, low salinity | **Roughly right** | Epithermal ore deposition is about 150-300 °C, shallower than 1.5 km, with low-sulfidation fluids under about 5 wt% NaCl eq. [Simmons2005, snippet]. Vein amethyst in Brazil: a first generation at 249-391 °C, a second at 82-203 °C [Dias2021, abstract]. |
-| Agate nodules < 100 °C | **Right for mafic hosts; agate in general spans 20-230 °C** | Below 100 °C in basic volcanic hosts [Moxon2020, abstract]. 20-230 °C over all agates [Gotze2020, abstract]. Saxon lithophysae (thundereggs) reach about 150-190 °C [Gotze2023, abstract; Gotze2016, snippet]. Paraná geodes: 15-60 °C [ArduinRode2025]. |
+| Agate nodules < 100 °C | **Right for mafic hosts; agate in general spans 20-230 °C** | Below 100 °C in basic volcanic hosts [Moxon2020, abstract]. 20-230 °C over all agates [Gotze2020, abstract]. Saxon lithophysae (thundereggs): 134-186 °C in the quartz [Gotze2023 p.34]. Paraná geodes: 15-60 °C [ArduinRode2025]. |
 | Septarian concretions < 50 °C | **Confirmed** | Clumped isotopes give 9-19 °C for the body and early cements, with late spar up to 43 ± 6 °C [Paxton2021, abstract]. Another study gives 20-50 °C [Loyd2014, snippet]. |
 | Attribution of this mapping to Mineralogical Magazine | **Not found** | The one Mineralogical Magazine paper among the user's links [Dias2021] covers amethyst from basalt, veins and pegmatites only. |
 
@@ -188,7 +188,8 @@ What `src/sim/presets/moroccan-agate.ts` takes beyond the table above (all sim c
 - Hematite red packets are broad (pulse 40 kyr, duty 0.7, slow oscillator) rather than many fine lines; packets of 1 to 10 mm [DumanskaSlowik2013].
 - The interior chalcedony carries pale pink hematite pulses (Fe3+ throughout, [DumanskaSlowik2013]) and two dark bands for the carbonaceous matter that [Prsek2020] and [DumanskaSlowik2013] list (the dark channel of the timeline).
 - The quartz druse gets Al so it grades towards smoky (ref-12 shows a dark druse; hematite dusting of the quartz is not modelled).
-- The opal-CT band under the celadonite skin is darker (Mn 60 ppm), as the dark olive-grey band of ref-12.
+- The rim is laid down as opal-A and is labelled so when the run ends; the opal-CT seen today is aged opal-A (docs/sim-model.md "Opal", MODELLED).
+- The opal band under the celadonite skin is darker (Mn 60 ppm), as the dark olive-grey band of ref-12.
 
 ### Visual signature
 
@@ -322,7 +323,8 @@ Infill comes later, at lower temperature [Staples1965, thin sections]:
 - Moss and plume textures are iron hydroxide and silicate filaments grown into the gel.
 
 Temperatures:
-- Saxon lithophysae: fluid inclusions in macrocrystalline quartz give about 176-186 °C (snippets, **uncertain**). The abstract says silica moved at "above 150 °C", from late-magmatic fluid mixed with meteoric water [Gotze2023, abstract].
+- Saxon lithophysae [Gotze2023, full]: fluid inclusions in the macrocrystalline quartz of the agates homogenize at 134 to 186 °C (MEASURED, p.34, Table 6 p.37; host mineral p.39). The lowest value per site is a minimum trapping temperature: 157 °C (Börtewitz), 177 °C (Mügeln), 134 °C (Gröppendorf) (p.34). They constrain the quartz, not the rim.
+- The paper does not mention opal, and no opened source identifies the rim opal of a thunderegg as opal-A or opal-CT.
 - Buchanan, Oregon: cinnabar-red chalcedony puts deposition below 344 °C [Staples1965].
 
 ### Staged timeline
@@ -331,12 +333,12 @@ Temperatures:
 |---|---|---|---|---|---|---|---|
 | 1 | Spherulite growth in hot glass | 0.05 | above Tg, about 620-700 (uncertain) | n/a (melt/glass) | n/a | cristobalite + alkali feldspar (tridymite) | radial fibres, warty shell [Staples1965] |
 | 2 | Cavity opening | 0.02 | near Tg | n/a | n/a | star or pyritohedral void, 4-5 points | ribs on the exterior match the star points [Staples1965] |
-| 3 | Glass alteration, opal rim | 0.1 | > 150 (Saxony) [Gotze2023] | chalcedony / opal (S_am >> 1) | Fe oxyhydroxide traces | opal, then length-slow spherulitic shell; host glass turns to illite-smectite [Gotze2023] | colloform |
-| 4 | Banded fill | 0.5 | about 150-190 (Saxony) [Gotze2023; Gotze2016 snippet]; 20-230 for agate in general [Gotze2020] | chalcedony | Fe gives moss/plume, red-yellow; Hg (cinnabar) red at Buchanan | length-fast chalcedony, Liesegang-like bands, sectors; horizontal water-level bands possible | wall-parallel bands following the star outline |
+| 3 | Glass alteration, opal rim | 0.1 | no source for the rim | chalcedony / opal (S_am >> 1) | Fe oxyhydroxide traces | opal, then length-slow spherulitic shell; host glass turns to illite-smectite [Gotze2023] | colloform |
+| 4 | Banded fill | 0.5 | 134-186 in the later quartz (Saxony) [Gotze2023 p.34]; 20-230 for agate in general [Gotze2020] | chalcedony | Fe gives moss/plume, red-yellow; Hg (cinnabar) red at Buchanan | length-fast chalcedony, Liesegang-like bands, sectors; horizontal water-level bands possible | wall-parallel bands following the star outline |
 | 5 | Quartz centre (if a void remains) | 0.3 | same or lower | quartz | clear | euhedral quartz | druse [Staples1965] |
 | 6 | Weathering | 0.03 | ambient | none | Fe oxidation | host turns to clay, eggs weather out | n/a |
 
-Salinity and pH: no data. Late-magmatic/meteoric mixing suggests low salinity **(uncertain)**.
+Salinity: 4.96 to 9.21, average 7.45 wt% NaCl eq., in the same quartz inclusions (MEASURED, [Gotze2023] p.34). No data for the rim and the chalcedony, and no pH data.
 
 ### Visual signature
 
@@ -354,11 +356,12 @@ Salinity and pH: no data. Late-magmatic/meteoric mixing suggests low salinity **
 
 - Stages 3 to 5 of the table only: stages 1, 2 and 6 are pre-history or weathering and are not simulated. The cavity is the crack generator's result at t = 0 (4 to 5 pointed star, [Staples1965]).
 - Host nodule radius 7.5 cm, within the baseball size of [OreBin1965]; shell thickness is the sim choice of the table.
-- Temperatures: chalcedony 152 °C (Saxony 150 to 190 °C, [Gotze2023]; the low end, chosen when the sim's old gravity threshold needed S_am above 1.5), quartz 145 to 130 °C (150 °C or lower). The opal rim is at 118 °C, not above 150 °C: the sim caps silica at 1000 ppm and opal-CT needs S_am above 2. This departs from [Gotze2023] and is a limit of the parameter ranges, not a finding.
-- Round 2 (issue 38): wedge cavity with a polygonal core (ref-26), Mn track for the dark wall band, little pigment so the bands are blue-grey and white, wider pulse bands. The opal-CT and gravity S_am minimums were audited: no source gives an S_am number, so they stay (docs/sim-model.md, "Thunderegg preset").
+- Temperatures: chalcedony 152 °C (an analogue: [Gotze2023] measured 134 to 186 °C in the later quartz), quartz 145 to 134 °C (inside that range). The opal rim is at 118 °C (INFERRED): no source gives its temperature, and at the 1000 ppm cap the fluid makes a sol only below about 128 °C.
+- Salinity: the measured 7.45 wt% NaCl eq. in the quartz stage only. The earlier stages keep the 0.2 wt% proxy, because 7.45 wt% there would flocculate the rim sol completely (docs/sim-model.md "Opal").
+- Round 2 (issue 38): wedge cavity with a polygonal core (ref-26), Mn track for the dark wall band, little pigment so the bands are blue-grey and white, wider pulse bands.
 - Details round (ref-26): the Mn wall track now holds 50 ppm (fully dark) for the first 14 % of the chalcedony stage and falls to 0 at 22 % (was 7 % and 12 %), so the dark translucent band along the wall is thicker; a short `white chalcedony` stage (1.5 kyr, no Fe, no pigment, same temperature and silica as the banded stage) sits between the banded chalcedony and the quartz, for the white band before the drusy centre in ref-26. Staples1965 gives opal then chalcedony then quartz and the Fe and Mn oxides in the first layers; the white band and the widths are read off ref-26 (sim choices, no source gives them).
 - Order opal, chalcedony, quartz, with Fe oxyhydroxide traces and Liesegang-like bands [Staples1965]. Horizontal water-level bands: strong gravity layering (a sim choice, the mechanism is the settling of silica sol [Gotze2020]).
-- Flat-band gate (issue 52): the stages follow the Holzhey 2001 order for Thuringian lithophysae (Fig. 17 p.170): opal skin, wall-layered chalcedony (152 °C, steady supply, S_am under the sol threshold S_crit), water-level chalcedony (118 °C, inside Holzhey's 68 and 128 °C for horizontal agate, Table 9 p.176; short silica pulses above S_crit), the white band, quartz. The fluid has no source here: pH 7 and 0.2 wt% NaCl eq. (SC1994 parent water as an analogue) and, in the water-level stage, 1 mM Al are labelled proxies (`src/sim/presets/thunderegg.ts`, docs/sim-model.md "Flat-band gate").
+- Flat-band gate (issue 52): the stages follow the Holzhey 2001 order for Thuringian lithophysae (Fig. 17 p.170): opal skin, wall-layered chalcedony (152 °C, steady supply, S_am under the sol threshold S_crit), water-level chalcedony (118 °C, inside Holzhey's 68 and 128 °C for horizontal agate, Table 9 p.176; short silica pulses above S_crit), the white band, quartz. Before the quartz stage the fluid has no source: pH 7 and 0.2 wt% NaCl eq. (SC1994 parent water as an analogue) and, in the water-level stage, 1 mM Al are labelled proxies (`src/sim/presets/thunderegg.ts`, docs/sim-model.md "Flat-band gate").
 - Not taken: moss and plume inclusions, the spherulitic length-slow shell, cinnabar red, the host alteration to illite-smectite.
 - Durations are sim choices: at these temperatures the supply limits the fill, so the stages last 0.3 to 23 kyr in the sim.
 
@@ -370,13 +373,14 @@ Salinity and pH: no data. Late-magmatic/meteoric mixing suggests low salinity **
 | lithophysa size in ignimbrite | mostly < 2.5, up to > 30 | cm | n/a | OreBin1970 |
 | star points | 4 or 5 (12-pyramid pyritohedron) | count | 5 | Staples1965 |
 | cavity-opening T | above Tg, about 620-700 | °C | 650 | Breitkreuz2013 (snippet, uncertain) |
-| infill T | about 150-190 (Saxony); 20-230 (agate generally) | °C | 160 | Gotze2023; Gotze2016 (snippet); Gotze2020 |
+| infill T | 134-186 (Saxony, quartz); 20-230 (agate generally) | °C | 160 | Gotze2023 p.34; Gotze2020 |
 | infill upper bound (cinnabar) | < 344 | °C | n/a | Staples1965 |
 | infill order | opal, spherulitic shell, chalcedony, quartz | n/a | same | Staples1965 |
 | host | rhyolite flow or welded tuff; host glass altered to illite-smectite | n/a | rhyolite | Staples1965; Gotze2023 |
 | host age | late Oligocene to early Miocene (OR); Permian (SN) | n/a | n/a | OreBin1965; Gotze2023 |
 | shell thickness | not found | cm | 2 (sim choice) | none |
-| salinity, pH | not found | n/a | low, neutral (sim choice) | none |
+| salinity (quartz) | 4.96-9.21, average 7.45 | wt% NaCl eq. | 7.45 in the quartz stage, 0.2 before (proxy) | Gotze2023 p.34 |
+| pH | not found | n/a | neutral (sim choice) | none |
 
 ---
 
@@ -729,7 +733,7 @@ Access level in brackets: **full** = full text read; **abstract** = abstract rea
 - [Gilg2014] Gilg H.A., Krüger Y., Taubald H., van den Kerkhof A.M., Frenz M., Morteani G. (2014) Mineralisation of amethyst-bearing geodes in Ametista do Sul (Brazil) from low-temperature sedimentary brines: evidence from monophase liquid inclusions and stable isotopes. *Mineralium Deposita* 49(7), 861-877. doi:10.1007/s00126-014-0522-7 [abstract and text fragments via snippets; the open BORIS copy, https://boris-portal.unibe.ch/bitstreams/a51173ff-9545-4ced-a523-337e2d28a29f/download, was behind a bot challenge and was not opened]
 - [Gotze2016] Götze J., Möckel R., Vennemann T., Müller A. (2016) Origin and geochemistry of agates in Permian volcanic rocks of the Sub-Erzgebirge basin, Saxony (Germany). *Chemical Geology* 428, 77-91. doi:10.1016/j.chemgeo.2016.02.023 [snippet]
 - [Gotze2020] Götze J., Möckel R., Pan Y. (2020) Mineralogy, geochemistry and genesis of agate: a review. *Minerals* 10, 1037. doi:10.3390/min10111037 [abstract; full text 403]
-- [Gotze2023] Götze J., Möckel R., Pan Y., Müller A. (2024, online 2023) Geochemistry and formation of agate-bearing lithophysae in Lower Permian volcanics of the NW-Saxonian Basin (Germany). *Mineralogy and Petrology* 118, 23-40. doi:10.1007/s00710-023-00841-2 [abstract]
+- [Gotze2023] Götze J., Möckel R., Pan Y., Müller A. (2024, online 2023) Geochemistry and formation of agate-bearing lithophysae in Lower Permian volcanics of the NW-Saxonian Basin (Germany). *Mineralogy and Petrology* 118, 23-40. doi:10.1007/s00710-023-00841-2 [full]
 - [Hartmann2012] Hartmann L.A., Medeiros J.T.N., Petruzzellis L.T. (2012) Numerical simulations of amethyst geode cavity formation by ballooning of altered Paraná volcanic rocks, South America. *Geofluids* 12(2), 133-141. doi:10.1111/j.1468-8123.2011.00346.x [abstract via OpenAlex]
 - [Hayes1964] Hayes J.B. (1964) Geodes and concretions from the Mississippian Warsaw Formation, Keokuk region, Iowa, Illinois, Missouri. *Journal of Sedimentary Petrology* 34(1), 123-133. [truncated abstract via snippet]
 - [Hendry2006] Hendry J.P., Pearson M.J., Trewin N.H., Fallick A.E. (2006) Jurassic septarian concretions from NW Scotland record interdependent bacterial, physical and chemical processes of marine mudrock diagenesis. *Sedimentology* 53(3), 537-565. doi:10.1111/j.1365-3091.2006.00779.x [abstract]

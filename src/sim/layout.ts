@@ -19,6 +19,8 @@ export const Material = {
   Barite: 12,
   Dolomite: 13,
   Pyrite: 14,
+  /** Amorphous opal as laid down from a sol (issue 59); ages to OpalCT. */
+  OpalA: 15,
 } as const;
 export type MaterialId = (typeof Material)[keyof typeof Material];
 
@@ -72,6 +74,8 @@ export const MATERIALS: readonly MaterialDef[] = [
   // Dolomite (rhombohedral carbonate crust) and pyrite (opaque metal cubes): faceted crystal materials like celestine.
   { id: Material.Dolomite, name: 'Dolomite', cls: 'crystal', flags: SOLID | CRYSTAL },
   { id: Material.Pyrite, name: 'Pyrite', cls: 'crystal', flags: SOLID | CRYSTAL },
+  // Opal-A (issue 59, opal.ts): the same class as opal-CT, which it becomes with time at temperature.
+  { id: Material.OpalA, name: 'OpalA', cls: 'layer', flags: SOLID | WALL | LAYER | BANDED },
 ];
 /** Flag word of a material id (0 for an id outside the table). */
 export const matFlags = (m: number) => MATERIALS[m]?.flags ?? 0;

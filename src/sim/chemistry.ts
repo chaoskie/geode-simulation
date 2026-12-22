@@ -91,11 +91,11 @@ export type Regime ='none' | 'quartz' | 'chalcedony' | 'opal';
 
 /**
  * Sunagawa-style growth regime from saturation ratios (formation.md section 3).
- * opalThreshold: S_am above which opal-CT forms instead of chalcedony (uncertain, tunable).
+ * sCrit: S_am above which the fluid makes a sol and opal forms instead of chalcedony (fluid.ts solNucleationThreshold).
  */
-export function growthRegime(cPpm: number, tC: number, opalThreshold = 3): Regime {
+export function growthRegime(cPpm: number, tC: number, sCrit: number): Regime {
   const sAm = cPpm / amorphousSilicaSolubilityPpm(tC);
-  if (sAm > opalThreshold) return 'opal';
+  if (sAm > sCrit) return 'opal';
   if (sAm > 1) return 'chalcedony';
   if (cPpm / quartzSolubilityPpm(tC) > 1) return 'quartz';
   return 'none';

@@ -33,7 +33,7 @@ describe('thunderegg preset', () => {
     const params = resolveParams(p.params);
     const starts = stageStarts(p);
     const rim = compositionAt(p, params, starts[0] + 10);
-    expect(rim.silicaPpm / amorphousSilicaSolubilityPpm(rim.tempC)).toBeGreaterThan(params.opalThreshold);
+    expect(rim.silicaPpm / amorphousSilicaSolubilityPpm(rim.tempC)).toBeGreaterThan(rim.fluid.sCrit);
     // share of the stage with the inflow above S_crit (the supply that can make a sol)
     const share = (si: number) => {
       let above = 0, n = 0;
@@ -54,7 +54,10 @@ describe('thunderegg preset', () => {
     expect(mid.fluid.flocculation).toBeGreaterThan(0.9);
     const tl = compileBulkTimeline(p, params);
     const per = (si: number) => tl.between(starts[si], starts[si] + p.stages[si].durationYears).sediment / p.stages[si].durationYears;
-    expect(per(1)).toBeLessThan(1e-6 * per(2));
+    // the wall stage makes no sol of its own: only the last burst of the rim stage washes out and settles in its first years
+    const own = tl.between(starts[1] + 40, starts[2]).sediment / (starts[2] - starts[1] - 40);
+    expect(own).toBeLessThan(1e-6 * per(2));
+    expect(per(1)).toBeLessThan(1e-3 * per(2));
     expect(per(3)).toBeLessThan(1e-3 * per(2));
   });
   it('only the water-level stage opts in to level bands, and the kernel has the sink rule', () => {

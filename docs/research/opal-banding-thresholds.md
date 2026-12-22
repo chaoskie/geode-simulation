@@ -278,7 +278,7 @@ At 150 °C all settling is 5.2 times faster.
 
 ## 4. Proposal for the gates
 
-The maintainer decides. No sim code is changed by this research step. Each proposal states what it replaces, which inputs it needs, and what stays a proxy.
+**Status:** 4.1 is built (issue 59, `docs/sim-model.md` "Opal"), with the test on the supply instead of the reservoir's monomer; 4.2 is built (issues 52 and 79). The text below is the proposal as written. Each proposal states what it replaces, which inputs it needs, and what stays a proxy.
 
 ### 4.1 Opal: replace `opalThreshold` with nucleation plus ageing
 
@@ -297,11 +297,11 @@ Expose `A` and `Ea` of each step as tunables. Replace the earlier "cation multip
 |---|---|---|---|---|---|---|
 | Moroccan opal-CT rim | 80 | 900 | 3.2 | 2.5 | yes | 7.8e5; 6.3e6 yr |
 | Thunderegg opal rim | 118 | 1000 | 2.2 | 2.03 | yes, just | 8.5e4; 6.2e5 yr |
-| Thunderegg opal at Götze 2023's above 150 °C | 170 | 1000 | 1.35 | 1.66 | no, needs about 1240 ppm or more | 7.6e3; 4.9e4 yr |
+| Thunderegg opal at 170 °C (no source: Götze 2023 does not mention opal, its 134 to 186 °C are of the quartz, p.34) | 170 | 1000 | 1.35 | 1.66 | no, needs about 1240 ppm or more | 7.6e3; 4.9e4 yr |
 | Thunderegg banded chalcedony | 152 | 1000 | 1.6 | 1.77 | no | |
 | Paraná chalcedony | 30 | 230 | 1.8 | 3.6 | no | |
 
-So: the Moroccan rim forms as opal and would need a long hot history or the `mgNuclei` flag to be opal-CT when the run ends (Dumańska-Słowik 2013 shows it is opal-CT today, after about 200 Myr). The thunderegg rim can move up toward Götze's temperature only if its silica is raised above the current 1000 ppm cap (a sim choice) and the above-100 °C extrapolation of `S_crit` is accepted. At 170 °C a sol-born opal would be opal-CT within about 1e4 to 5e4 yr, which matches the "hot opal is CT" observation without a temperature rule.
+So: the Moroccan rim forms as opal and would need a long hot history or the `mgNuclei` flag to be opal-CT when the run ends (Dumańska-Słowik 2013 shows it is opal-CT today, after about 200 Myr). The thunderegg rim can move above 150 °C only if its silica is raised above the current 1000 ppm cap (a sim choice) and the above-100 °C extrapolation of `S_crit` is accepted. At 170 °C a sol-born opal would be opal-CT within about 1e4 to 5e4 yr, which matches the "hot opal is CT" observation without a temperature rule.
 
 **Why not the candidate "opal type by temperature" from #59.** Section 1.3: it fails in both directions, and the data behind it are two isotope maxima and one fluid-inclusion sample. Ageing reproduces the same correlation (hot opal-A turns into CT in 1e3 to 1e5 yr, cool opal-A stays A for 1e7 yr or more) and also explains the exceptions.
 
