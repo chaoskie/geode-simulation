@@ -188,8 +188,9 @@ export interface Preset {
   /** What happens to the remaining fluid when the last stage ends. auto = enhydro if sealed, else drain. */
   end: EndMode;
   /**
-   * Ageing of opal-A to opal-CT after the run, at one temperature (issue 59, opal.ts). Off by default: how fast silica ages in a sealed
-   * geode after the fluid has left is contested (docs/research/opal-banding-thresholds.md 1.4, tension 2).
+   * Ageing of opal-A to opal-CT after the run, at one temperature (issue 59, opal.ts). Off unless
+   * the opal phase of the real geode today is measured (only moroccan-agate): how fast silica ages in a sealed geode after the fluid has
+   * left is contested (docs/research/opal-banding-thresholds.md 1.4, tension 2).
    */
   postFormationAgeing?: { years: number; tempC: number; src: string };
   /** Parameter overrides that belong to this preset (the caller's overrides win). */

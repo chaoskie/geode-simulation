@@ -84,13 +84,23 @@ describe('ageing of opal-A to opal-CT', () => {
     expect(a.bornLimit(10_000, true)).toBe(10_000); // 200 Myr at 25 °C converts all of it
     expect(validatePreset({ ...p, postFormationAgeing: { years: 0, tempC: 25, src: '' } }).length).toBe(2);
   });
-  it('the options are off in every preset, and only two presets have opal', () => {
+  it('mgNuclei is off in every preset, only the Moroccan rim ages after the run, and only two presets have opal', () => {
     for (const p of Object.values(PRESETS)) {
-      expect(p.postFormationAgeing, p.id).toBeUndefined();
+      expect(p.postFormationAgeing !== undefined, p.id).toBe(p.id === 'moroccan-agate');
       for (const s of p.stages) expect(s.mgNuclei, `${p.id}/${s.name}`).toBeUndefined();
     }
     expect(Object.values(PRESETS).filter(usesOpal).map((p) => p.id).sort()).toEqual(['moroccan-agate', 'thunderegg']);
     expect(PARAMS.map((d) => d.key as string)).not.toContain('opalThreshold');
+  });
+  it('the Moroccan rim is opal-CT today with both rate fits, as measured (DumanskaSlowik2013)', () => {
+    const q = getPreset('moroccan-agate');
+    const end = presetDurationYears(q);
+    const rimEnd = q.stages[0].durationYears + q.stages[1].durationYears;
+    for (const fit of Object.values(OPAL_AGEING_FITS)) {
+      const a = compileOpalAgeing(q, resolveParams(q.params, fit));
+      expect(a.bornLimit(end)).toBeLessThan(q.stages[0].durationYears); // none during the run
+      expect(a.bornLimit(end, true)).toBeGreaterThan(rimEnd);
+    }
   });
   it('the Moroccan rim is mostly opal-A when the run ends; the oldest thunderegg rim is about half opal-CT', () => {
     const end = (id: string, p = {}) => { const q = getPreset(id); return compileOpalAgeing(q, resolveParams(q.params, p)).converted(0, presetDurationYears(q)); };
