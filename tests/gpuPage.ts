@@ -1,7 +1,7 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 
-// Shared start-up of the headless Chrome GPU tests that need a real GPU (tests/eventGpu.test.ts, tests/flatBandGpu.test.ts). It asks for
+// Shared start-up of the headless Chrome GPU tests that need a real GPU (tests/eventGpu.test.ts, tests/sedimentGpu.test.ts). It asks for
 // the adapter on a blank page first, so a machine without a hardware WebGPU adapter (a CI runner: no adapter, or a software one that
 // would run the kernels for minutes) skips in about a second instead of waiting for the check page to time out.
 

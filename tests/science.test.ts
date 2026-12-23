@@ -109,10 +109,12 @@ describe('affectedPresets (scoping of global parameters)', () => {
     expect(scope('druseTransmission')).not.toContain('parana-amethyst');
   });
 
-  it('scopes the fluid and flat-band gate parameters to presets with a fluid stage (read from the parameter label)', () => {
+  it('scopes the fluid and bulk reservoir parameters to presets with a fluid stage (read from the parameter label)', () => {
     const withFluid = ids.filter((p) => PRESETS[p].stages.some((s) => s.fluid));
     expect(withFluid).toEqual(['parana-amethyst', 'thunderegg']);
-    for (const key of ['solParticleNm', 'nucleationBarrierKT', 'polyvalentCritMM', 'colloidVisibleGL', 'colloidGelGL']) expect(scope(key)).toEqual(withFluid);
+    for (const key of ['solParticleNm', 'nucleationBarrierKT', 'polyvalentCritMM', 'colloidGelGL', 'bulkExchangePerKyr', 'colloidSettleYears', 'sedimentPorosity']) {
+      expect(scope(key)).toEqual(withFluid.filter((p) => !PRESETS[p].params || !(key in PRESETS[p].params!)));
+    }
   });
 
   it('keeps every preset for a parameter no mineral or stage option reads', () => {
@@ -121,15 +123,15 @@ describe('affectedPresets (scoping of global parameters)', () => {
     expect(scope('sealExponent')).toEqual(free('sealExponent'));
   });
 
-  it('scopes settle parameters to presets with a levelBands stage (read from the parameter label)', () => {
-    const stage = (levelBands: boolean) => ({ ...PRESETS['quartz-geode'].stages[0], levelBands });
+  it('scopes a stage-option parameter to presets with a stage that has the option, unless the preset overrides it', () => {
+    const stage = (fluid: boolean) => ({ ...PRESETS['quartz-geode'].stages[0], fluid: fluid ? PRESETS.thunderegg.stages[0].fluid : undefined });
     const fake = {
-      flat: { ...PRESETS['quartz-geode'], params: undefined, stages: [stage(false)] },
-      banded: { ...PRESETS['quartz-geode'], params: undefined, stages: [stage(false), stage(true)] },
-      own: { ...PRESETS['quartz-geode'], params: { settleStrength: 3 }, stages: [stage(true)] },
+      dry: { ...PRESETS['quartz-geode'], params: undefined, stages: [stage(false)] },
+      wet: { ...PRESETS['quartz-geode'], params: undefined, stages: [stage(false), stage(true)] },
+      own: { ...PRESETS['quartz-geode'], params: { bulkExchangePerKyr: 300 }, stages: [stage(true)] },
     };
     const run = (key: string) => affectedPresets(param(key), Object.keys(fake), fake, users, stageMinerals) as string[];
-    expect(run('settleStrength')).toEqual(['banded']);
-    expect(run('settleWallDamp')).toEqual(['banded', 'own']);
+    expect(run('bulkExchangePerKyr')).toEqual(['wet']);
+    expect(run('colloidSettleYears')).toEqual(['wet', 'own']);
   });
 });
