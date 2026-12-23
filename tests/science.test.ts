@@ -114,7 +114,7 @@ describe('affectedPresets (scoping of global parameters)', () => {
     expect(withFluid).toEqual(['parana-amethyst', 'thunderegg']);
     // the sol barrier also gates the opal mineral (issue 59), so it reaches the preset with an opal stage and no fluid block
     expect(scope('nucleationBarrierKT').sort()).toEqual([...withFluid, 'moroccan-agate'].sort());
-    for (const key of ['solParticleNm', 'polyvalentCritMM', 'colloidGelGL', 'bulkExchangePerKyr', 'colloidSettleYears', 'sedimentPorosity']) {
+    for (const key of ['solParticleNm', 'polyvalentCritMM', 'flocExponent', 'colloidGelGL', 'bulkExchangePerKyr', 'colloidSettleYears', 'sedimentPorosity']) {
       expect(scope(key)).toEqual(withFluid.filter((p) => !PRESETS[p].params || !(key in PRESETS[p].params!)));
     }
   });

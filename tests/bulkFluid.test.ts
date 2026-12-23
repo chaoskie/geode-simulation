@@ -3,7 +3,7 @@ import { bulkForcing, compileBulkTimeline, sedimentVolumeFraction, solveBulk, us
 import { amorphousSilicaSolubilityPpm } from '../src/sim/chemistry';
 import { defaultParams, resolveParams } from '../src/sim/params';
 import { PRESETS, getPreset, presetDurationYears } from '../src/sim/presets';
-import { stageStarts } from '../src/sim/timeline';
+import { compositionAt, stageStarts } from '../src/sim/timeline';
 
 const CEQ = 400;
 const piece = (o: Partial<BulkForcing> & { t0: number; t1: number }): BulkForcing => ({ cin: 500, ceq: CEQ, sCrit: 2, q: 0, lambda: 0, cGel: 1e9, ...o });
@@ -257,5 +257,26 @@ describe('sediment volume (OBT 2.2 mass per episode)', () => {
     const um = sedimentVolumeFraction(amorphousSilicaSolubilityPpm(25), 0.5) * 5e4;
     expect(um).toBeGreaterThan(5);
     expect(um).toBeLessThan(7);
+  });
+});
+
+describe('exchange rate per preset (issue 79, docs/sim-model.md "Exchange rate per preset")', () => {
+  it('follows from the mass balance q = 2.65e6 f / (dC T) with the documented f, dC and T', () => {
+    for (const [id, si, f, dC, T, settled] of [['thunderegg', 2, 0.21, 183, 4.7, 0.93], ['parana-amethyst', 1, 0.041, 244, 22.5, 1]] as const) {
+      const pr = getPreset(id), pa = resolveParams(pr.params), tl = compileBulkTimeline(pr, pa);
+      const t0 = stageStarts(pr)[si], dur = pr.stages[si].durationYears, n = 20_000, h = dur / n;
+      let years = 0, drop = 0;
+      for (let k = 0; k < n; k++) {
+        const t = t0 + k * h, c = compositionAt(pr, pa, t + h / 2);
+        if (c.fluid.sAm <= c.fluid.sCrit) continue;
+        years += h;
+        drop += (c.silicaPpm - tl.between(t, t + h).meanM) * h;
+      }
+      const share = tl.between(t0, t0 + dur).sediment / 2.65e6; // solid quartz per volume of fluid
+      expect(years / 1000 / T, `${id} T`).toBeCloseTo(1, 1);
+      expect(drop / years / dC, `${id} dC`).toBeCloseTo(1, 1);
+      expect(share / f, `${id} f`).toBeCloseTo(1, 1);
+      expect((2.65e6 * f) / (dC * T) / settled / pa.bulkExchangePerKyr, `${id} q`).toBeCloseTo(1, 1);
+    }
   });
 });

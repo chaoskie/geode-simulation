@@ -28,7 +28,10 @@ export const paranaAmethyst: Preset = {
   provisional: false,
   end: 'drain',
   // a permeable amethyst druse keeps feeding its tips (numerical, see docs/sim-model.md, druse permeability)
-  params: { druseTransmission: 0.2, secondarySqz: 3 },
+  // bulkExchangePerKyr (issue 79), PROXY from the mass balance q = 2.65e6 f / (dC T), docs/sim-model.md "Exchange rate per preset": f 0.042 (flat
+  // bands of porosity 0.5 filling 11 % of the fluid volume, 30 % of the chalcedony, the low end of MoxonPalyanova2020 pp.15-16), dC 244 mg/L SiO2 (supply minus
+  // the mean monomer while a sol forms), T 22.5 kyr (the three spikes). A groundwater supply needs 30 to 60 per kyr to fill half or all of it
+  params: { druseTransmission: 0.2, secondarySqz: 3, bulkExchangePerKyr: 20 },
   cavity: {
     boxCm: 14,
     nodule: { radiiCm: [6.4, 6.0, 6.0], bumpAmp: 0.05, bumpFreq: 2.5 },

@@ -81,7 +81,10 @@ The infill is low temperature and much later than the lava:
 
 Notes for the model:
 - Stage II can alternate with a return to stage I (chalcedony, then quartz, then chalcedony again), which is evidence of a second pulse of highly supersaturated fluid. Some geodes hold only stage I, and some are empty [ArduinRode2025].
-- Present-day groundwater in the basalt carries 19-24 mg/L Si [ArduinRode2025]. Silica geothermometers on it give 30-39 °C (amorphous silica) and 62-70 °C (quartz). That fits a quartz-saturated fluid with S_am < 1, i.e. the faceted regime.
+- Present-day groundwater in the basalt carries 19.2-24.2 mg/L Si, about 41-52 mg/L SiO2 [ArduinRode2025 p.712, MEASURED].
+- Water budget [ArduinRode2025 p.717]: from 23.24 mg/L "dissolved Si" and a limit of 7 mg/L the authors get at least 163 L of water per cm³ of quartz, over "millions of years" (their interpretation, not a date). The 163 L only follows if the drop of 16.24 mg/L is read as SiO2 (2650 / 16.24). Read as Si, the unit of the measurement, the drop is 34.7 mg/L SiO2 and the need is about 76 L per cm³ (INFERRED), so the published figure is about 2.1 times too high.
+- Exchange in the sim: 20 cavity volumes per kyr (PROXY, docs/sim-model.md "Exchange rate per preset").
+- Silica geothermometers on that groundwater give 30-39 °C (amorphous silica) and 62-70 °C (quartz). That fits a quartz-saturated fluid with S_am < 1, i.e. the faceted regime.
 
 ### Cavity and host
 
@@ -122,7 +125,8 @@ Hematite inclusions show as small brownish plates inside the amethyst. Amethyst 
 | stage III-IV T (calcite, gypsum) | < 45; calcite about 24 at Artigas | °C | 30 | Gilg2014; Morteani2010 |
 | salinity stage II / III / IV (BR) | 5.3 / 3.4 / 0.3 | wt% NaCl eq. | same | Gilg2014 (abstract) |
 | salinity (UY) | 0 to about 3 | wt% NaCl eq. | 1 | ArduinRode2025 |
-| fluid SiO2 (groundwater analogue) | 19-24 Si | mg/L | 22 | ArduinRode2025 |
+| fluid silica (groundwater analogue) | 19.2-24.2 as Si (41-52 as SiO2) | mg/L | 22 as Si | ArduinRode2025 p.712 |
+| exchange of the cavity fluid | not found; 30-60 from the groundwater budget (INFERRED) | per kyr | 20 (proxy) | none |
 | redox switch | reducing (stage I) to oxidising (II-IV) | n/a | at stage II start | Gilg2014 (snippet) |
 | pyrite δ34S stage I | -25 to -32 | ‰ | n/a | Gilg2014 (snippet) |
 | late phases | calcite, gypsum, barite (BR); calcite, fluorite, pyrite, goethite (UY) | n/a | calcite on | Gilg2014; ArduinRode2025 |
@@ -230,7 +234,7 @@ What `src/sim/presets/moroccan-agate.ts` takes beyond the table above (all sim c
 - **What it is:** an agate or chalcedony nodule whose central void still holds liquid water and a movable bubble. No primary study of enhydro formation was found.
 - **What the sources show:**
   1. Basalt geodes in the Paraná province crystallised from groundwater-like fluid at 15-60 °C [ArduinRode2025] or 40-90 °C [Gilg2014]. The fluid ranged from pure water up to about 3-5 wt% NaCl eq.
-  2. Closed geodes still hold water today. In a closed Uruguayan geode, that water resembles present groundwater but is depleted in SiO2: 7 mg/L, against 19-24 mg/L Si in groundwater. Its isotopes are slightly shifted from the groundwater baseline. The authors read this as interconnectivity that is "not instantaneous" [ArduinRode2025]. So the water in a closed geode is probably not the original mineralising fluid, but it exchanges only slowly.
+  2. Closed geodes still hold water today. In a closed Uruguayan geode, that water resembles present groundwater but is depleted in silica: under 7 mg/L Si, against 19.2-24.2 mg/L Si in groundwater (MEASURED, p.712). The paper mixes units: p.712 gives the 7 mg/L as Si, p.714 as SiO2. Its isotopes are slightly shifted from the groundwater baseline. The authors read this as interconnectivity that is "not instantaneous" [ArduinRode2025]. So the water in a closed geode is probably not the original mineralising fluid, but it exchanges only slowly.
   3. Wikipedia's statement that the chalcedony shell is permeable is tagged "dubious" there [Enhydro-WP, pointer only]. Point 2 is the better evidence for slow exchange.
 - **Butler et al. 2014 (GSA abstract only, a poster; not peer reviewed) [Butler2014]:**
   - Enhydro agates from Rio Grande do Sul, Brazil, are said to have begun forming 60-40 Ma ago. That age conflicts with the 134 Ma host and is not supported by the papers above.
@@ -275,7 +279,7 @@ Base it on `parana-amethyst` or a plain agate preset, then add the sealing stage
 | 2 | Quartz lining (optional) | 0.2 | same | quartz | low | same | drusy quartz | small points |
 | 3 | Seal | instant | same | none | n/a | n/a | the shell becomes effectively impermeable (sim switch) | n/a |
 | 4 | Cooling to the surface | long | to 20 | none | n/a | n/a | vapour bubble = contraction fraction (table above) | n/a |
-| 5 | Slow exchange or loss (optional) | very long | ambient | none | SiO2-depleted water (7 mg/L) [ArduinRode2025] | as groundwater | bubble grows if water is lost (sim choice) | n/a |
+| 5 | Slow exchange or loss (optional) | very long | ambient | none | silica-depleted water (under 7 mg/L Si, p.712; written as SiO2 on p.714) [ArduinRode2025] | as groundwater | bubble grows if water is lost (sim choice) | n/a |
 
 ### Visual signature
 
@@ -363,7 +367,7 @@ Salinity: 4.96 to 9.21, average 7.45 wt% NaCl eq., in the same quartz inclusions
 - Order opal, chalcedony, quartz, with Fe oxyhydroxide traces and Liesegang-like bands [Staples1965]. Horizontal water-level bands: strong gravity layering (a sim choice, the mechanism is the settling of silica sol [Gotze2020]).
 - Flat-band gate (issue 52): the stages follow the Holzhey 2001 order for Thuringian lithophysae (Fig. 17 p.170): opal skin, wall-layered chalcedony (152 °C, steady supply, S_am under the sol threshold S_crit), water-level chalcedony (118 °C, inside Holzhey's 68 and 128 °C for horizontal agate, Table 9 p.176; short silica pulses above S_crit), the white band, quartz. Before the quartz stage the fluid has no source: pH 7 and 0.2 wt% NaCl eq. (SC1994 parent water as an analogue) and, in the water-level stage, 1 mM Al are labelled proxies (`src/sim/presets/thunderegg.ts`, docs/sim-model.md "Flat-band gate").
 - Not taken: moss and plume inclusions, the spherulitic length-slow shell, cinnabar red, the host alteration to illite-smectite.
-- Durations are sim choices: at these temperatures the supply limits the fill, so the stages last 0.3 to 23 kyr in the sim.
+- Durations are sim choices: at these temperatures the supply limits the fill, so the stages last 1.3 to 10.5 kyr in the sim. The cavity fluid is exchanged 700 times per kyr (PROXY, docs/sim-model.md "Exchange rate per preset").
 
 ### Machine table
 

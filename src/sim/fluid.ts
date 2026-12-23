@@ -9,6 +9,8 @@
 //   Mg_crit  not in Iler: Ca_crit times Metin 2010's MgCl2 / CaCl2 ratio 1.3 / 2.3 mM (MEASURED ratio, its use for Mg INFERRED)
 //   Fe, Al   labelled proxy `polyvalentCritMM` (Iler 1979 p.379: polyvalent metals act at very low concentration; the one number is
 //            Cu at 1e-3 M at pH 5.2; Moxon and Palyanova 2020 p.11: 10 to 40 ppm Fe3+ had no visible effect, OBT 2.1)
+//   F        relative coagulation rate: (c / c_crit)^n below the critical concentration, 1 above it. n = `flocExponent`, van der Linden
+//            et al. 2015 Table 1 (MEASURED for NaCl on silica; its use for Ca, Mg, Fe and Al is INFERRED)
 //   pKa1     silicic acid dissociation for the pH factor of the amorphous solubility: a labelled proxy fitted to the factors of OBT 1.1
 //            (pH 9: 1.15 at 25 C, 1.8 to 2.4 above 100 C; MODELLED from PHREEQC constants in OBT, the constants themselves are not in the docs)
 
@@ -152,7 +154,7 @@ export interface FluidState {
   alMM: number;
   /** Sol nucleation threshold S_crit(T, pH). */
   sCrit: number;
-  /** Flocculation F in 0..1. */
+  /** Flocculation F in 0..1: the coagulation rate relative to that at the critical concentration. */
   flocculation: number;
   /** The input that sets F (the largest ratio), or 'none'. */
   flocBy: 'none' | 'na' | 'ca' | 'mg' | 'fe3' | 'al';
@@ -166,15 +168,18 @@ export interface FluidState {
 }
 
 /**
- * Flocculation of the sol, F = clamp(max(Na / N_crit, Ca / Ca_crit, Mg / Mg_crit, Fe3 / P, Al / P), 0, 1) with P = `polyvalentCritMM`
- * (OBT 4.2, the maintainer's formula of issue 52 extended by Mg, Fe and Al). `colloidPpm` is the silica above amorphous saturation, the
+ * Flocculation of the sol, F = clamp(max(Na / N_crit, Ca / Ca_crit, Mg / Mg_crit, Fe3 / P, Al / P), 0, 1)^n with P = `polyvalentCritMM`
+ * and n = `flocExponent`. The ratio is OBT 4.2 (the maintainer's formula of issue 52 extended by Mg, Fe and Al). The power is the rate law
+ * of slow coagulation: below the critical concentration only one collision in W sticks, and W falls as a power of the salt concentration.
+ * Van der Linden 2015 (Table 1) measured gelation times of silica that go as c^-5.67 to c^-6.60 in NaCl. So the sol is practically stable
+ * well below the limit, as Iler 1979 describes, but the rate never is exactly zero. `colloidPpm` is the silica above amorphous saturation, the
  * C of the Na law (ppm / 1e4 = g per 100 ml).
  */
 export function flocculation(
   f: Pick<FluidState, 'pH' | 'naMM' | 'caMM' | 'mgMM' | 'fe3MM' | 'alMM'>,
   tC: number,
   colloidPpm: number,
-  params: Pick<ParamValues, 'solParticleNm' | 'polyvalentCritMM'>,
+  params: Pick<ParamValues, 'solParticleNm' | 'polyvalentCritMM' | 'flocExponent'>,
 ): { F: number; by: FluidState['flocBy'] } {
   const d = params.solParticleNm;
   const terms: [FluidState['flocBy'], number][] = [
@@ -186,7 +191,7 @@ export function flocculation(
   ];
   let by: FluidState['flocBy'] = 'none', best = 0;
   for (const [k, v] of terms) if (v > best) { best = v; by = k; }
-  return { F: Math.min(1, best), by };
+  return { F: Math.min(1, best) ** params.flocExponent, by };
 }
 
 /**
@@ -222,7 +227,7 @@ export function fluidStateAt(
   frac: number,
   tC: number,
   cPpm: number,
-  params: Pick<ParamValues, 'solParticleNm' | 'polyvalentCritMM' | 'nucleationBarrierKT'>,
+  params: Pick<ParamValues, 'solParticleNm' | 'polyvalentCritMM' | 'flocExponent' | 'nucleationBarrierKT'>,
   evalTrack: (tr: Track, f: number) => number,
 ): FluidState {
   const v = (k: FluidKey) => {
