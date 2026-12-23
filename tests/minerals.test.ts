@@ -38,7 +38,7 @@ describe('mineral table', () => {
   });
   it('the layer rows are the silica layers and the carbonate fringe, with the materials they deposit', () => {
     const layers = Object.fromEntries(MINERALS.filter((m) => m.growth === 'layer').map((m) => [m.id, m.material]));
-    expect(layers).toEqual({ 'calcite-fringe': 'FibrousCalcite', chalcedony: 'Chalcedony', celadonite: 'Celadonite', 'opal-ct': 'OpalCT' });
+    expect(layers).toEqual({ 'calcite-fringe': 'FibrousCalcite', chalcedony: 'Chalcedony', celadonite: 'Celadonite', opal: 'OpalA' });
   });
   it('rows have a source; crystal rows have optics with a source and layer rows have none (issue 47)', () => {
     for (const m of MINERALS) {
@@ -134,11 +134,10 @@ describe('mineral block', () => {
           if (layer[0]) {
             eq(layer[0].ceq, amorphousSilicaSolubilityPpm(comp.tempC));
             eq(layer[0].vel, velL);
-            eq(layer[0].bandHi, has('opal') ? p.opalThreshold : 0);   // without opal-CT the high material is the low one, so the threshold does not matter
-            // the kernel's old chain: opal above the threshold if the phase is on, else chalcedony, else celadonite, else opal
-            const lo = has('chalcedony') ? Material.Chalcedony : has('celadonite') ? Material.Celadonite : Material.OpalCT;
-            const hi = has('opal') ? Material.OpalCT : lo;
-            expect(layer[0].form).toBe(lo | (hi << 8));
+            // opal while the supply is above the sol threshold and the phase is on, else chalcedony, else celadonite, else chalcedony
+            const plain = has('celadonite') && !has('chalcedony') ? Material.Celadonite : Material.Chalcedony;
+            const sol = comp.silicaPpm / amorphousSilicaSolubilityPpm(comp.tempC) > comp.fluid.sCrit;
+            expect(layer[0].form).toBe(has('opal') && sol ? Material.OpalA : plain);
           }
           // slots come in table order and there are at most MINERAL_SLOTS
           expect(slots.length).toBeLessThanOrEqual(MINERAL_SLOTS);

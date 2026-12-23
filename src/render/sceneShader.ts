@@ -319,7 +319,7 @@ fn agateMedium(born: f32, mat: u32) -> Med {
   let dark = clamp(tl.a.w / 50.0, 0.0, 1.0);
   alb *= 1.0 - 0.85 * dark;
   m.alb = alb;
-  m.ss = mix(1.6, 20.0, milky) * select(1.0, 1.4, mat == M_OPALCT) * (1.0 - 0.6 * clamp(pig, 0.0, 1.0)) + pig * 3.0 + dark * 8.0;
+  m.ss = mix(1.6, 20.0, milky) * select(1.0, 1.4, mat == M_OPALCT || mat == M_OPALA) * (1.0 - 0.6 * clamp(pig, 0.0, 1.0)) + pig * 3.0 + dark * 8.0;
   m.sa = vec3f(0.08) + pig * (vec3f(1.0) - iron) * 5.0 + dark * vec3f(4.0);
   return m;
 }

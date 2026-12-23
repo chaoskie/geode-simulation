@@ -8,7 +8,7 @@
 //   c_eq,qz / c_eq,am     -> chemistry.ts (no parameter, equations; quartz also depends on pressure, see below)
 //   depth, pressure       -> preset stage `depthM` track, plus `geothermalGradientCPerKm`, `surfaceTempC`, `fluidPressureRatio`, `depthScale`
 //   Ea_precip             -> `activationEnergyKJ`
-//   S_am threshold        -> `samThreshold` (and `opalThreshold` for opal-CT)
+//   S_am threshold        -> `samThreshold` (opal: the sol threshold S_crit, `nucleationBarrierKT`; its ageing: `opalAgeingA`, `opalAgeingEaKJ`)
 //   S_qz window           -> regime logic in the kernels (no parameter)
 //   face rate ratios      -> `rateR`, `rateZ` (m is 1 by definition)
 //   c-axis anisotropy A   -> `caxisAnisotropy`
@@ -59,7 +59,10 @@ export const PARAMS = [
   { key: 'silicaScale', label: 'Silica supply scale', unit: 'x', min: 0.5, max: 2, default: 1, source: 'Rimstidt1997, Gunnarsson2000', uncertain: true, scope: 'physical' },
   { key: 'activationEnergyKJ', label: 'Activation energy of silica precipitation', unit: 'kJ/mol', min: 45, max: 55, default: 49.8, source: 'Rimstidt1980', uncertain: false, scope: 'physical' },
   { key: 'samThreshold', label: 'Amorphous saturation ratio for chalcedony', unit: 'S_am', min: 0.9, max: 1.5, default: 0.988, source: 'Williams1985b, Sunagawa1999', uncertain: true, scope: 'physical' }, // hill-climb cycle 5, see hillclimb/log.md (was 1)
-  { key: 'opalThreshold', label: 'Amorphous saturation ratio for opal-CT', unit: 'S_am', min: 2, max: 6, default: 3, source: 'TODO(numerical proxy: no published S_am threshold for opal exists, issue 57 and docs/research/formation.md "Opal and gravity banding thresholds"; Williams1985b gives cations, not S_am, as the control)', uncertain: true, scope: 'physical' }, // minimum 2 kept (issue 38 round 2): no source gives an S_am number for opal-CT, see docs/sim-model.md
+  // ageing of opal-A to opal-CT (issue 59, src/sim/opal.ts). A and Ea belong together: the range ends are the two published fits, so they are not climbed one by one
+  { key: 'opalAgeingA', label: 'Opal-A to opal-CT: pre-exponential factor', unit: '1/yr', min: 8421, max: 23700, default: 23700, source: 'Mizutani1970 via Aiello2024 Table 4 note p.79 (2.37e4, MODELLED, default); Aiello2024 p.79 (8421, MODELLED, the slow option, with Ea 70.0); docs/research/opal-banding-thresholds.md 1.4', uncertain: false, scope: 'physical' },
+  { key: 'opalAgeingEaKJ', label: 'Opal-A to opal-CT: activation energy', unit: 'kJ/mol', min: 66.9, max: 70, default: 66.9, source: 'Mizutani1970 via Aiello2024 Table 4 note p.79 (66.9, MODELLED, default); Aiello2024 p.79 (70.0, MODELLED, the slow option); docs/research/opal-banding-thresholds.md 1.4', uncertain: false, scope: 'physical' },
+  { key: 'mgAgeingFactor', label: 'Speed-up of opal-A to opal-CT in a stage with mgNuclei', unit: 'x', min: 100, max: 100000, default: 1000, source: 'PROXY: Kastner1977 Tables 2 and 3, pp.1044-1055 (Mg plus alkalinity switches opal-CT on, MEASURED; the size of the speed-up in a geode fluid is not known), docs/research/opal-banding-thresholds.md 4.1', uncertain: true, scope: 'physical' },
   { key: 'regimeBlend', label: 'Half width of the chalcedony / quartz transition, relative to the S_am threshold', unit: '-', min: 0, max: 0.5, default: 0.08, source: 'Sunagawa1999 (regimes grade into each other), numerical', uncertain: true, scope: 'numerical' },
   { key: 'rateR', label: 'Major rhombohedron (r) rate ratio', unit: 'm = 1', min: 1.1, max: 1.25, default: 1.1, source: 'Byrappa2001', uncertain: true, scope: 'physical' },
   { key: 'rateZ', label: 'Minor rhombohedron (z) rate ratio', unit: 'm = 1', min: 0.8, max: 1.0, default: 0.9, source: 'Byrappa2001', uncertain: true, scope: 'physical' },

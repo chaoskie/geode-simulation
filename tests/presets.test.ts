@@ -42,12 +42,12 @@ describe('presets', () => {
       });
     }
   });
-  it('the opal stage of the moroccan preset is above its opal-CT threshold', () => {
+  it('the opal stage of the moroccan preset has a supply above the sol threshold', () => {
     const p = getPreset('moroccan-agate');
     const params = resolveParams(p.params);
     const i = p.stages.findIndex((s) => s.phases.includes('opal'));
     const c = compositionAt(p, params, stageStarts(p)[i] + 1000);
-    expect(c.silicaPpm / amorphousSilicaSolubilityPpm(c.tempC)).toBeGreaterThan(params.opalThreshold);
+    expect(c.silicaPpm / amorphousSilicaSolubilityPpm(c.tempC)).toBeGreaterThan(c.fluid.sCrit);
   });
   it('detects broken presets', () => {
     const p = structuredClone(getPreset('quartz-geode'));

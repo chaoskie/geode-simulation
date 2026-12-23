@@ -45,7 +45,7 @@ export function describeGeode(m: MetricsLike, preset: Preset, cut: CutKind, feSc
     text: `The rock around the edge is where the cavity opened. It did not change. Everything inside grew on its inner wall.${hostNote(preset.id)}`,
   });
 
-  const lining = share('Celadonite') + share('Chalcedony') + share('OpalCT');
+  const lining = share('Celadonite') + share('Chalcedony') + share('OpalA') + share('OpalCT');
   if (m.rimThicknessCm > 0 && lining > MIN_SHARE) {
     const skin = share('Celadonite') > MIN_SHARE ? 'A green celadonite skin coated the wall first, then fine-grained silica built on it. ' : 'Fine-grained silica built up on the wall. ';
     zones.push({
@@ -54,7 +54,7 @@ export function describeGeode(m: MetricsLike, preset: Preset, cut: CutKind, feSc
     });
   }
 
-  const agate = share('Chalcedony') + share('OpalCT');
+  const agate = share('Chalcedony') + share('OpalA') + share('OpalCT');
   if (agate > MIN_SHARE) {
     const pulses = pulseCount(preset);
     const pulseText = pulses > 0 ? ` The preset sends about ${plural(pulses, 'pulse')} of fresh fluid through the wall, and each leaves a band.` : ' The supply was steady, so the layers are fine and even.';

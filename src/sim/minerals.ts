@@ -6,6 +6,7 @@
 
 import { cellsPerStep } from './calibration';
 import { amorphousSilicaSolubilityPpm, arrheniusFactor, quartzSolubilityAtPressurePpm } from './chemistry';
+import { OPAL_CT_REL_SOLUBILITY, opalDeposit, supplyOf } from './opal';
 import { CrystalKind, MATERIALS, Material, MatFlag } from './layout';
 import { materialConst } from './materials';
 import type { ParamKey, ParamValues } from './params';
@@ -112,8 +113,11 @@ export interface MineralDef {
     /** When the stage entry sets `wall`, 'wall' is added to the primary substrate. */
     wallOption?: boolean;
   };
-  /** Layer minerals: this one forms instead of the plain layer when S_am exceeds this parameter (opal-CT over chalcedony). */
-  bandAbove?: ParamKey;
+  /**
+   * Layer minerals: this one is opal, laid down only while the supply makes a sol (opal.ts `opalDeposit`); otherwise the stage's plain layer
+   * grows, or chalcedony. The value names the parameter behind the sol threshold S_crit.
+   */
+  solGateParam?: ParamKey;
   /** Optics (issue 47): renderer index, absorption, haze and colour model of a crystal mineral; null for layer minerals (the agate pipeline draws them). */
   optics: Optics | null;
   src: string;
@@ -183,8 +187,9 @@ export const MINERALS: readonly MineralDef[] = [
     solubility: amorphous, rate: SILICA_RATE, habits: [], optics: null, src: 'Williams1985b, presets.md (the green skin of Parana)',
   },
   {
-    id: 'opal-ct', label: 'Opal-CT', material: 'OpalCT', growth: 'layer', solute: 'silica-amorphous', bandAbove: 'opalThreshold',
-    solubility: amorphous, rate: SILICA_RATE, habits: [], optics: null, src: 'Williams1985b, Gunnarsson2000, Fournier and Rowe 1977',
+    // Laid down as opal-A; opal-CT is aged opal-A, or a direct deposit on Mg nuclei (issue 59, opal.ts)
+    id: 'opal', label: 'Opal', material: 'OpalA', growth: 'layer', solute: 'silica-amorphous', solGateParam: 'nucleationBarrierKT',
+    solubility: amorphous, rate: SILICA_RATE, habits: [], optics: null, src: 'Weres1980 (sol threshold), Kastner1977, docs/research/opal-banding-thresholds.md 4.1; Gunnarsson2000, Fournier and Rowe 1977 (solubility)',
   },
   {
     // Celestine SrSO4 (issue 48, presets.md section 6): driven by a stage track (relative supersaturation, 'celestine'), no transport of Sr or SO4.
@@ -251,7 +256,7 @@ export const crystalMineralIds = (table: readonly MineralDef[] = MINERALS) => ta
 
 /** Mineral each stage phase switches on (the phases of presets/types.ts stay as they are; `Stage.minerals` adds to them). */
 export const PHASE_MINERAL: Record<string, string> = {
-  celadonite: 'celadonite', chalcedony: 'chalcedony', opal: 'opal-ct', quartz: 'quartz', calcite: 'calcite', calciteFringe: 'calcite-fringe',
+  celadonite: 'celadonite', chalcedony: 'chalcedony', opal: 'opal', quartz: 'quartz', calcite: 'calcite', calciteFringe: 'calcite-fringe',
 };
 
 /** The minerals a stage has: those its phases imply (carrying the legacy calciteHabit and calciteSubstrate), then `Stage.minerals` merged by id. */
@@ -337,12 +342,12 @@ export interface MineralSlot {
   subP: number; subS: number;
   /** Spacing in cells. */
   spacing: number;
-  /** Crystals: shape id of new crystals. Layers: low material | high material << 8 (see `bandHi`). */
+  /** Crystals: shape id of new crystals. Silica layers: the material of this step. */
   form: number;
   /** Growth dispersion sigma. */
   disp: number;
-  /** Layers: S_am above which the high material forms. */
-  bandHi: number;
+  /** Unused: keeps the slot a multiple of 16 bytes (array stride in a uniform). */
+  pad: number;
 }
 
 /** Word types of MineralSlot in struct order (the WGSL struct and the packing are both generated from this list). */
@@ -350,12 +355,12 @@ export const SLOT_FIELDS: [keyof MineralSlot, 'u32' | 'f32'][] = [
   ['mineral', 'u32'], ['ceq', 'f32'], ['vel', 'f32'], ['drive', 'f32'],
   ['nucP', 'f32'], ['nucS', 'f32'], ['sqzS', 'f32'], ['nucL', 'f32'],
   ['coneP', 'f32'], ['coneS', 'f32'], ['subP', 'u32'], ['subS', 'u32'],
-  ['spacing', 'u32'], ['form', 'u32'], ['disp', 'f32'], ['bandHi', 'f32'],
+  ['spacing', 'u32'], ['form', 'u32'], ['disp', 'f32'], ['pad', 'u32'],
 ];
 export const SLOT_BYTES = SLOT_FIELDS.length * 4;
 
 const EMPTY_SLOT: MineralSlot = {
-  mineral: MIN_NONE, ceq: 0, vel: 0, drive: 0, nucP: 0, nucS: 0, sqzS: 0, nucL: 0, coneP: 1, coneS: 1, subP: 0, subS: 0, spacing: 0, form: 0, disp: 0, bandHi: 0,
+  mineral: MIN_NONE, ceq: 0, vel: 0, drive: 0, nucP: 0, nucS: 0, sqzS: 0, nucL: 0, coneP: 1, coneS: 1, subP: 0, subS: 0, spacing: 0, form: 0, disp: 0, pad: 0,
 };
 
 /** Mask over material ids (bit m) of the materials with a class flag, as the WGSL MASK_* constants. */
@@ -406,12 +411,11 @@ export function mineralSlots(ctx: SlotContext): MineralSlot[] {
     if (def.solute === 'track') slot.drive = comp.drives[def.driveTrack ?? ''] ?? 0;
     if (def.growth === 'layer') {
       if (def.solute === 'silica-amorphous') {
-        // low material: the first plain layer, else the banded one; high material (S_am above the band parameter): the banded layer if the stage has it
-        const plain = g.members.find((m) => !m.def.bandAbove);
-        const banded = g.members.find((m) => m.def.bandAbove);
-        const lo = (plain ?? banded)!.def.material, hi = (banded ?? plain)!.def.material;
-        slot.form = Material[lo] | (Material[hi] << 8);
-        slot.bandHi = banded?.def.bandAbove ? p[banded.def.bandAbove] : 0;
+        // one material per step: opal while the supply makes a sol, else the first plain layer, else chalcedony (opal.ts)
+        const plain = g.members.find((m) => !m.def.solGateParam)?.def.material ?? 'Chalcedony';
+        const opal = g.members.some((m) => m.def.solGateParam) ? opalDeposit(supplyOf(comp), ctx.stage.mgNuclei === true) : null;
+        slot.form = Material[opal === 'opal-a' ? 'OpalA' : opal === 'opal-ct' ? 'OpalCT' : plain];
+        if (opal === 'opal-ct') slot.ceq *= OPAL_CT_REL_SOLUBILITY;
       }
       return slot;
     }

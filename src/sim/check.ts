@@ -9,7 +9,6 @@ import {
   isOutsideMat, isRockMat, isVoidMat, isWaterMat, unpackFeRecord,
 } from './layout';
 import { getPreset, type Preset } from './presets';
-import { amorphousSilicaSolubilityPpm } from './chemistry';
 import type { ParamValues } from './params';
 import { compositionAt, stageEndSteps, stageStarts } from './timeline';
 import { readBuffer, Simulation, type SimMetrics } from './simulation';
@@ -22,6 +21,7 @@ const MATERIAL_RGB: Record<number, RGB> = {
   [Material.Celadonite]: [70, 150, 80],
   [Material.Chalcedony]: [190, 200, 215],
   [Material.OpalCT]: [235, 160, 175],
+  [Material.OpalA]: [250, 205, 150],
   [Material.Quartz]: [245, 245, 250],
   [Material.Calcite]: [235, 205, 120],
   [Material.Gas]: [0, 0, 0],
@@ -69,7 +69,7 @@ function fluidSummary(preset: Preset, params: ParamValues, si: number): string {
   const N = 400;
   for (let k = 0; k < N; k++) {
     const c = compositionAt(preset, params, t0 + ((k + 0.5) / N) * s.durationYears);
-    const sAm = c.silicaPpm / amorphousSilicaSolubilityPpm(c.tempC);
+    const sAm = c.fluid.sAm;
     fMin = Math.min(fMin, c.fluid.flocculation);
     fMax = Math.max(fMax, c.fluid.flocculation);
     if (c.fluid.flocBy !== 'none') by.add(c.fluid.flocBy);
@@ -354,7 +354,7 @@ function radialProfile(s: Snapshot, cellCm: number, stageEnds: number[], rays = 
       const add = (k: string) => { len[k] += ds; };
       if (m === Material.Celadonite) add('celadonite');
       else if (m === Material.Chalcedony) add('chalcedony');
-      else if (m === Material.OpalCT) add('opal');
+      else if (m === Material.OpalCT || m === Material.OpalA) add('opal');
       else if (m === Material.Quartz) add('quartz');
       else if (m === Material.Calcite) add('calcite');
       else if (m === Material.Gas) add('gas');

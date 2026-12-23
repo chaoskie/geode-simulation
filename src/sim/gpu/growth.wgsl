@@ -1,4 +1,4 @@
-// Steps 3 to 5: regime, layer growth (celadonite, chalcedony, opal-CT) and kinetic Wulff growth of crystals.
+// Steps 3 to 5: regime, layer growth (celadonite, chalcedony, opal) and kinetic Wulff growth of crystals.
 // Reads the cell snapshot; every change is written to `delta` and applied after the kernel, so the result never
 // depends on the order in which cells are processed. Crystal competition is decided per cell by a pure rule
 // (deepest inside the polyhedron, then lowest crystal id), never by atomics.
@@ -188,7 +188,7 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     }
   }
 
-  // The silica layer slot (chalcedony, celadonite, opal-CT share one solute): amorphous silica solubility and deposit rate.
+  // The silica layer slot (chalcedony, celadonite, opal share one solute): amorphous silica solubility and deposit rate.
   var cc = conc[i];
   let layAllowed = u.mnLayer < MN_SLOTS;
   let ls = min(u.mnLayer, MN_SLOTS - 1u);
@@ -204,7 +204,6 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     // Rough interface: fibrous layer growth, rate set by the excess over amorphous saturation (Rimstidt and Barnes).
     var r = 0.0;
     if (lay) { r = min(u.mn[ls].vel * max(cc - ceqA, 0.0) / REF_DRIVE, 0.5) * sqrt(f32(nSolid)); }
-    let sAm = cc / ceqA;
     let before = fillb[i];
     // the sediment fills what the local growth leaves of the cell; what does not fit goes back to the pool (fixed point, so the ledger
     // adds up exactly: deposited + pool = every budget handed in)
@@ -220,10 +219,7 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     let after = before + rate;
     let deposit = min(r, 1.0 - before);
     if (after >= 1.0) {
-      // low material, or the high one (opal-CT) above the band threshold of the slot (see mineralSlots)
-      var m = u.mn[ls].form & 255u;
-      if (sAm > u.mn[ls].bandHi) { m = (u.mn[ls].form >> 8u) & 255u; }
-      delta[i] = packCell(m, 0u);
+      delta[i] = packCell(u.mn[ls].form, 0u);   // the layer material of this step (see mineralSlots)
       born[i] = u.time + u.dt * clamp((1.0 - before) / max(rate, 1e-9), 0.0, 1.0);
       thick[i] = newThick(p, false);
       fillb[i] = 1.0;

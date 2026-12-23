@@ -161,6 +161,8 @@ export interface FluidState {
    * pool C of the bulk reservoir (bulkFluid.ts, issue 79), which replaced the instantaneous flat-band weight of issue 52.
    */
   colloidPpm: number;
+  /** Saturation ratio of the supplied fluid against amorphous silica at its temperature and pH: above `sCrit` the supply makes a sol. */
+  sAm: number;
 }
 
 /**
@@ -233,7 +235,7 @@ export function fluidStateAt(
   const colloidPpm = Math.max(0, cPpm - cAm);
   const { F, by } = flocculation(s, tC, colloidPpm, params);
   const sCrit = solNucleationThreshold(tC, s.pH, params.nucleationBarrierKT);
-  return { ...s, sCrit, flocculation: F, flocBy: by, colloidPpm };
+  return { ...s, sCrit, flocculation: F, flocBy: by, colloidPpm, sAm: cPpm / cAm };
 }
 
 /** Problems with a stage's fluid block (missing source, value outside the schema range). */

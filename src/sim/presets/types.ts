@@ -159,6 +159,11 @@ export interface Stage {
    * pH 7 and no flocculating cations (flocculation F = 0).
    */
   fluid?: FluidChemistry;
+  /**
+   * The fluid carries Mg and alkalinity (pH about 8 or more, no clay sink), so Mg-hydroxide nuclei exist (Kastner 1977, issue 59, opal.ts):
+   * an `opal` stage may lay down opal-CT directly at S_am 0.72 to 1, and opal-A ages `mgAgeingFactor` times faster. Off by default.
+   */
+  mgNuclei?: boolean;
   /** Fine self-organised oscillation on top of the pulses (see Oscillator). */
   oscillator?: Oscillator;
   /** Cavity event of this stage (see Rupture). */
@@ -182,6 +187,12 @@ export interface Preset {
   stages: Stage[];
   /** What happens to the remaining fluid when the last stage ends. auto = enhydro if sealed, else drain. */
   end: EndMode;
+  /**
+   * Ageing of opal-A to opal-CT after the run, at one temperature (issue 59, opal.ts). Off unless
+   * the opal phase of the real geode today is measured (only moroccan-agate): how fast silica ages in a sealed geode after the fluid has
+   * left is contested (docs/research/opal-banding-thresholds.md 1.4, tension 2).
+   */
+  postFormationAgeing?: { years: number; tempC: number; src: string };
   /** Parameter overrides that belong to this preset (the caller's overrides win). */
   params?: ParamOverrides;
 }
@@ -202,6 +213,11 @@ export const presetDurationYears = (p: Preset) => p.stages.reduce((a, s) => a + 
 export function validatePreset(p: Preset): string[] {
   const bad: string[] = [];
   if (p.stages.length === 0) bad.push('no stages');
+  if (p.postFormationAgeing) {
+    const a = p.postFormationAgeing;
+    if (!(a.years > 0) || !(a.tempC >= 0 && a.tempC <= 230)) bad.push(`${p.id}: invalid postFormationAgeing`);
+    if (!a.src) bad.push(`${p.id}: postFormationAgeing has no source`);
+  }
   const tracks = ['temperatureC', 'depthM', 'silicaPpm', 'fePpm', 'mnPpm', 'alPpm', 'redox', 'pigment', 'calcite'] as const;
   p.stages.forEach((s, si) => {
     const where = `${p.id}/${s.name}`;

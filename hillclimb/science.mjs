@@ -150,7 +150,7 @@ async function loadModel(server) {
 
 /**
  * Which mineral of the mineral table reads which parameter: every `...Param` field of a mineral (rate, nucleation
- * channels, spacing, dispersion) and `bandAbove`, found by walking the table, not listed by hand.
+ * channels, spacing, dispersion, the sol gate of opal), found by walking the table, not listed by hand.
  * Returns Map(param key -> Set(mineral id)).
  */
 export function mineralParamUsers(minerals, paramKeys) {
@@ -159,7 +159,7 @@ export function mineralParamUsers(minerals, paramKeys) {
   const walk = (node, id) => {
     if (!node || typeof node !== 'object') return;
     for (const [k, v] of Object.entries(node)) {
-      if (typeof v === 'string' && (/Param$/.test(k) || k === 'bandAbove') && keys.has(v)) {
+      if (typeof v === 'string' && /Param$/.test(k) && keys.has(v)) {
         if (!users.has(v)) users.set(v, new Set());
         users.get(v).add(id);
       } else if (k !== 'optics' && v && typeof v === 'object') walk(v, id);
@@ -186,9 +186,9 @@ export function affectedPresets(param, ids, presets, users, stageMinerals) {
   const option = /\bin a stage with (\w+)/.exec(param.label)?.[1];
   const uses = (id) => {
     const stages = presets[id].stages;
-    if (minerals) return stages.some((st) => stageMinerals(st).some((e) => minerals.has(e.id)));
-    if (option) return stages.some((st) => Boolean(st[option]));
-    return true;
+    if (!minerals && !option) return true;
+    // both can hold: nucleationBarrierKT acts through the fluid block and through the sol gate of the opal mineral (issue 59)
+    return (minerals && stages.some((st) => stageMinerals(st).some((e) => minerals.has(e.id)))) || (option && stages.some((st) => Boolean(st[option]))) || false;
   };
   return ids.filter((id) => !own(id) && uses(id));
 }

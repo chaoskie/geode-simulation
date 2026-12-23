@@ -17,7 +17,9 @@ import {
 import { resolveParams, type ParamOverrides, type ParamValues } from './params';
 import { presetDurationYears, validatePreset, type Preset } from './presets';
 import { compileBulkTimeline, sedimentVolumeFraction, usesBulkFluid, type BulkTimeline } from './bulkFluid';
-import { compositionAt, timelineColumn } from './timeline';
+import { compileOpalAgeing, usesOpal, type OpalAgeing } from './opal';
+import { compositionAt, stageEndSteps, timelineColumn } from './timeline';
+import ageWgsl from './gpu/age.wgsl?raw';
 import applyWgsl from './gpu/apply.wgsl?raw';
 import commonWgsl from './gpu/common.wgsl?raw';
 import crystalWgsl from './gpu/crystal.wgsl?raw';
@@ -44,7 +46,7 @@ export const UNIFORM_FIELDS: [string, 'u32' | 'f32'][] = [
   ['iters', 'u32'], ['bubbleFrac', 'f32'], ['sealThr', 'f32'], ['endMode', 'u32'],
   ['numWG', 'u32'], ['druse', 'f32'], ['blend', 'f32'],
   ['levelBands', 'u32'], ['sedVol', 'f32'], ['evBits', 'u32'],
-  ['evCuts', 'u32'],
+  ['evCuts', 'u32'], ['ageBorn', 'f32'],
 ];
 /** Byte offset of the mineral block: the fields rounded up to 16 bytes (an array in a uniform struct starts on a 16 byte boundary). */
 export const MINERAL_BLOCK_OFFSET = Math.ceil((UNIFORM_FIELDS.length * 4) / 16) * 16;
@@ -86,6 +88,7 @@ const KERNELS: Record<string, KernelDef> = {
   endApply: { src: finalizeWgsl, entry: 'endApply' },
   cellStats: { src: metricsWgsl, entry: 'cellStats', shape: true },
   rupture: { src: ruptureWgsl, entry: 'main' },
+  age: { src: ageWgsl, entry: 'main' },
 };
 
 /**
@@ -127,7 +130,7 @@ export interface SimMetrics {
   /** Prism width (2 m) of the surviving quartz crystals in cm: percentiles 10, 50, 90 (0 when there are none) and the spread p90 / p10. */
   crystalWidthCm: [number, number, number];
   crystalSizeSpread: number;
-  /** Lining (celadonite, chalcedony, opal-CT) thickness at the free surface. */
+  /** Lining (celadonite, chalcedony, opal) thickness at the free surface. */
   rimThicknessCm: number;
   rimThicknessMaxCm: number;
   /** Mean wall permeability seen by the fluid, 0..1 (value at the end once done). */
@@ -216,6 +219,10 @@ export class Simulation {
   readonly events: EventPlan;
   /** Bulk colloid reservoir of the run (issue 79), only for a preset with a fluid block; null keeps the inflow as the supply. */
   readonly bulk: BulkTimeline | null;
+  /** Ageing of opal-A to opal-CT (issue 59), only for a preset with an opal stage. */
+  readonly opal: OpalAgeing | null;
+  /** Last step of every stage: the opal is relabelled there (and at the end of the run). */
+  private readonly ageSteps: ReadonlySet<number>;
 
   private buf!: Record<string, GPUBuffer>;
   private timeline!: GPUTexture;
@@ -243,6 +250,8 @@ export class Simulation {
     this.events = planEvents(preset, this.cavity, seed, this.yearsPerStep);
     if (this.events.problems.length) throw new Error(`invalid preset ${preset.id}:\n${this.events.problems.join('\n')}`);
     this.bulk = tables.bulk ?? (usesBulkFluid(preset) ? compileBulkTimeline(preset, params) : null);
+    this.opal = usesOpal(preset) ? compileOpalAgeing(preset, params) : null;
+    this.ageSteps = new Set(this.opal ? stageEndSteps(preset, this.yearsPerStep, this.totalSteps).map((s) => s - 1) : []);
   }
 
   static async create(device: GPUDevice, preset: Preset, seed = 1, overrides: ParamOverrides = {}, tables: SimTables = {}): Promise<Simulation> {
@@ -349,7 +358,7 @@ export class Simulation {
     });
   }
 
-  private packUniform(step: number): ArrayBuffer {
+  private packUniform(step: number, end = false): ArrayBuffer {
     const p = this.params;
     const dt = this.yearsPerStep;
     const t = step * dt;
@@ -362,7 +371,7 @@ export class Simulation {
         (clamp255((comp.mnPpm / CHEM_MN_MAX_PPM) * 255) << 16) |
         (clamp255(p.irradiationDose * 255) << 24)) >>> 0;
     const endT = compositionAt(this.preset, p, this.totalYears).tempC;
-    // the silica layer slot (chalcedony, celadonite, opal-CT share one), MINERAL_SLOTS when the stage deposits none
+    // the silica layer slot (chalcedony, celadonite, opal share one), MINERAL_SLOTS when the stage deposits none
     const layer = slots.findIndex((s) => this.minerals[s.mineral].growth === 'layer' && this.minerals[s.mineral].solute === 'silica-amorphous');
     // bulk reservoir (issue 79): the dissolved supply is the reservoir's monomer averaged over the step, and the silica it settles in the
     // step is the sediment budget; without a reservoir the supply is the inflow and nothing settles
@@ -380,6 +389,8 @@ export class Simulation {
       numWG: Math.ceil(this.grid.n ** 3 / (256 * 16)),
       druse: p.druseTransmission, blend: p.regimeBlend,
       evBits: this.eventBits(step, false), evCuts: this.eventBits(step, true),
+      // opal-A born before this is opal-CT at the end of the step; the end of the run adds the preset's ageing after formation
+      ageBorn: this.opal ? this.opal.bornLimit(Math.min(t + dt, this.totalYears), end) : 0,
     };
     const buf = new ArrayBuffer(UNIFORM_BYTES);
     const dv = new DataView(buf);
@@ -444,6 +455,7 @@ export class Simulation {
       this.dispatch(pass, 'growth', s, ...g3);
       this.dispatch(pass, 'apply', s, linear);
       this.dispatch(pass, 'crystal', s, MAX_CRYSTALS / 64);
+      if (this.ageSteps.has(this.stepIndex + s)) this.dispatch(pass, 'age', s, linear);
       pass.end();
     }
     device.queue.submit([enc.finish()]);
@@ -472,13 +484,14 @@ export class Simulation {
     const { device } = this;
     const n = this.grid.n;
     const g3: [number, number, number] = [n / 8, n / 4, n / 4];
-    device.queue.writeBuffer(this.uniform, 0, this.packUniform(this.totalSteps - 1));
+    device.queue.writeBuffer(this.uniform, 0, this.packUniform(this.totalSteps - 1, true));
     const enc = device.createCommandEncoder();
     enc.clearBuffer(this.buf.stats, 0, STAT.CLEAR_RUN_WORDS * 4);
     const pass = enc.beginComputePass();
     this.dispatch(pass, 'measure', 0, ...g3);
     this.dispatch(pass, 'decide', 0, 1);
     this.dispatch(pass, 'endApply', 0, ...g3);
+    if (this.opal) this.dispatch(pass, 'age', 0, Math.ceil(n ** 3 / 128));
     pass.end();
     device.queue.submit([enc.finish()]);
     this.finalized = true;

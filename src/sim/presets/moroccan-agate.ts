@@ -1,4 +1,4 @@
-// Moroccan banded agate (Sidi Rahal type): pink opal-CT rim, hematite and goethite bands, blue-grey chalcedony to the
+// Moroccan banded agate (Sidi Rahal type): pink opal rim (opal-CT today), hematite and goethite bands, blue-grey chalcedony to the
 // centre with a small quartz druse. Values follow docs/research/presets.md section 2. "sim choice" = no source gives a number.
 
 import { flat, ramp, stage, type Preset } from './types';
@@ -8,13 +8,17 @@ const DUR = 'presets.md section 2 (relative duration, sim choice)';
 export const moroccanAgate: Preset = {
   id: 'moroccan-agate',
   label: 'Moroccan banded agate',
-  description: 'Pink opal-CT rim, red Fe-oxide bands from supply pulses, blue-grey chalcedony filling most of a lens-shaped cavity.',
+  description: 'Pink opal rim, red Fe-oxide bands from supply pulses, blue-grey chalcedony filling most of a lens-shaped cavity.',
   provisional: false,
   end: 'auto',
-  // opal-CT at 80 °C needs a lower S_am threshold than the default 3 because silica is capped near 1000 ppm (sim choice)
+  // The rim is opal-CT today: Raman puts opal-CT almost only in the rim (DumanskaSlowik2013 pp.153, 157-158, MEASURED), and Prsek2020 p.12
+  // reads it as opal-A that aged. 200 Myr is the age of the Triassic host basalt, an upper limit for the agate (Prsek2020: it could be
+  // younger). 25 °C is a surface temperature, no burial history (INFERRED); burial would only speed it up. Half is converted after about
+  // 15 Myr (Mizutani) or 150 Myr (Aiello), so the default rate gives opal-CT for any agate older than that (docs/sim-model.md "Opal")
+  postFormationAgeing: { years: 2e8, tempC: 25, src: 'DumanskaSlowik2013, Prsek2020 p.12 (Triassic host, opal-A to opal-CT); temperature INFERRED' },
   // gravity: no source shows horizontal layering in Moroccan agates. The preset has no fluid block, so the flat-band gate (issue 52,
   // flocculation F = 0) keeps the floor weight at 0; the strength is kept so that a fluid block alone switches it on
-  params: { sealThicknessCm: 6, opalThreshold: 2.4 },
+  params: { sealThicknessCm: 6 },
   cavity: {
     boxCm: 14,
     nodule: { radiiCm: [6.4, 5.0, 6.4], bumpAmp: 0.07, bumpFreq: 2 },
@@ -33,7 +37,10 @@ export const moroccanAgate: Preset = {
       redox: flat(0.5, 'sim choice'),
     }),
     stage({
-      name: 'opal-CT rim',
+      // the supply (S_am 2.8) is above the sol threshold (2.5 at 80 °C, pH 7), so the rim is laid down as opal-A (issue 59, opal.ts). The rim is
+      // opal-CT today (DumanskaSlowik2013), about 200 Myr later; a third of it converts in this run (0.3 Myr), the rest in
+      // postFormationAgeing (Mizutani1970 rate, MODELLED)
+      name: 'opal rim',
       durationYears: 9_000,
       durationSrc: DUR,
       phases: ['opal'],
